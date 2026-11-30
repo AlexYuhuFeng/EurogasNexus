@@ -122,3 +122,25 @@ test("the market overview renders the data status as a translated label", () => 
     }
   }
 });
+
+test("Desk -> Today never renders a duplicate today-head or data-today-headline strip", () => {
+  const cockpit = readWebSource("components/MarketCockpit.tsx");
+  const today = readWebSource("components/TodayScreen.tsx");
+  const strip = readWebSource("components/MarketContextStrip.tsx");
+
+  // MarketCockpit always renders TodayHeadline and TodayHeadActions inside MarketContextStrip
+  // on overview (even when projection is null), and passes headInStrip={true} unconditionally so
+  // TodayScreen never renders a second `.today-head` strip.
+  assert.match(cockpit, /<TodayScreen[\s\S]*?headInStrip=\{true\}/);
+  assert.equal(cockpit.includes("headInStrip={Boolean(api.marketContext)}"), false);
+  assert.match(strip, /if \(!projection \|\| sliceReadings\(projection\)\.length === 0\)[\s\S]*?\{controls\}[\s\S]*?\{children\}/);
+  assert.match(today, /\{!headInStrip && \(\s*<div className="today-head">/);
+});
+
+test("network map suppresses empty-state overlay while loading without error", () => {
+  const deskNetwork = readWebSource("components/DeskNetworkTask.tsx");
+  const network = readWebSource("components/NetworkWorkspace.tsx");
+  assert.match(deskNetwork, /<NetworkWorkspace[\s\S]*?loading=\{loading\}/);
+  assert.match(network, /\{!loading && !mapHasVisibleEvidence && \(\s*<div className="map-empty-state"/);
+});
+

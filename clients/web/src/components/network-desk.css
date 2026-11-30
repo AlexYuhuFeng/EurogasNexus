@@ -267,9 +267,23 @@
   }
 
   .capacity-in-panel .capacity-command-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    gap: var(--ds-space-1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .capacity-in-panel .capacity-command-bar input {
+    flex: 1 0 100%;
+    min-width: 0;
+    height: var(--ds-control);
+  }
+
+  .capacity-in-panel .capacity-command-bar select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: var(--ds-control);
   }
 
   .capacity-in-panel .capacity-kpi-strip {
@@ -653,10 +667,6 @@
 
     .network-panel-body {
       padding: var(--ds-space-2);
-    }
-
-    .capacity-in-panel .capacity-command-bar {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
   /* A period reads on two lines rather than being cut at the panel's edge. */

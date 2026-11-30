@@ -90,7 +90,7 @@
 
 .cockpit-app.workspace-network .network-map-column .map-empty-state {
   top: auto;
-  bottom: 16px;
+  bottom: calc(var(--map-bottom-inset, 0px) + var(--ds-space-8) + var(--ds-space-4));
   transform: translateX(-50%);
 }
 

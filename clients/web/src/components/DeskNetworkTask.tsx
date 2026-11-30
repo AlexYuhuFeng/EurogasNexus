@@ -32,16 +32,25 @@ export function DeskNetworkTask({ controller, active }: { controller: AppControl
     (signal) => apiClient.edges(undefined, { signal }).then((response) => (Array.isArray(response.data) ? response.data : [])),
     { freshMs: Number.POSITIVE_INFINITY },
   );
+  const nodes = api.nodes.length ? api.nodes : ownNodes.data ?? api.nodes;
+  const edges = api.edges.length ? api.edges : ownEdges.data ?? api.edges;
+  const loading =
+    nodes.length === 0 &&
+    !ownNodes.error &&
+    !api.endpointErrors.nodes &&
+    !api.error &&
+    (ownNodes.loading || api.workspaceLoading || api.workspaceLoadsCommitted === 0);
   return (
     <NetworkWorkspace
       t={t}
-      nodes={api.nodes.length ? api.nodes : ownNodes.data ?? api.nodes}
-      edges={api.edges.length ? api.edges : ownEdges.data ?? api.edges}
+      nodes={nodes}
+      edges={edges}
       routes={api.routes}
       mode={theme.mode}
       activeLayers={controls.activeLayers}
       searchTerm={controls.searchTerm}
       networkGeometryState={portfolio.networkGeometryState}
+      loading={loading}
       onToggleLayer={controls.toggleLayer}
       onDefaultLayers={controls.resetLayers}
       // Parked while another page shows: nothing it opened stays above that page, and its
