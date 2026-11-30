@@ -213,6 +213,105 @@ function canonicalConversion(text: string): string {
 }
 
 /**
+ * Whether `raw` looks like a unit/price conversion query even before the server's units reference
+ * has loaded, so the answer bar can show a loading state instead of falling through to Ask.
+ */
+export function looksLikeConversionQuery(raw: string): boolean {
+  let text = canonicalConversion(normalizeTyped(raw).trim());
+  const gcv = GCV_CLAUSE.exec(text);
+  const statedGcv = gcv ? Number(gcv[1]) : null;
+  if (gcv) {
+    text = (text.slice(0, gcv.index) + " " + text.slice(gcv.index + gcv[0].length)).trim();
+  }
+  const number = readNumber(text);
+  if (!number) return false;
+  const rest = text
+    .slice(number.length)
+    .trim()
+    .replace(/\s*(?:等于多少|是多少|相当于多少|(?:怎么|如何)?(?:换算|转换)(?:一下)?|换算|转换)$/, " to");
+  const targetDuration = DURATION.exec(rest);
+  const body = (targetDuration ? rest.slice(0, targetDuration.index) : rest).concat(" ");
+  const parts = body.split(CONNECTOR);
+  if (parts.length > 2) return false;
+  const [source, toText = ""] = parts.map((part) => part.trim());
+  const sourceDuration = DURATION.exec(source);
+  if (sourceDuration && targetDuration) return false;
+  const duration = sourceDuration ?? targetDuration;
+  const fromText = sourceDuration ? source.slice(0, sourceDuration.index).trim() : source;
+  const fromPrice = looksLikePriceUnit(fromText);
+  const toPrice = looksLikePriceUnit(toText);
+  const from = parseQuantityUnit(fromText);
+  if (!fromPrice && !from) return false;
+  if (!toText) return !duration && !gcv;
+  if (fromPrice && toPrice && !duration) return true;
+  if (fromPrice || toPrice) return false;
+  const typedTo = parseQuantityUnit(toText);
+  if (!from || !typedTo) return false;
+  const to = from.per !== null && !from.power && typedTo.per === null ? { ...typedTo, per: from.per } : typedTo;
+  const amountAndRate = (from.per === null) !== (to.per === null);
+  const amountAndPower = from.dimension === "energy" && to.dimension === "energy" && amountAndRate && (from.power || to.power);
+  if (amountAndPower && !duration) return true;
+  if (amountAndRate !== Boolean(duration) || (duration && !amountAndPower)) return false;
+  if (from.dimension !== to.dimension && statedGcv === null && gcv) return false;
+  return true;
+}
+
+/** Whether `raw` looks like a price conversion (`78 p/th in eur/mwh`) even without units loaded. */
+export function looksLikePriceConversionQuery(raw: string): boolean {
+  const text = canonicalConversion(normalizeTyped(raw).trim());
+  const number = readNumber(text);
+  if (!number) return false;
+  const parts = text.slice(number.length).trim().split(CONNECTOR);
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  return looksLikePriceUnit(parts[0]) && looksLikePriceUnit(parts[1]);
+}
+
+function parseQuantityUnit(raw: string): Quantity | null {
+  let text = spelledOut(raw.trim()).replace(/\s+per\s+/g, "/").replace(/\s+/g, "");
+  if (text === "mw" || text === "兆瓦") return { dimension: "energy", code: "MWh", per: 1, power: true };
+  if (text === "gw" || text === "吉瓦") return { dimension: "energy", code: "GWh", per: 1, power: true };
+  let per: number | null = null;
+  const slash = text.lastIndexOf("/");
+  if (slash > 0) {
+    const hours = PER_ALIASES[text.slice(slash + 1)];
+    if (hours === undefined) return null;
+    per = hours;
+    text = text.slice(0, slash);
+  } else {
+    const zh = /^(.+?)每(天|日|小时)$/.exec(text);
+    if (zh) {
+      per = PER_ALIASES[zh[2]];
+      text = zh[1];
+    }
+  }
+  const energy = ENERGY_ALIASES[text];
+  if (energy) return { dimension: "energy", code: energy, per };
+  const volume = VOLUME_ALIASES[text];
+  if (volume) return { dimension: "volume", code: volume, per };
+  return null;
+}
+
+function looksLikePriceUnit(raw: string): boolean {
+  const text = raw.trim().replace(/\s+/g, "");
+  const upper = text.toUpperCase();
+  if (
+    upper === "P/TH" ||
+    upper === "PENCE/THERM" ||
+    upper === "GBX/TH" ||
+    upper === "$/MMBTU" ||
+    upper === "€/MWH" ||
+    upper === "CAD/GJ"
+  ) {
+    return true;
+  }
+  const slash = text.indexOf("/");
+  if (slash <= 0) return false;
+  const money = MONEY_ALIASES[text.slice(0, slash).toLowerCase()];
+  const energy = ENERGY_ALIASES[text.slice(slash + 1).toLowerCase()];
+  return Boolean(money && energy);
+}
+
+/**
  * The conversion `raw` asks for, or null when it is not clearly one. `raw` reads
  * `<number> <unit> to <unit>`, optionally with `at <kWh/m³>` for a volume or an explicit
  * duration for energy ↔ power. A recognised conversion missing a target or duration gets guidance.
@@ -232,7 +331,10 @@ export function convertQuery(
   }
   const number = readNumber(text);
   if (!number) return null;
-  const rest = text.slice(number.length).trim().replace(/\s*(?:等于多少|是多少|相当于多少)$/, " to");
+  const rest = text
+    .slice(number.length)
+    .trim()
+    .replace(/\s*(?:等于多少|是多少|相当于多少|(?:怎么|如何)?(?:换算|转换)(?:一下)?|换算|转换)$/, " to");
   const targetDuration = DURATION.exec(rest);
   const parts = (targetDuration ? rest.slice(0, targetDuration.index) : rest).concat(" ").split(CONNECTOR);
   if (parts.length > 2) return null;

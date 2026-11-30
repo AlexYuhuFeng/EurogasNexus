@@ -12,7 +12,7 @@ import { calculate } from "../src/app/answer/expression.ts";
 import { gasDayAnswer, parseDay } from "../src/app/answer/gasDay.ts";
 import { definitionSubject, findTerm, shortDefinition } from "../src/app/answer/glossary.ts";
 import { clipboardNumber, formatAnswerNumber, parseNumber } from "../src/app/answer/numbers.ts";
-import { convertQuery, fxHeldFrom, type FxHeld } from "../src/app/answer/units.ts";
+import { convertQuery, fxHeldFrom, looksLikeConversionQuery, type FxHeld } from "../src/app/answer/units.ts";
 
 /** The server's `units_reference()`; `tests/api/test_analysis_api.py` keeps it in step. */
 const UNITS = JSON.parse(
@@ -154,6 +154,13 @@ test("price conversions name the ECB rate and its date, and refuse without one",
 test("conversions: incompatible or unrecognised inputs give no answer", () => {
   for (const input of ["100 GWh to EUR/MWh", "TTF to NBP", "10 mcm to GWh at", "100 GWh to MWh over 24 hours", "100 GWh for 12 hours to MW for 6 hours"]) {
     assert.equal(convertQuery(input, UNITS, FX), null, input);
+    assert.equal(looksLikeConversionQuery(input), false, input);
+  }
+  for (const input of ["请把 2 吉瓦时换算一下", "把 2 吉瓦时换算一下", "2 吉瓦时换算一下", "请把 2 吉瓦时转换一下"]) {
+    const result = convertQuery(input, UNITS, FX);
+    assert.equal(result?.value, null, input);
+    assert.deepEqual(result?.notes, [{ key: "answer.convert.target_required", values: {} }], input);
+    assert.equal(looksLikeConversionQuery(input), true, input);
   }
 });
 

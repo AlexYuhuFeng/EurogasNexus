@@ -6765,6 +6765,8 @@
   "answer.convert.duration_required": "Enter a duration, such as 24 hours, to convert between energy and average power.",
   "answer.convert.duration_positive": "Enter a duration greater than zero.",
   "answer.convert.duration_used": "Duration used: {{hours}} h",
+  "answer.convert.loading_units": "Loading conversion factors…",
+  "answer.convert.loading_fx": "Loading conversion factors and ECB rates…",
   "answer.convert.factor": "1 {{from}} = {{factor}} {{to}}",
   "answer.spread.legs": "{{a}} {{a_value}} {{a_unit}} · {{b}} {{b_value}} {{b_unit}}",
   "answer.spread.fx": "{{source}} {{date}}: {{pair}} {{rate}}",

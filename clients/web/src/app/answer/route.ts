@@ -22,12 +22,20 @@ import { definitionSubject, findTerm, glossaryAnswer, type GlossaryAnswer, type 
 import { lookupIntent, type LookupIntent } from "./intent.ts";
 import { splitTrailingPeriod } from "./period.ts";
 import { liveSpread, spreadStudy } from "./strategy.ts";
-import { convertQuery, priceConversionParts, type Conversion, type FxHeld } from "./units.ts";
+import {
+  convertQuery,
+  looksLikeConversionQuery,
+  looksLikePriceConversionQuery,
+  priceConversionParts,
+  type Conversion,
+  type FxHeld,
+} from "./units.ts";
 import type { UnitsReferenceDTO } from "../../api/client.ts";
 
 export type Route =
   | { tier: 1; kind: "calc"; calc: Calculation }
   | { tier: 1; kind: "convert"; conversion: Conversion }
+  | { tier: 1; kind: "convert-loading"; isPrice: boolean }
   | { tier: 1; kind: "gasday"; answer: GasDayAnswer }
   | { tier: 1; kind: "glossary"; answer: GlossaryAnswer }
   | { tier: 1; kind: "not-calc"; text: string }
@@ -39,6 +47,8 @@ export type Route =
 export interface RouteContext {
   units: UnitsReferenceDTO | null;
   fx: FxHeld | null;
+  unitsLoading?: boolean;
+  fxLoading?: boolean;
   glossary: readonly GlossaryEntry[];
   bookAllowed: boolean;
   zh: boolean;
@@ -69,9 +79,15 @@ export function routeQuery(raw: string, context: RouteContext): Route {
   // and for a future period the server converts at the forward (a look-up); a prompt period or
   // one currency converts here at once, as without a period.
   const withPeriod = splitTrailingPeriod(body);
+  if (withPeriod && !context.units && context.unitsLoading && looksLikePriceConversionQuery(withPeriod.rest)) {
+    return { tier: 1, kind: "convert-loading", isPrice: true };
+  }
   const parts = withPeriod ? priceConversionParts(withPeriod.rest, context.units) : null;
   if (withPeriod && parts) {
     if (withPeriod.period.prompt || parts.from.currency === parts.to.currency) {
+      if (parts.from.currency !== parts.to.currency && !context.fx && context.fxLoading) {
+        return { tier: 1, kind: "convert-loading", isPrice: true };
+      }
       const spot = convertQuery(withPeriod.rest, context.units, context.fx);
       if (spot) return { tier: 1, kind: "convert", conversion: spot };
     } else {
@@ -82,8 +98,22 @@ export function routeQuery(raw: string, context: RouteContext): Route {
       };
     }
   }
+  if (!context.units && context.unitsLoading && looksLikeConversionQuery(body)) {
+    return { tier: 1, kind: "convert-loading", isPrice: looksLikePriceConversionQuery(body) };
+  }
   const conversion = convertQuery(body, context.units, context.fx);
-  if (conversion) return { tier: 1, kind: "convert", conversion };
+  if (conversion) {
+    if (
+      conversion.kind === "price" &&
+      conversion.value === null &&
+      conversion.notes[0]?.key === "answer.convert.no_fx" &&
+      !context.fx &&
+      context.fxLoading
+    ) {
+      return { tier: 1, kind: "convert-loading", isPrice: true };
+    }
+    return { tier: 1, kind: "convert", conversion };
+  }
   if (forceAsk) {
     return body.length >= 3 ? { tier: 3, kind: "ask", question: body, forced: true } : { tier: 0, kind: "none" };
   }

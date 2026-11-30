@@ -58,20 +58,39 @@ test("the search bar answers bilingual conversions and shows missing inputs", ()
     ["500 MW to GWh over 0.5 hours", "0.25", "GWh"],
     ["100 吉瓦时换算成吉瓦 持续24小时", "4.166667", "GW"],
     ["100 GWh/d to MW", "4,166.667", "MW"],
+    ["请把 2 GW 换算成 MWh 持续 1 小时", "2,000", "MWh"],
+    ["请把 2 GW 换算成 MWh over 1 hour", "2,000", "MWh"],
   ]) {
-    const answer = instantAnswer(routeQuery(query, context));
+    const route = routeQuery(query, context);
+    assert.equal(route.tier, 1, query);
+    assert.equal(route.kind, "convert", query);
+    const answer = instantAnswer(route);
     assert.equal(answer?.kind, "convert", query);
     assert.equal(answer?.value, expected, query);
     assert.equal(answer?.unit, unit, query);
   }
 
   for (const [queries, key] of [
-    [["40 EUR/MWh", "800 GWh/d 等于多少", "800 GWh/d to"], "answer.convert.target_required"],
-    [["100 GWh to MW", "how many MW is 100 GWh?", "100 吉瓦时换算成兆瓦"], "answer.convert.duration_required"],
+    [
+      [
+        "40 EUR/MWh",
+        "800 GWh/d 等于多少",
+        "800 GWh/d to",
+        "请把 2 吉瓦时换算一下",
+        "把 2 吉瓦时换算一下",
+        "2 吉瓦时换算一下",
+        "请把 2 吉瓦时转换一下",
+      ],
+      "answer.convert.target_required",
+    ],
+    [["100 GWh to MW", "how many MW is 100 GWh?", "100 吉瓦时换算成兆瓦", "请把 2 GW 换算成 MWh"], "answer.convert.duration_required"],
     [["100 GWh to MW over 0 hours", "100 GWh to MW over -4 hours"], "answer.convert.duration_positive"],
   ] as const) {
     for (const query of queries) {
-      const answer = instantAnswer(routeQuery(query, context));
+      const route = routeQuery(query, context);
+      assert.equal(route.tier, 1, query);
+      assert.equal(route.kind, "convert", query);
+      const answer = instantAnswer(route);
       assert.equal(answer?.value, null, query);
       assert.deepEqual(answer?.sentence, { key, values: {} }, query);
       assert.equal(answer?.copy, undefined, query);
@@ -79,6 +98,7 @@ test("the search bar answers bilingual conversions and shows missing inputs", ()
   }
 
   assert.deepEqual(routeQuery("? TTF", context), { tier: 3, kind: "ask", question: "TTF", forced: true });
+  assert.deepEqual(routeQuery("? 为什么价格上涨？", context), { tier: 3, kind: "ask", question: "为什么价格上涨？", forced: true });
 });
 
 test("tier 1 is synchronous and fast: a thousand routed queries well under 5 ms each", () => {

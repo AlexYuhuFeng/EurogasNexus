@@ -53,6 +53,14 @@ export function instantAnswer(route: Route): AnswerView | null {
         },
       };
     }
+    case "convert-loading":
+      return {
+        kind: "convert",
+        label: { key: "answer.tag.convert" },
+        value: null,
+        sentence: { key: route.isPrice ? "answer.convert.loading_fx" : "answer.convert.loading_units" },
+        lines: [],
+      };
     case "gasday": {
       const answer = route.answer;
       if (answer.kind === "gas-day") {
