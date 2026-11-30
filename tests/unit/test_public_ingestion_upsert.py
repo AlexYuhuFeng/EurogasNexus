@@ -1,14 +1,17 @@
 """Public-source ingestion idempotency helper tests.
 
-Statement compilation is checked against the PostgreSQL dialect without any
-database connection; execution paths use a mock session.
+Statement compilation is checked against the PostgreSQL dialect. The bind budget
+regression runs against a real SQLite connection.
 """
 
 from datetime import UTC, datetime
+from sqlite3 import SQLITE_LIMIT_VARIABLE_NUMBER
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy import create_engine
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.orm import Session
 
 from eurogas_nexus.db.models import (
     MarketObservationRecord,
@@ -141,6 +144,33 @@ def test_reference_snapshot_requires_source_system_column() -> None:
             source_system="ENTSOG",
         )
     session.execute.assert_not_called()
+
+
+def test_sqlite_reference_snapshot_fits_the_connection_bind_budget() -> None:
+    engine = create_engine("sqlite://")
+    ReferenceNode.__table__.create(engine)
+    original = _node_row()
+    stale = {**original, "id": "stale"}
+    other_source = {**original, "id": "other-source", "source_system": "Other"}
+    rows = [
+        {**original, "id": f"node-{index}", "created_at_utc": datetime(2026, 6, 1, tzinfo=UTC)}
+        for index in range(33)
+    ]
+    with Session(engine) as session:
+        driver = session.connection().connection.driver_connection
+        driver.setlimit(SQLITE_LIMIT_VARIABLE_NUMBER, 32)
+        upsert_reference_snapshot(session, ReferenceNode, [stale, rows[0]], source_system="ENTSOG")
+        upsert_reference_snapshot(session, ReferenceNode, [other_source], source_system="Other")
+        rows[0]["created_at_utc"] = datetime(2026, 6, 2, tzinfo=UTC)
+
+        outcome = upsert_reference_snapshot(session, ReferenceNode, rows, source_system="ENTSOG")
+
+        assert outcome == {"upserted": 33, "retired": 1}
+        assert session.query(ReferenceNode).count() == 35
+        assert session.get(ReferenceNode, "stale").data_quality == "retired_by_provider"
+        assert session.get(ReferenceNode, "other-source").data_quality == original["data_quality"]
+        created = session.get(ReferenceNode, "node-0").created_at_utc
+        assert created.date() == datetime(2026, 6, 1, tzinfo=UTC).date()
 
 
 # ---------------------------------------------------------------------------

@@ -39,6 +39,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from sqlite3 import SQLITE_LIMIT_VARIABLE_NUMBER
 from typing import Any
 from uuid import uuid4
 
@@ -609,13 +610,16 @@ def upsert_reference_snapshot(
     upserted = _upsert_rows(session, model, rows, preserve_columns=REFERENCE_PRESERVED_COLUMNS)
     incoming = {row[key_column.name] for row in rows}
     quality = table.c.data_quality
-    stale = session.execute(
-        select(key_column, table.c.metadata_json).where(
-            source_column == source_system,
-            key_column.not_in(incoming),
-            (quality.is_(None)) | (quality != REFERENCE_RETIRED_QUALITY),
-        )
-    ).all()
+    query = select(key_column, table.c.metadata_json).where(
+        source_column == source_system,
+        (quality.is_(None)) | (quality != REFERENCE_RETIRED_QUALITY),
+    )
+    variable_limit = _sqlite_variable_limit(session, table)
+    if variable_limit is None or len(incoming) + 2 <= variable_limit:
+        stale = session.execute(query.where(key_column.not_in(incoming))).all()
+    else:
+        # A complete snapshot can exceed SQLite's IN-list parameter budget.
+        stale = [(key, metadata) for key, metadata in session.execute(query) if key not in incoming]
     stamp = (retired_at_utc or datetime.now(UTC)).isoformat()
     for key, metadata in stale:
         session.execute(
@@ -645,15 +649,27 @@ def _upsert_rows(
         return 0
     table = model.__table__
     primary_keys = [column.name for column in table.primary_key.columns]
-    statement = pg_insert(table).values(rows)
-    update_columns = {
-        column.name: getattr(statement.excluded, column.name)
-        for column in table.columns
-        if column.name not in preserve_columns
-    }
-    statement = statement.on_conflict_do_update(
-        index_elements=primary_keys,
-        set_=update_columns,
-    )
-    session.execute(statement)
+    variable_limit = _sqlite_variable_limit(session, table)
+    # Count the full table width so SQLAlchemy's client-side defaults also fit.
+    batch_size = len(rows) if variable_limit is None else max(1, variable_limit // len(table.c))
+    for start in range(0, len(rows), batch_size):
+        statement = pg_insert(table).values(rows[start : start + batch_size])
+        update_columns = {
+            column.name: getattr(statement.excluded, column.name)
+            for column in table.columns
+            if column.name not in preserve_columns
+        }
+        statement = statement.on_conflict_do_update(
+            index_elements=primary_keys,
+            set_=update_columns,
+        )
+        session.execute(statement)
     return len(rows)
+
+
+def _sqlite_variable_limit(session: Session, table: Any) -> int | None:
+    if session.get_bind(clause=table).dialect.name != "sqlite":
+        return None
+    driver = session.connection(bind_arguments={"clause": table}).connection.driver_connection
+    getlimit = getattr(driver, "getlimit", None)
+    return getlimit(SQLITE_LIMIT_VARIABLE_NUMBER) if getlimit is not None else 999
