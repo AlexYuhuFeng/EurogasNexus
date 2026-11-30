@@ -20,12 +20,13 @@ For the full multi-domain control-by-standard view, see
 | Area | Status | Open items |
 |---|---|---|
 | Product boundary (no orders, nominations, settlement) | Met | — |
-| Security controls (post-2026-11 remediation) | Largely met | Deployment disk/volume encryption at rest; code signing; WebAuthn & PostgreSQL RLS |
+| Security controls & CISO pre-onboarding audit (SIG/CAIQ/TPRM) | Largely met | Deployment disk/volume encryption at rest; external pen-test (G15); code signing; WebAuthn, PostgreSQL RLS, KMS/Vault, Tauri CSP narrowing, continuity/escrow |
 | Operational resilience (EU DORA 2022/2554) | Supported | Customer-operated ICT risk framework, quarterly PITR drills, third-party vendor register |
 | AI governance (EU AI Act 2024/1689) | Supported | External provider off by default; customer-configured EU/local endpoint & per-day LLM budget |
 | Data protection (GDPR / UK GDPR / PIPL / PDPA / PIPEDA) | Largely met | Erasure is a documented admin procedure, not self-service |
 | Data residency and cross-border transfer | Met by design | China installation and export approvals are customer-run |
 | Market regulation (REMIT, REMIT II, UK REMIT, MAR, MiFID II) | Supported | Customer to map desks to book scopes & configure own ACER/Ofgem participant codes |
+| IOSCO Principles (PRA 2012 & Financial Benchmarks 2013) | `OUT_OF_SCOPE` (Administrator/PRA) / `SUPPORTED_BY_CONTROLS` (Consumer/IPV) | Never publishes/administers benchmarks; EOD close replay #65 is the next Product Control milestone |
 | Reporting | Internal reports and exports met | Regulatory transaction & 24-month exposure reporting stays with the ETRM/RRM |
 | Data sourcing, scraping and licensing | Met | Written publisher consents held by owner (`publisher_consents.toml`); confirm before go-live |
 | Open-source licences | Met | — |
@@ -40,14 +41,18 @@ own controls (`GET /api/decision-cases/{id}/handoff`, gated by the `REVIEW` floo
 membership, carrying "Not an order" in every document). Every analytic output carries
 `research_only` and `human_review_required`.
 
-## 2. Security
+## 2. Security & CISO Pre-Onboarding Audit (SIG / CAIQ / Enterprise TPRM)
 
 Controls reflect the completed 2026-11 pre-onboarding remediation
-([SECURITY_REVIEW_REMEDIATION_2026-11.md](../security/SECURITY_REVIEW_REMEDIATION_2026-11.md)):
+([SECURITY_REVIEW_REMEDIATION_2026-11.md](../security/SECURITY_REVIEW_REMEDIATION_2026-11.md))
+and are consolidated for vendor/CISO pre-onboarding reviews (SIG/CAIQ, ISO/IEC 27001:2022,
+OWASP ASVS 5.0, and DORA Art. 28–30) in
+[CISO_PRE_ONBOARDING_PACK.md](../security/CISO_PRE_ONBOARDING_PACK.md):
 
 | Control | Evidence |
 |---|---|
-| Authentication: OIDC PKCE, gateway SSO (SAML, Kerberos, vendor agents; 32+ char secret), local accounts with scrypt + TOTP MFA + recovery codes, scoped service-principal deployment token (`service` default), API keys with HMAC storage | `security/oidc.py`, `security/gateway_auth.py`, [LOCAL_ACCOUNTS.md](../security/LOCAL_ACCOUNTS.md), [DEPLOYMENT_TOKEN.md](../security/DEPLOYMENT_TOKEN.md) |
+| CISO pre-onboarding vendor pack (SIG/CAIQ/TPRM) | [CISO_PRE_ONBOARDING_PACK.md](../security/CISO_PRE_ONBOARDING_PACK.md), [SECURITY_REVIEW_REMEDIATION_2026-11.md](../security/SECURITY_REVIEW_REMEDIATION_2026-11.md) |
+| Authentication: OIDC PKCE, gateway SSO (SAML, Kerberos, vendor agents; 32+ char secret), local accounts with scrypt + TOTP MFA + recovery codes, scoped service-principal deployment token (`service` default), API keys with HMAC storage (90-day privileged personal key cap) | `security/oidc.py`, `security/gateway_auth.py`, [LOCAL_ACCOUNTS.md](../security/LOCAL_ACCOUNTS.md), [DEPLOYMENT_TOKEN.md](../security/DEPLOYMENT_TOKEN.md), `tests/security/test_personal_api_keys.py` |
 | Authorisation: RBAC roles, method/path route permissions, default-on ORM Book Isolation (`db/book_scope.py`), default-commercial boundary (`PLATFORM_PATH_PREFIXES`), `risk.limits.read` limits gate, no self-grants, dual control with cooling period & critical break-glass | `security/permissions.py`, [BOOK_ISOLATION.md](../security/BOOK_ISOLATION.md), `api/dual_control.py`, `tests/security/test_access_self_grant.py` |
 | Licensed data & price integrity: licence register gates scope grants (`/api/access/market-data-licences`); `PUBLISH:<family>` service-principal gate for licensed venue ticks; `Cache-Control: no-store` on `/api/me`, `/api/auth/*`, `/api/credentials/*` | `security/credentials.py`, `api/web_client.py`, `tests/security/test_sensitive_cache_control.py` |
 | Tamper-evident audit trail: hash chain (`audit_chain`), checkpoints (`audit_chain_anchors`), DB guard triggers (`0095_security_hardening`), INSERT-only app DB role (`eurogas_app`), SIEM forwarding (`EUROGAS_NEXUS_AUDIT_SINK`), 7-year floor (`2557` days) | [DATABASE_ROLES.md](../security/DATABASE_ROLES.md), [RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md), `GET /api/audit/verify` |
@@ -123,6 +128,13 @@ data is required; ETRM imports carry an optional counterparty label only.
   or another participant's disclosure) as CSV or JSON for the firm's surveillance system.
   Compliance sets `EUROGAS_NEXUS_REMIT_OWN_PARTICIPANTS`, schedules the report and reviews
   the alerts; they are decision support, not findings.
+
+### IOSCO Principles (PRA Principles 2012 & Financial Benchmarks 2013)
+
+| Scope | Status | Technical & Governance Reality |
+|---|---|---|
+| **Benchmark Administrator / Price Reporting Agency (PRA) obligations** (IOSCO PRA Principles 2012; Financial Benchmarks 2013, Principles 1–19) | `OUT_OF_SCOPE` | Eurogas Nexus is an internal, single-firm decision-support consumer ([PRODUCT_BOUNDARY_POLICY.md](../policies/PRODUCT_BOUNDARY_POLICY.md), [RESEARCH_ONLY_COMPLIANCE.md](RESEARCH_ONLY_COMPLIANCE.md)). It never submits quotes to benchmark administrators, calculates official market benchmarks, or publishes/sells price assessments externally ([DATA_SOURCE_TERMS.md](../legal/DATA_SOURCE_TERMS.md)). |
+| **Benchmark Consumer & Independent Price Verification (IPV) controls** | `SUPPORTED_BY_CONTROLS` | Every price, curve, and mark preserves source, methodology, delivery period, observation/publication timestamp, and freshness status ([DATA_STATUS_AND_PROVENANCE.md](../user/DATA_STATUS_AND_PROVENANCE.md), `application/price_resolver.py`); licensed venue ticks (`PUBLISH:<family>`), consented public sources (`publisher_consents.toml`), firm marks (`firm_marks`), and simulated series (`*_Sim`) are strictly separated and never mixed (`is_simulated`). Firm marks and curve/assumption overrides require maker-checker / four-eyes approval (`governance/four_eyes.py`, `api/routes/public/assumptions.py`), historical reads support point-in-time `as_of` reproducibility (`application/as_of_reads.py`, `valuation_snapshots`), and settlements/curves/marks/audit trails are retained under a 7-year floor ([RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md)). **Next Product Control milestone:** EOD close replay (#65 — frozen EOD close run & IPV variance reporting) remains open in the Product Control roadmap. |
 
 ## 5. Operational resilience (EU DORA, Regulation (EU) 2022/2554)
 

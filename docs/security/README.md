@@ -19,6 +19,7 @@ Security architecture, access-control boundaries, database privilege separation,
 | [Database Roles & Audit Trail](DATABASE_ROLES.md) | `Normative` | DB Admins, Security | Least-privilege DB roles and tamper-evident hash-chained `audit_events` protection |
 | [Local Accounts](LOCAL_ACCOUNTS.md) | `Current` | Admins, Security | Salted scrypt password storage, lockout policy, and break-glass threat notes |
 | [ASVS 5.0 Control Mapping](ASVS_CONTROL_MAPPING.md) | `Current` | Security Reviewers, Auditors | OWASP ASVS 5.0 control mapping for CR-10 |
+| [CISO Pre-Onboarding Security & Vendor Pack](CISO_PRE_ONBOARDING_PACK.md) | `Current` | CISO office, Infosec, TPRM, Procurement | SIG/CAIQ, ISO 27001, ASVS 5.0, and DORA Art. 28–30 vendor questionnaire pack |
 | [Security Review Remediation (2026-11)](SECURITY_REVIEW_REMEDIATION_2026-11.md) | `Historical Record` | Security Reviewers, Release Owners | Item-by-item remediation record for the 2026-11 pre-onboarding security assessment |
 
 ## Related Governance

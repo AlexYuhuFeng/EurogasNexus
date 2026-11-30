@@ -15,8 +15,8 @@ normative one listed in the catalogue wins; report the conflict.
 | Analyst, quant | [Python SDK quickstart](sdk/QUICKSTART.md) | [Analyst and quant guide](guides/ANALYST_QUANT.md), [SDK examples](sdk/EXAMPLES.md) | [SDK reference](sdk/REFERENCE.md), [data science functions](api/DATA_SCIENCE_FUNCTIONS.md) |
 | Risk, finance | [First sign-in](user/QUICK_START.md) | [Risk and finance guide](guides/RISK_AND_FINANCE.md), [portfolio workflow](user/PORTFOLIO_WORKFLOW.md) | [Data status and provenance](user/DATA_STATUS_AND_PROVENANCE.md) |
 | Management | [First sign-in](user/QUICK_START.md) | [Management guide](guides/MANAGEMENT.md), [reports](user/REPORTS.md) | [Roles and responsibilities](product/ROLES_AND_RESPONSIBILITIES.md) |
-| Legal, compliance | [First sign-in](user/QUICK_START.md) | [Legal and compliance guide](guides/LEGAL_COMPLIANCE.md), [decision review](user/DECISION_REVIEW.md) | [Data source terms](legal/DATA_SOURCE_TERMS.md), [compliance audit](compliance/COMPLIANCE_AUDIT.md), [standards compliance matrix](compliance/STANDARDS_COMPLIANCE_MATRIX.md) |
-| IT admin, data operator | [Client onboarding](guides/CLIENT_ONBOARDING.md) | [Administration and operations guide](guides/ADMIN_AND_OPERATIONS.md), [runbooks](#runbooks) | [Server configuration template](../deploy/runtime/env.server.example), [API keys](operations/API_KEYS.md) |
+| Legal, compliance | [First sign-in](user/QUICK_START.md) | [Legal and compliance guide](guides/LEGAL_COMPLIANCE.md), [decision review](user/DECISION_REVIEW.md) | [Data source terms](legal/DATA_SOURCE_TERMS.md), [compliance audit](compliance/COMPLIANCE_AUDIT.md), [standards compliance matrix](compliance/STANDARDS_COMPLIANCE_MATRIX.md), [CISO pre-onboarding pack](security/CISO_PRE_ONBOARDING_PACK.md) |
+| IT admin, data operator | [Client onboarding](guides/CLIENT_ONBOARDING.md) | [Administration and operations guide](guides/ADMIN_AND_OPERATIONS.md), [runbooks](#runbooks) | [Server configuration template](../deploy/runtime/env.server.example), [API keys](operations/API_KEYS.md), [CISO pre-onboarding pack](security/CISO_PRE_ONBOARDING_PACK.md) |
 | Developer integrating another system | [Python SDK quickstart](sdk/QUICKSTART.md) | [SDK authentication](sdk/AUTHENTICATION.md), [SDK troubleshooting](sdk/TROUBLESHOOTING.md), [ETRM/ERP integration](integration/ERP_ETRM_INTEGRATION.md) | [SDK reference](sdk/REFERENCE.md), [API conventions](api/API_CONVENTIONS.md), [API contract](api/API_CONTRACT.md) |
 | Contributor | [Local development](operations/LOCAL_DEVELOPMENT.md) | [Validation](operations/VALIDATION.md), [contributing](../CONTRIBUTING.md) | [Coding standards](engineering/CODING_STANDARDS.md), [architecture decisions](architecture/ARCHITECTURE_DECISION_RECORD.md) |
 
@@ -359,6 +359,7 @@ Operational procedures and operator-facing guides:
 - [Third-party notices](../THIRD_PARTY_NOTICES.md)
 - [Security acceptance evidence EN](release/SECURITY_ACCEPTANCE_EVIDENCE.md) /
   [CN](release/SECURITY_ACCEPTANCE_EVIDENCE-CN.md)
+- [CISO pre-onboarding security & vendor pack](security/CISO_PRE_ONBOARDING_PACK.md) — SIG/CAIQ, ISO 27001, ASVS 5.0, and DORA Art. 28–30 questionnaire pack
 - [Deployment roles EN](deployment/DEPLOYMENT_ROLES-EN.md) /
   [CN](deployment/DEPLOYMENT_ROLES-CN.md)
 - [Self-hosted test/demo server](deployment/SELF_HOSTED_DEMO.md) — `deploy/demo/compose.yaml` and the

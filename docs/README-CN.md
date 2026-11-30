@@ -215,6 +215,7 @@ Architecture V2 是绑定的目标架构与产品体验交互权威（ADR-0016�
 - [ETRM/ERP 集成（英文）](integration/ERP_ETRM_INTEGRATION.md)
 - [合规审计（英文）](compliance/COMPLIANCE_AUDIT.md)
 - [标准与法规合规矩阵（英文）](compliance/STANDARDS_COMPLIANCE_MATRIX.md)
+- [CISO 上线前安全与供应商审计包（英文）](security/CISO_PRE_ONBOARDING_PACK.md)
 - [设计系统（英文）](ux/DESIGN_SYSTEM.md)
 - [GA 发布门槛](release/GA_RELEASE_GATES.md)
 - [软件供应链](release/SUPPLY_CHAIN.md)
