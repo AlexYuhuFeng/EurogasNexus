@@ -31,6 +31,11 @@ from typing import Any
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from eurogas_nexus.api.middleware.compression import (
+    CONDITIONAL_REPRESENTATION_SIZE_SCOPE_KEY,
+    add_vary_header_unique,
+)
+
 #: Never given an ETag: they carry session secrets, or are streams.
 _EXCLUDED_PREFIXES = ("/api/me", "/api/auth", "/api/dev", "/api/stream", "/api/credentials")
 
@@ -155,9 +160,10 @@ class ConditionalReadMiddleware:
             headers = MutableHeaders(raw=list(start.get("headers", [])))
             headers["etag"] = etag
             headers["cache-control"] = "private, no-cache"
-            headers.add_vary_header("Cookie")
-            headers.add_vary_header("Authorization")
+            add_vary_header_unique(headers, "Cookie")
+            add_vary_header_unique(headers, "Authorization")
             if if_none_match_matches(if_none_match, etag):
+                scope[CONDITIONAL_REPRESENTATION_SIZE_SCOPE_KEY] = len(body)
                 del headers["content-length"]
                 if "content-type" in headers:
                     del headers["content-type"]
