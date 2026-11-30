@@ -86,8 +86,15 @@ def publication_calendar(
 
     try:
         with get_session_factory()() as session:
-            allowed = set(readable_publishers(session, current_principal(request)))
-            items = calendar_items(session, now=now, days=days, allowed_publishers=allowed)
+            principal = current_principal(request)
+            allowed = set(readable_publishers(session, principal))
+            items = calendar_items(
+                session,
+                now=now,
+                days=days,
+                allowed_publishers=allowed,
+                principal=principal,
+            )
     except SQLAlchemyError as exc:
         raise _unavailable(exc) from exc
     if any(item["source"]["basis"] == "hand_maintained"
@@ -116,8 +123,12 @@ def publication_sources(request: Request) -> dict:
     from eurogas_nexus.domain.publications.registry import WATCHED_PUBLICATIONS
 
     now = datetime.now(UTC)
+    principal = current_principal(request)
     if not _db_is_configured():
-        rows = [source_row(item, None, now=now) for item in WATCHED_PUBLICATIONS]
+        rows = [
+            source_row(item, None, now=now, principal=principal)
+            for item in WATCHED_PUBLICATIONS
+        ]
         return _env({"rows": rows}, source="runtime-db-not-configured",
                     warnings=["No runtime DB configured; fetch state is unknown."])
     from sqlalchemy.exc import SQLAlchemyError
@@ -126,7 +137,7 @@ def publication_sources(request: Request) -> dict:
 
     try:
         with get_session_factory()() as session:
-            rows = source_status(session, now=now)
+            rows = source_status(session, now=now, principal=principal)
     except SQLAlchemyError as exc:
         raise _unavailable(exc) from exc
     return _env({"rows": rows}, source="runtime-postgresql")

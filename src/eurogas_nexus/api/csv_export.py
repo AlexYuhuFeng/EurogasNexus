@@ -17,12 +17,20 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
 from fastapi.responses import Response
+
+
+def _safe_filename_part(value: str) -> str:
+    """Sanitize a filename segment for Content-Disposition (no quotes, CR/LF, or separators)."""
+
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", value).strip("._-")
+    return cleaned or "export"
 
 
 def _cell(value: Any) -> str:
@@ -117,11 +125,14 @@ def csv_response(
     for row in rows:
         writer.writerow([_cell(row.get(column)) for column in columns])
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%MZ")
+    safe_report = _safe_filename_part(report)
     return Response(
         content=buffer.getvalue().encode("utf-8"),
         media_type="text/csv; charset=utf-8",
         headers={
-            "Content-Disposition": f'attachment; filename="eurogas-nexus-{report}-{stamp}.csv"',
+            "Content-Disposition": (
+                f'attachment; filename="eurogas-nexus-{safe_report}-{stamp}.csv"'
+            ),
             "X-Eurogas-Report-Rows": str(len(rows)),
             **_decision_headers(decision),
         },
@@ -166,12 +177,13 @@ def report_response(
         media, suffix = "application/pdf", "pdf"
     else:  # pragma: no cover - routes validate the pattern
         raise ValueError(f"unsupported report format {format!r}")
+    safe_report = _safe_filename_part(report)
     return Response(
         content=content,
         media_type=media,
         headers={
             "Content-Disposition": (
-                f'attachment; filename="eurogas-nexus-{report}-{stamp}.{suffix}"'
+                f'attachment; filename="eurogas-nexus-{safe_report}-{stamp}.{suffix}"'
             ),
             "X-Eurogas-Report-Rows": str(len(rows)),
             **_decision_headers(decision),
@@ -187,8 +199,9 @@ def file_response(content: bytes, *, media_type: str, file_name: str, file_forma
     """
 
     decision = _export_decision(file_format)
+    safe_name = _safe_filename_part(file_name)
     headers = {
-        "Content-Disposition": f'attachment; filename="{file_name}"',
+        "Content-Disposition": f'attachment; filename="{safe_name}"',
         **_decision_headers(decision),
     }
     if rows is not None:

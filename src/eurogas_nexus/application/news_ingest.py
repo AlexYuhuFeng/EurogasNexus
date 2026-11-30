@@ -368,6 +368,38 @@ def sync_remit_items(
 # -------------------------------------------------------------------------------- feeds
 
 
+def _validate_public_https_url(url: str) -> str | None:
+    """Return an error tag when ``url`` is not a safe public HTTPS target, else ``None``."""
+
+    import ipaddress
+
+    parts = urlsplit(url.strip())
+    if parts.scheme.lower() != "https":
+        return "https only"
+    if parts.username is not None or parts.password is not None:
+        return "userinfo not allowed"
+    host = parts.hostname
+    if not host:
+        return "missing host"
+    normalized_host = host.rstrip(".").lower()
+    if normalized_host == "localhost" or normalized_host.endswith(".localhost"):
+        return "private host not allowed"
+    try:
+        addr = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        return None
+    if (
+        addr.is_loopback
+        or addr.is_private
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_multicast
+        or addr.is_unspecified
+    ):
+        return "private ip not allowed"
+    return None
+
+
 def http_fetch(url: str, headers: dict[str, str], *, body: bytes | None = None,
                user_agent: str = USER_AGENT, max_bytes: int = 2_000_000,
                timeout: float = 20.0) -> FetchResult:
@@ -379,22 +411,55 @@ def http_fetch(url: str, headers: dict[str, str], *, body: bytes | None = None,
 
     import urllib.error
     import urllib.request
+    from urllib.parse import urljoin
 
-    if urlsplit(url).scheme != "https":
-        return FetchResult(0, b"", {"error": "https only"})
-    request = urllib.request.Request(url, data=body, method="POST" if body is not None else "GET",
-                                     headers={"User-Agent": user_agent, **headers})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - https
-            data = response.read(max_bytes + 1)
-            found = {k.lower(): v for k, v in response.headers.items()}
-            if len(data) > max_bytes:
-                return FetchResult(0, b"", found | {"error": "too large"})
-            return FetchResult(response.status, data, found)
-    except urllib.error.HTTPError as exc:
-        return FetchResult(exc.code, b"", {k.lower(): v for k, v in (exc.headers or {}).items()})
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        return FetchResult(0, b"", {"error": type(exc).__name__})
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            return None
+
+    error = _validate_public_https_url(url)
+    if error is not None:
+        return FetchResult(0, b"", {"error": error})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    current_url = url
+    current_method = "POST" if body is not None else "GET"
+    current_body = body
+    max_hops = 5
+    for hop in range(max_hops + 1):
+        request = urllib.request.Request(
+            current_url,
+            data=current_body,
+            method=current_method,
+            headers={"User-Agent": user_agent, **headers},
+        )
+        try:
+            with opener.open(request, timeout=timeout) as response:  # noqa: S310 - validated https
+                data = response.read(max_bytes + 1)
+                found = {k.lower(): v for k, v in response.headers.items()}
+                if len(data) > max_bytes:
+                    return FetchResult(0, b"", found | {"error": "too large"})
+                return FetchResult(response.status, data, found)
+        except urllib.error.HTTPError as exc:
+            found = {k.lower(): v for k, v in (exc.headers or {}).items()}
+            if exc.code in {301, 302, 303, 307, 308}:
+                location = found.get("location")
+                if not location:
+                    return FetchResult(exc.code, b"", found)
+                if hop >= max_hops:
+                    return FetchResult(0, b"", found | {"error": "too many redirects"})
+                target = urljoin(current_url, location)
+                hop_error = _validate_public_https_url(target)
+                if hop_error is not None:
+                    return FetchResult(0, b"", {"error": hop_error})
+                current_url = target
+                if exc.code in {301, 302, 303} and current_method == "POST":
+                    current_method = "GET"
+                    current_body = None
+                continue
+            return FetchResult(exc.code, b"", found)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return FetchResult(0, b"", {"error": type(exc).__name__})
+    return FetchResult(0, b"", {"error": "too many redirects"})
 
 
 def robots_allows(fetch: Fetcher, url: str, *, user_agent: str = USER_AGENT

@@ -139,6 +139,42 @@ def start_browser_login(
     return LoginStart(state=state, verifier=verifier, url=url)
 
 
+def _validate_desktop_redirect_uri(redirect_uri: str) -> str:
+    """Validate that a desktop OIDC redirect_uri targets a loopback HTTP callback."""
+
+    from urllib.parse import urlsplit
+
+    uri = (redirect_uri or "").strip()
+    try:
+        parts = urlsplit(uri)
+        port = parts.port
+    except ValueError as exc:
+        raise OidcValidationError(
+            code="oidc_redirect_invalid",
+            status_code=422,
+            message="Desktop redirect_uri must be a valid loopback http URI.",
+        ) from exc
+    host = (parts.hostname or "").lower()
+    if (
+        parts.scheme.lower() != "http"
+        or host not in {"127.0.0.1", "localhost", "::1"}
+        or port is None
+        or not (1 <= port <= 65535)
+        or parts.username is not None
+        or parts.password is not None
+        or parts.fragment
+    ):
+        raise OidcValidationError(
+            code="oidc_redirect_invalid",
+            status_code=422,
+            message=(
+                "Desktop redirect_uri must use http on 127.0.0.1, localhost, or ::1 "
+                "with an explicit port and no userinfo or fragment."
+            ),
+        )
+    return uri
+
+
 def start_desktop_login(
     session: Session,
     *,
@@ -150,6 +186,7 @@ def start_desktop_login(
 ) -> LoginStart:
     """Register a desktop PKCE authorization request and return provider URL."""
 
+    redirect_uri = _validate_desktop_redirect_uri(redirect_uri)
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
     now = as_utc(now_utc or datetime.now(UTC))
