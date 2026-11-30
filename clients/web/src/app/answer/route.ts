@@ -1,7 +1,7 @@
 /**
  * Which tier answers a query: deterministic, cheapest and most certain first.
  *
- * 1. `?` in front asks (tier 3). `=` in front forces the calculator: a conversion, a gas-day
+ * 1. `?` in front asks (tier 3) unless the text is a recognised conversion. `=` in front forces the calculator: a conversion, a gas-day
  *    answer or an arithmetic result, or a "not a calculation" line, never anything else.
  * 2. Instant (tier 1, synchronous, no network): a unit or price conversion, arithmetic, a
  *    gas-day/date answer, or a definition question whose subject is a glossary term
@@ -61,12 +61,9 @@ export function looksLikeQuestion(text: string): boolean {
 export function routeQuery(raw: string, context: RouteContext): Route {
   const text = raw.trim();
   if (!text) return { tier: 0, kind: "none" };
-  if (text.startsWith("?") || text.startsWith("？")) {
-    const question = text.slice(1).trim();
-    return question.length >= 3 ? { tier: 3, kind: "ask", question, forced: true } : { tier: 0, kind: "none" };
-  }
+  const forceAsk = /^[?？]/.test(text);
   const forced = text.startsWith("=");
-  const body = forced ? text.slice(1).trim() : text;
+  const body = forceAsk || forced ? text.slice(1).trim() : text;
 
   // A price conversion for a delivery period ("78 p/th in eur/mwh jan27"): across currencies
   // and for a future period the server converts at the forward (a look-up); a prompt period or
@@ -87,6 +84,9 @@ export function routeQuery(raw: string, context: RouteContext): Route {
   }
   const conversion = convertQuery(body, context.units, context.fx);
   if (conversion) return { tier: 1, kind: "convert", conversion };
+  if (forceAsk) {
+    return body.length >= 3 ? { tier: 3, kind: "ask", question: body, forced: true } : { tier: 0, kind: "none" };
+  }
   const calc = calculate(body, forced);
   if (calc) return { tier: 1, kind: "calc", calc };
   const day = gasDayAnswer(body, context.now);

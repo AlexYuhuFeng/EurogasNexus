@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import type { AskAnswerDTO, DeskTodayDTO, UnitsReferenceDTO } from "../src/api/client.ts";
 import type { AnswerView } from "../src/app/answer/answerModel.ts";
+import { instantAnswer } from "../src/app/answer/instant.ts";
 import { lookupIntent } from "../src/app/answer/intent.ts";
 import { lookup, type AnswerReads } from "../src/app/answer/lookups.ts";
 import { routeQuery } from "../src/app/answer/route.ts";
@@ -40,6 +41,44 @@ test("routing eval: every recorded query reaches its tier", () => {
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+test("the search bar answers bilingual conversions and shows missing inputs", () => {
+  const context = { units: UNITS, fx: null, glossary: GLOSSARY, bookAllowed: true, zh: true, now: NOW };
+  for (const [query, expected, unit] of [
+    ["2 G瓦十等于多少 MWh？", "2,000", "MWh"],
+    ["? 请把 2 吉瓦时换算成多少兆瓦时？", "2,000", "MWh"],
+    ["请把 2 吉瓦时换算成多少兆瓦时？", "2,000", "MWh"],
+    ["800吉瓦时/日换算成百万英热单位", "2,729,713.31", "MMBtu/d"],
+    ["How many MWh are in 2 GWh?", "2,000", "MWh"],
+    ["how many MMBtu is 800 GWh/d", "2,729,713.31", "MMBtu/d"],
+    ["100 GWh to MW over 24 hours", "4,166.667", "MW"],
+    ["100 GWh over 24 hours to MW", "4,166.667", "MW"],
+    ["100 吉瓦时换算成兆瓦 持续24小时", "4,166.667", "MW"],
+    ["500 MW to GWh over 0.5 hours", "0.25", "GWh"],
+    ["100 吉瓦时换算成吉瓦 持续24小时", "4.166667", "GW"],
+    ["100 GWh/d to MW", "4,166.667", "MW"],
+  ]) {
+    const answer = instantAnswer(routeQuery(query, context));
+    assert.equal(answer?.kind, "convert", query);
+    assert.equal(answer?.value, expected, query);
+    assert.equal(answer?.unit, unit, query);
+  }
+
+  for (const [queries, key] of [
+    [["40 EUR/MWh", "800 GWh/d 等于多少", "800 GWh/d to"], "answer.convert.target_required"],
+    [["100 GWh to MW", "how many MW is 100 GWh?", "100 吉瓦时换算成兆瓦"], "answer.convert.duration_required"],
+    [["100 GWh to MW over 0 hours", "100 GWh to MW over -4 hours"], "answer.convert.duration_positive"],
+  ] as const) {
+    for (const query of queries) {
+      const answer = instantAnswer(routeQuery(query, context));
+      assert.equal(answer?.value, null, query);
+      assert.deepEqual(answer?.sentence, { key, values: {} }, query);
+      assert.equal(answer?.copy, undefined, query);
+    }
+  }
+
+  assert.deepEqual(routeQuery("? TTF", context), { tier: 3, kind: "ask", question: "TTF", forced: true });
 });
 
 test("tier 1 is synchronous and fast: a thousand routed queries well under 5 ms each", () => {

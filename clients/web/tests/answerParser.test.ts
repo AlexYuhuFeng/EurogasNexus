@@ -112,7 +112,7 @@ test("conversions typed as people type them, Spotlight-style, with the factor sh
   assert.deepEqual(factor?.values, { from: "GWh/d", factor: "3,412.142", to: "MMBtu/d" });
   // An amount is not a rate, and power is not read as per hour of an amount.
   assert.equal(convertQuery("800 GWh in MMBtu/d", UNITS, FX), null);
-  assert.equal(convertQuery("500 MW in GWh", UNITS, FX), null);
+  assert.equal(convertQuery("500 MW in GWh", UNITS, FX)?.notes[0].key, "answer.convert.duration_required");
 });
 
 test("volume to energy states its calorific value: the typed one, or the assumption", () => {
@@ -151,8 +151,8 @@ test("price conversions name the ECB rate and its date, and refuse without one",
   assert.equal(convertQuery("40 EUR/MWh to p/th", null, FX), null, "no answer before the factors load");
 });
 
-test("conversions: no answer for half a conversion or mixed dimensions", () => {
-  for (const input of ["40 EUR/MWh", "100 GWh", "100 GWh to", "100 GWh to EUR/MWh", "500 MW to GWh", "TTF to NBP", "10 mcm to GWh at"]) {
+test("conversions: incompatible or unrecognised inputs give no answer", () => {
+  for (const input of ["100 GWh to EUR/MWh", "TTF to NBP", "10 mcm to GWh at", "100 GWh to MWh over 24 hours", "100 GWh for 12 hours to MW for 6 hours"]) {
     assert.equal(convertQuery(input, UNITS, FX), null, input);
   }
 });
