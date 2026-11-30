@@ -95,8 +95,7 @@ DEFAULT_INVENTORY_LEVELS = 200
 MAX_INVENTORY_LEVELS = 1_000
 #: The most periods one dispatch is computed over.
 MAX_STORAGE_PERIODS = 400
-#: The most level-to-level transitions computed (periods x levels^2): about two seconds of
-#: this pure-Python grid on one core; beyond it the request is refused, not queued.
+#: Upper bound on level-to-level transitions (periods x levels^2).
 MAX_STORAGE_TRANSITIONS = 6_000_000
 
 
@@ -134,23 +133,18 @@ def optimize_storage_dispatch(
         raise ValueError(
             f"{len(periods)} periods; at most {MAX_STORAGE_PERIODS} are computed in one dispatch"
         )
-    working = facility.maximum_inventory_mwh - facility.minimum_inventory_mwh
-    grid = math.floor(working / inventory_step_mwh) + 1
-    coarsest = working / MAX_INVENTORY_LEVELS
+    levels = _inventory_levels(facility, inventory_step_mwh)
+    grid = len(levels)
     if grid > MAX_INVENTORY_LEVELS:
         raise ValueError(
             f"inventory step {inventory_step_mwh:g} MWh gives {grid:,} inventory levels; at most "
-            f"{MAX_INVENTORY_LEVELS:,} (a step of at least {coarsest:,.3f} MWh for this facility)"
+            f"{MAX_INVENTORY_LEVELS:,}; use a coarser step"
         )
     if len(periods) * grid * grid > MAX_STORAGE_TRANSITIONS:
         raise ValueError(
             f"{len(periods)} periods on {grid:,} inventory levels is more than "
             f"{MAX_STORAGE_TRANSITIONS:,} transitions; use a coarser step or fewer periods"
         )
-    required_levels = [facility.initial_inventory_mwh]
-    if facility.terminal_inventory_mwh is not None:
-        required_levels.append(facility.terminal_inventory_mwh)
-    levels = _inventory_levels(facility, inventory_step_mwh, required_levels)
     initial = facility.initial_inventory_mwh
     states: dict[float, tuple[float, tuple[StorageDecision, ...]]] = {initial: (0.0, ())}
 
@@ -269,16 +263,23 @@ def _validate_periods(periods: list[StoragePeriod]) -> None:
             raise ValueError(f"market price must be finite: {period.period_id}")
 
 
-def _inventory_levels(
-    facility: StorageFacility,
-    step: float,
-    required_levels: list[float],
-) -> tuple[float, ...]:
-    levels: list[float] = []
-    current = facility.minimum_inventory_mwh
-    while current < facility.maximum_inventory_mwh - 1e-9:
-        levels.append(round(current, 10))
-        current += step
-    levels.append(facility.maximum_inventory_mwh)
-    levels.extend(required_levels)
-    return tuple(sorted(set(levels)))
+def _inventory_levels(facility: StorageFacility, step: float) -> tuple[float, ...]:
+    minimum = facility.minimum_inventory_mwh
+    maximum = facility.maximum_inventory_mwh
+    intervals = (maximum - minimum) / step
+    if not math.isfinite(intervals):
+        raise ValueError("inventory step is too small for the working range; use a coarser step")
+    whole_intervals = math.floor(intervals)
+    if whole_intervals >= MAX_INVENTORY_LEVELS:
+        raise ValueError(
+            f"inventory step {step:g} MWh gives at least {whole_intervals + 1:,} "
+            f"inventory levels; at most {MAX_INVENTORY_LEVELS:,}; use a coarser step"
+        )
+    levels = {minimum, maximum, facility.initial_inventory_mwh}
+    if facility.terminal_inventory_mwh is not None:
+        levels.add(facility.terminal_inventory_mwh)
+    for index in range(1, whole_intervals + 1):
+        level = minimum + index * step
+        if level < maximum:
+            levels.add(level)
+    return tuple(sorted(levels))
