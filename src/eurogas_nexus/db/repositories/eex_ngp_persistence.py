@@ -314,11 +314,9 @@ def _validate_rows(rows: list[dict[str, Any]]) -> None:
         resolution = resolve_eex_ngp_source_price(row)
         if resolution.status != STATUS_EXACT or resolution.exact_decimal is None:
             raise EexNgpInvalidObservationError(
-                
-                    "EEX NGP row does not carry validated exact source-price evidence "
-                    f"(status={resolution.status!r}, issue={resolution.issue_code!r}); "
-                    "a forged Float or missing/zero volume is refused."
-                
+                "EEX NGP row does not carry validated exact source-price evidence "
+                f"(status={resolution.status!r}, issue={resolution.issue_code!r}); "
+                "a forged Float or missing/zero volume is refused."
             )
         if resolution.executable_quote is not False:
             raise EexNgpInvalidObservationError(

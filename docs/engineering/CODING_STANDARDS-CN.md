@@ -14,8 +14,9 @@
 
 - **行宽**：100 列（`pyproject.toml` `line-length = 100`；Google 默认 80 不适用本仓库，
   列宽以项目配置为准）。
-- **规则集**：`ruff` `select = ["E", "F", "I", "B", "UP"]`——错误、未使用、导入排序、
-  bug-prone、pyupgrade。禁止新增 `# noqa` 掩盖规则；确需例外时在同行注明原因。
+- **规则集**：`ruff` `select = ["E", "F", "I", "B", "UP", "W", "D301", "D417"]` 并配置
+  `pydocstyle.convention = "google"`——错误、未使用、导入排序、bug-prone、pyupgrade、空白符、
+  docstring 原始转义及 Google 风格 `Args:` 参数完整性。禁止新增 `# noqa` 掩盖规则；确需例外时在同行注明原因。
 - **格式化**：遵循 ruff 自动修复（`ruff check --fix`）；格式化争议以 ruff 输出为准，
   不做人工辩论。
 

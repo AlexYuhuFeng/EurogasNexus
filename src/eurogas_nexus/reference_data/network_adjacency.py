@@ -321,10 +321,12 @@ def derive_adjacency(
             commercial type). Without them no point is folded into a VIP.
         aliases: Alias point key to canonical point key (one physical point).
         operator_names: Operator key to name, for edge labels.
-        downloaded: Download date of the ENTSOG rows (YYYY-MM-DD), recorded on every edge.
         capacities: Point key to its largest firm technical capacity ENTSOG publishes for
             ``capacity_gas_day`` (kWh/d, any operator and direction): the first criterion for
             the point drawn for a pair of market areas.
+        capacity_gas_day: Gas day (YYYY-MM-DD) associated with the ``capacities`` lookup,
+            or None when not supplied.
+        downloaded: Download date of the ENTSOG rows (YYYY-MM-DD), recorded on every edge.
 
     Returns:
         ``{"edges", "unconnected", "pipelines", "folded"}``, sorted, so the same input always

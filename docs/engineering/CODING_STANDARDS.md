@@ -14,10 +14,11 @@ this document is the reference for code review and new contributions.
 
 - **Line length**: 100 columns (`pyproject.toml` `line-length = 100`; the Google default of 80
   columns does not apply here — project configuration governs).
-- **Rule set**: `ruff` `select = ["E", "F", "I", "B", "UP"]` — errors, unused code, import
-  sorting, bug-prone patterns, and `pyupgrade` modernizations. Do not add new `# noqa`
-  suppressions to mask rules; when an exception is genuinely required, state the reason on the
-  same line.
+- **Rule set**: `ruff` `select = ["E", "F", "I", "B", "UP", "W", "D301", "D417"]` with
+  `pydocstyle.convention = "google"` — errors, unused code, import sorting, bug-prone patterns,
+  `pyupgrade` modernizations, whitespace, raw docstring escapes, and Google-style `Args:`
+  completeness. Do not add new `# noqa` suppressions to mask rules; when an exception is genuinely
+  required, state the reason on the same line.
 - **Formatting**: Follow `ruff check --fix` output; do not debate formatting choices manually
   where `ruff` is deterministic.
 

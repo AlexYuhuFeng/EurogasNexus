@@ -600,7 +600,8 @@ def cheapest_route(
     """Price every proven route from ``from_hub`` to ``to_hub`` and choose the cheapest.
 
     Args:
-        from_hub, to_hub: Market codes (TTF, NBP) or VTP point keys; gas moves from -> to.
+        from_hub: Origin market code (TTF, NBP) or VTP point key.
+        to_hub: Destination market code or VTP point key.
         delivery: The delivery period; each leg is the tariff in force on its first gas day.
         tariff_rows: The register's rows (:func:`load_tariff_rows`).
         graph: The market-area graph (default the shipped one).
@@ -612,12 +613,15 @@ def cheapest_route(
         reporting_currency: The currency a mixed-currency route is totalled in.
         max_hops: The most crossings a route may chain.
         alternatives: How many next-best complete routes to return.
-        product, firmness: The capacity booked on every leg (firm yearly by default); only
+        product: Capacity product booked on every leg (firm yearly by default); only
             register rows of that product count, never another product's price.
+        firmness: Capacity firmness booked on every leg (e.g. ``FIRM``).
         load_factor: The share of the booked capacity used (100 % by default).
         bookings: Capacity the firm holds (TAR-2, ``capacity_costs.leg_bookings``): a leg it
             covers is priced at the contracted cost first, the rest at ``product``'s public
             tariff over the delivery period.
+        orders: Optional per-leg firm capacity orders mapping passed through to
+            :func:`price_leg` to include booked or pending order costs.
         mwh_per_day: The quantity moved per gas day, for splitting a leg a booking covers
             only in part (default: what the bookings hold).
 

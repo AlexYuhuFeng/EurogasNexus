@@ -1,4 +1,4 @@
-"""Automated PostgreSQL backup + restore drill (logical dump; the single-machine option).
+r"""Automated PostgreSQL backup + restore drill (logical dump; the single-machine option).
 
 The supported topology recovers with pgBackRest to a point in time
 (``scripts/ops/ha_drill.py pitr``); both drills verify the restored database with

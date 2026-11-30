@@ -263,6 +263,8 @@ def monitoring_summary(session: Session, visible=None) -> dict:
 
     Args:
         session: DB session.
+        visible: Optional predicate ``(MonitoringAlertRecord) -> bool`` filtering
+            which alerts are included in the summary.
 
     Returns:
         Dict of aggregate counters.

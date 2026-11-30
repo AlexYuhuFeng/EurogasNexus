@@ -1,4 +1,4 @@
-"""Build ``src/eurogas_nexus/reference_data/supply_corridors.json`` from ENTSOG and SciGRID_gas.
+r"""Build ``src/eurogas_nexus/reference_data/supply_corridors.json`` from ENTSOG and SciGRID_gas.
 
 For each corridor of ``reference_data/supply_corridors.CORRIDORS``:
 

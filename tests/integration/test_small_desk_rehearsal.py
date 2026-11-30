@@ -1,4 +1,4 @@
-"""Small-desk rehearsal against real containers: install, status, backup, restore, update,
+r"""Small-desk rehearsal against real containers: install, status, backup, restore, update,
 undo-update (both ways back), an update that fails and undoes itself, and diagnostics.
 
 It drives the `nexus` command exactly as the helpdesk would, from release folders built by

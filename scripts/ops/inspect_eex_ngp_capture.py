@@ -1,4 +1,4 @@
-"""Inspect one local EEX TTF NGP capture file and print a JSON report.
+r"""Inspect one local EEX TTF NGP capture file and print a JSON report.
 
 This is the operator-facing half of the read-only EEX NGP capture-inspection seam. It reads one
 explicit local file, never downloads anything, never contacts EEX, never writes a database and

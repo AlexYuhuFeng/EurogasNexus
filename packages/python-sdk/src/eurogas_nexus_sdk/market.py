@@ -374,6 +374,11 @@ def fetch_market_observations(
 
     Args:
         base_url: Operator-provided server root URL.
+        from_utc: Optional inclusive lower bound on observation time (ISO 8601
+            with offset).
+        to_utc: Optional inclusive upper bound on observation time (ISO 8601
+            with offset).
+        product: Optional product name or hub code (e.g. ``TTF``) to filter by.
 
     Returns:
         The observation list; response metadata (source references, warnings)
@@ -405,10 +410,13 @@ def fetch_market_observations_result(
         base_url: Operator-provided server root URL.
         as_of: ISO 8601 UTC instant; read each figure as known then, with its revision
             (DATA-1). None: the current read.
-        from_utc, to_utc: The range of observation instants (ISO 8601 with offset). The
-            server pages the read (``meta.continuation``); every page of the range is read,
-            and ``SdkPageLimitError`` is raised past ``max_pages`` instead of returning part.
+        from_utc: Inclusive lower bound on observation instant (ISO 8601 with
+            offset), or None.
+        to_utc: Inclusive upper bound on observation instant (ISO 8601 with
+            offset), or None.
         product: A product, or a hub code for all its products (``TTF``).
+        page_size: Number of observations requested per keyset page.
+        max_pages: Maximum pages to fetch before raising ``SdkPageLimitError``.
 
     Returns:
         An SdkResult whose data holds the observations and whose meta carries

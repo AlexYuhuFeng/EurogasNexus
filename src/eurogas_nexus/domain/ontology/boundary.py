@@ -100,15 +100,31 @@ def check_boundary(
         market: A market code or alias (``TTF``, ``EUA``, ``DE_LU``); must be in the
             reference model, and a gas hub with a delivery calendar when
             ``gas_hub_required``.
+        gas_hub_required: When True, reject markets that are not natural gas hubs
+            with a delivery calendar.
         hub_text: A delivery point or free hub text, resolved by ``resolve_hub`` (no
             default hub).
         price_unit: ``<currency>/<unit>``; its currency must be the market's.
         quantity_unit: An energy or rate unit; limited to ``allowed_quantity_units`` when
             given, else any unit the quantity ontology knows.
+        allowed_quantity_units: Optional collection of permitted quantity unit strings.
         product: A product label; with ``product_strict`` it must resolve on
             ``trade_date`` (``market.products.resolve_product``).
-        period_start, period_end: The delivery or event period; the end may not come
-            before the start (equal is allowed unless ``allow_empty_period`` is False).
+        product_required: When True, emit ``PRODUCT_MISSING`` if ``product`` is blank.
+        product_strict: When True, require ``product`` to resolve as a recognized
+            product code on ``trade_date``.
+        trade_date: Reference trade date used when resolving ``product`` strictly
+            (defaults to today).
+        period_start: Start date or datetime of the delivery or event period.
+        period_end: End date or datetime of the delivery or event period; must not
+            precede ``period_start``.
+        period_required: When True, emit ``PERIOD_MISSING`` if either period bound
+            is omitted.
+        allow_empty_period: When False, reject zero-length periods where
+            ``period_end == period_start``.
+        price_verb: Verb used in currency-mismatch diagnostics (default ``"quotes"``).
+        hub_points: Optional mapping of delivery point names to hub codes passed to
+            ``resolve_hub``.
     """
 
     issues: list[BoundaryIssue] = []

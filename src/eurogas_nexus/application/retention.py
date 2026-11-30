@@ -434,7 +434,7 @@ def _run_retention(
             store_error = str(exc)
     report.object_store = object_store.describe() if object_store is not None else None
 
-    with _run_lock(session_factory) as acquired:
+    with _RunLock(session_factory) as acquired:
         if not acquired:
             report.status = "skipped_locked"
             return report.as_dict()
@@ -501,7 +501,7 @@ class _RunContext:
     dry_run: bool
 
 
-class _run_lock:
+class _RunLock:
     """At most one retention pass at a time (PostgreSQL advisory lock; a no-op elsewhere)."""
 
     def __init__(self, session_factory) -> None:
