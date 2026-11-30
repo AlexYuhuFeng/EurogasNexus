@@ -1,58 +1,77 @@
-# Compliance audit (2026-10-31, release 0.6.0)
+# Compliance audit (2026-11-30, release 1.0.0-beta)
+
+Status: Current
+Audience: Compliance officers, DPO, IT risk, internal/external auditors
+Owner: Eurogas Nexus engineering
+Last verified: 2026-11-30 / 1.0.0-beta
 
 An engineering review of how Eurogas Nexus supports a trading house's compliance
-obligations: security, data protection and residency, market regulation, reporting, data
-sourcing and licensing, and legal exposure. It records what the product does, the evidence
-for it, and the gaps. **It is not legal advice**: each customer's counsel and compliance
-function confirm the conclusions for their entities and jurisdictions before go-live.
+obligations: security, operational resilience (DORA), AI governance (EU AI Act), data
+protection and residency, market regulation (REMIT / REMIT II / UK REMIT / MAR / MiFID II),
+reporting, data sourcing and licensing, and legal exposure. It records what the product does,
+the evidence for it, and the gaps. **It is not legal advice**: each customer's counsel and
+compliance function confirm the conclusions for their entities and jurisdictions before go-live.
+
+For the full multi-domain control-by-standard view, see
+[STANDARDS_COMPLIANCE_MATRIX.md](STANDARDS_COMPLIANCE_MATRIX.md).
 
 ## Summary
 
 | Area | Status | Open items |
 |---|---|---|
 | Product boundary (no orders, nominations, settlement) | Met | — |
-| Security controls | Largely met | Encryption at rest is a deployment duty; code signing is the customer's choice |
+| Security controls (post-2026-11 remediation) | Largely met | Deployment disk/volume encryption at rest; code signing; WebAuthn & PostgreSQL RLS |
+| Operational resilience (EU DORA 2022/2554) | Supported | Customer-operated ICT risk framework, quarterly PITR drills, third-party vendor register |
+| AI governance (EU AI Act 2024/1689) | Supported | External provider off by default; customer-configured EU/local endpoint & per-day LLM budget |
 | Data protection (GDPR / UK GDPR / PIPL / PDPA / PIPEDA) | Largely met | Erasure is a documented admin procedure, not self-service |
 | Data residency and cross-border transfer | Met by design | China installation and export approvals are customer-run |
-| Market regulation (REMIT, MAR, MiFID II record-keeping) | Supported | Customer to map desks to book scopes |
-| Reporting | Internal reports and exports met | Regulatory transaction reporting stays with the ETRM/RRM |
-| Data sourcing, scraping and licensing | Met | Per-platform reuse terms for REMIT exports to be confirmed |
+| Market regulation (REMIT, REMIT II, UK REMIT, MAR, MiFID II) | Supported | Customer to map desks to book scopes & configure own ACER/Ofgem participant codes |
+| Reporting | Internal reports and exports met | Regulatory transaction & 24-month exposure reporting stays with the ETRM/RRM |
+| Data sourcing, scraping and licensing | Met | Written publisher consents held by owner (`publisher_consents.toml`); confirm before go-live |
 | Open-source licences | Met | — |
 | Legal claims and trademarks | Met | Customer contract sets liability and warranty terms |
 
 ## 1. Product boundary
 
 The product is decision support. It never places orders, nominates capacity, settles or
-reports transactions (AGENTS.md rules 8-9; `docs/compliance/RESEARCH_ONLY_COMPLIANCE.md`).
+reports transactions (`AGENTS.md` rules 8-9; [RESEARCH_ONLY_COMPLIANCE.md](RESEARCH_ONLY_COMPLIANCE.md)).
 Decided cases leave only as signed hand-offs that a receiving system must book under its
-own controls (`GET /api/decision-cases/{id}/handoff`, "Not an order" in every document).
-Every analytic output carries `research_only` and `human_review_required`.
+own controls (`GET /api/decision-cases/{id}/handoff`, gated by the `REVIEW` floor and author/approver
+membership, carrying "Not an order" in every document). Every analytic output carries
+`research_only` and `human_review_required`.
 
 ## 2. Security
 
+Controls reflect the completed 2026-11 pre-onboarding remediation
+([SECURITY_REVIEW_REMEDIATION_2026-11.md](../security/SECURITY_REVIEW_REMEDIATION_2026-11.md)):
+
 | Control | Evidence |
 |---|---|
-| Authentication: OIDC, gateway SSO (SAML, Kerberos, vendor agents), identity keys; sessions with CSRF | `security/oidc.py`, `security/gateway_auth.py`, `docs/operations/ENTERPRISE_SSO.md` |
-| Authorisation: roles, permission per route, commercial data scopes, no self-grants, four-eyes on decisions | `security/permissions.py`, `tests/security/test_access_self_grant.py` |
-| Licensed data only to licensed people | Licence register gates data-scope grants (`/api/access/market-data-licences`) |
-| Audit trail of administrative, data and decision actions | `audit_events`, `GET /api/audit` |
-| Secrets held server-side only; configuration contract and start-up preflight | `core/config_contract.py`, `scripts/ops/check_config.py --strict` |
-| Transport encryption | HTTPS gateway (Caddy) in the server bundle; internal CAs via `SSL_CERT_FILE` |
-| Supply chain: pinned actions, SBOMs, licence and vulnerability audits, provenance attestation, checksums | `.github/workflows/release.yml`, `docs/release/SUPPLY_CHAIN.md` |
-| Application security verification | `docs/security/ASVS_CONTROL_MAPPING.md`, security acceptance in CI |
+| Authentication: OIDC PKCE, gateway SSO (SAML, Kerberos, vendor agents; 32+ char secret), local accounts with scrypt + TOTP MFA + recovery codes, scoped service-principal deployment token (`service` default), API keys with HMAC storage | `security/oidc.py`, `security/gateway_auth.py`, [LOCAL_ACCOUNTS.md](../security/LOCAL_ACCOUNTS.md), [DEPLOYMENT_TOKEN.md](../security/DEPLOYMENT_TOKEN.md) |
+| Authorisation: RBAC roles, method/path route permissions, default-on ORM Book Isolation (`db/book_scope.py`), default-commercial boundary (`PLATFORM_PATH_PREFIXES`), `risk.limits.read` limits gate, no self-grants, dual control with cooling period & critical break-glass | `security/permissions.py`, [BOOK_ISOLATION.md](../security/BOOK_ISOLATION.md), `api/dual_control.py`, `tests/security/test_access_self_grant.py` |
+| Licensed data & price integrity: licence register gates scope grants (`/api/access/market-data-licences`); `PUBLISH:<family>` service-principal gate for licensed venue ticks; `Cache-Control: no-store` on `/api/me`, `/api/auth/*`, `/api/credentials/*` | `security/credentials.py`, `api/web_client.py`, `tests/security/test_sensitive_cache_control.py` |
+| Tamper-evident audit trail: hash chain (`audit_chain`), checkpoints (`audit_chain_anchors`), DB guard triggers (`0095_security_hardening`), INSERT-only app DB role (`eurogas_app`), SIEM forwarding (`EUROGAS_NEXUS_AUDIT_SINK`), 7-year floor (`2557` days) | [DATABASE_ROLES.md](../security/DATABASE_ROLES.md), [RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md), `GET /api/audit/verify` |
+| Secrets, key rotation & abuse protection: `MultiFernet` rotation (`EUROGAS_NEXUS_SECRET_KEY_PREVIOUS`), per-principal write/heavy quotas & SSE stream cap via Valkey shared cache, CSV/XLSX formula neutralisation (`core/csv_safety.py`), startup preflight | `scripts/ops/rotate_secret_key.py`, `security/rate_limit.py`, `scripts/ops/check_config.py --strict` |
+| Transport, headers & hardened runtime: HTTPS Caddy gateway, `SecurityHeadersMiddleware` on all deployments, narrowed Web CSP, non-root read-only containers | `api/web_client.py`, `deploy/runtime/` |
+| Supply chain: SHA-pinned actions, hash-pinned locks, SPDX 2.3 SBOMs, licence & vulnerability audits, provenance attestation, checksums | [SUPPLY_CHAIN.md](../release/SUPPLY_CHAIN.md) |
+| Application security verification | [ASVS_CONTROL_MAPPING.md](../security/ASVS_CONTROL_MAPPING.md), [SECURITY_ACCEPTANCE_EVIDENCE.md](../release/SECURITY_ACCEPTANCE_EVIDENCE.md) |
 
 **Findings**
 
-- **Code signing (not a finding):** the installers ship unsigned. Whether to sign them,
-  and with which certificate (public CA or the firm's internal enterprise CA), is the
-  deploying firm's decision; the release records each artifact's signing state and keeps
-  an optional signing hook. Integrity is covered by SHA-256 checksums and build provenance
-  attestations on every release.
-- **S2 (medium, customer IT):** encryption at rest (database volume, backups) is provided
-  by the deployment (disk or cloud volume encryption, encrypted backup target), not by the
-  application. Record it in the installation run book.
+- **Code signing (not a finding):** the installers ship unsigned (`unsigned_pending_external`).
+  Whether to sign them, and with which certificate (public CA or the firm's internal
+  enterprise CA), is the deploying firm's decision; the release records each artifact's
+  signing state and keeps Authenticode/GPG signing hooks. Integrity is covered by SHA-256
+  checksums and build provenance attestations on every release.
+- **S2 (medium, customer IT):** encryption at rest (database volume, object-store buckets) is
+  provided by the deployment (disk or cloud volume encryption, encrypted backup target),
+  alongside pgBackRest backup encryption (`BACKUP_CIPHER_PASSPHRASE`). Record it in the
+  installation run book.
 - **S3 (low, customer IT):** gateway SSO trusts headers only with a 32+ character secret;
   the gateway must strip client-supplied identity headers (documented).
+- **S4 (low, product):** WebAuthn/hardware MFA keys, PostgreSQL RLS as a second isolation
+  layer, 90-day privileged API key lifetime cap, and external KMS/Vault integration remain
+  tracked post-beta improvements in [ASVS_CONTROL_MAPPING.md](../security/ASVS_CONTROL_MAPPING.md).
 
 ## 3. Data protection and residency
 
@@ -67,8 +86,8 @@ data is required; ETRM imports carry an optional counterparty label only.
 | Retention | By data class ([RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md)): trading records, decisions and audit kept at least 7 years (`DEFAULT_AUDIT_RETENTION_DAYS = MIN = 2557`, operator prune refuses less); settlements and fundamentals kept; ticks archived then thinned, raw pages stored once then offloaded, intraday snapshots archived then removed, each verified in object storage first; scheduled daily and audited (`scripts/ops/retention.py`) |
 | Access requests | `scripts/ops/personal_data_export.py` exports every record naming the person, secrets withheld, and audits the export |
 | Erasure and rectification | Administrators disable the identity and minimise its profile; records the firm must keep by law (audit trail, decision records) are retained, which GDPR Art. 17(3)(b) permits for legal obligations |
-| Cross-border transfers | One UK-hosted primary for UK, Canada and Singapore; a separate China installation; transfers only by approved, signed, one-way exports (`docs/architecture/GLOBAL_DEPLOYMENT.md`) |
-| China (PIPL, DSL, CSL) | China staff data stays in the China installation; external LLM calls off unless approved there |
+| Cross-border transfers | One UK-hosted primary for UK, Canada and Singapore; a separate China installation; transfers only by approved, signed, one-way exports ([GLOBAL_DEPLOYMENT.md](../architecture/GLOBAL_DEPLOYMENT.md)) |
+| China (PIPL, DSL, CSL) | China staff data stays in the China installation; external LLM calls off by default unless an approved in-country endpoint is configured |
 
 **Findings**
 
@@ -83,17 +102,19 @@ data is required; ETRM imports carry an optional counterparty label only.
 
 | Rule | Relevance | Support |
 |---|---|---|
-| REMIT Art. 3-5 (insider dealing, market manipulation, inside information) | REMIT UMMs and the firm's own analysis may be inside information | UMMs are imported from public platforms; decision cases, evidence and access are audited; four-eyes before any hand-off |
+| REMIT Art. 3-5 (insider dealing, market manipulation, inside information) | REMIT UMMs and the firm's own analysis may be inside information | UMMs imported from public platforms (GIE IIP, ENTSOG TP) and file import; decision cases, evidence and access are audited; book isolation and four-eyes before any hand-off |
+| REMIT II (Regulation (EU) 2024/1106 & Implementing Regulation (EU) 2026/256, in force 29 April 2026) | Expanded scope (LNG, storage, algorithmic trading/DEA), stricter inside-information controls, faster reporting & 24-month exposure obligations | Decision-record keeping (7-year floor), LNG/storage fundamentals & UMM tracking, surveillance alignment (`scripts/ops/surveillance_report.py`), and book/inside-information barriers; regulatory transaction and 24-month exposure reporting stay in the firm's ETRM / RRM |
+| UK REMIT (Ofgem) | Equivalent GB wholesale gas market integrity, inside-information & record-keeping regime | Same book-scope barriers, UMM ingestion, 7-year audit/decision retention, and `EUROGAS_NEXUS_REMIT_OWN_PARTICIPANTS` surveillance hooks; Ofgem RRM reporting stays with the ETRM/RRM |
 | REMIT Art. 8 / Implementing Regulation 1348/2014 (transaction reporting) | Not performed here | The ETRM / registered reporting mechanism reports trades |
-| MAR / UK MAR (surveillance, records of orders and decisions) | Decision evidence and rationale | Decision packs with content hash; audit retained 5 years |
-| MiFID II Art. 16(6)-(7) record-keeping (where the firm is authorised) | Records of decisions leading to trades | As above; exports are reproducible from snapshots |
+| MAR / UK MAR (surveillance, records of orders and decisions) | Decision evidence and rationale | Decision packs with content hash; audit and decision records retained at least 7 years (`2557`-day floor enforced in code) |
+| MiFID II Art. 16(6)-(7) record-keeping (where the firm is authorised) | Records of decisions leading to trades | As above; exports are reproducible from immutable snapshots |
 | EMIR | Not performed here | ETRM / trade repository |
 
 **Findings**
 
 - **M1 (low, customer compliance):** information barriers between offices and desks are
-  enforced by book scopes with portfolio isolation on (`BOOKS:` scopes,
-  `docs/architecture/GLOBAL_DEPLOYMENT.md`). Compliance maps each desk to its books and
+  enforced by default-on ORM book scopes (`BOOKS:` scopes,
+  [BOOK_ISOLATION.md](../security/BOOK_ISOLATION.md)). Compliance maps each desk to its books and
   reviews the group-to-scope map; analysis that is not book-bearing (market data, REMIT
   UMMs) is shared by source family, so a barrier on those needs a separate installation.
 - **M2 (low, customer compliance):** `scripts/ops/surveillance_report.py` lines up decision
@@ -103,29 +124,63 @@ data is required; ETRM imports carry an optional counterparty label only.
   Compliance sets `EUROGAS_NEXUS_REMIT_OWN_PARTICIPANTS`, schedules the report and reviews
   the alerts; they are decision support, not findings.
 
-## 5. Reporting
+## 5. Operational resilience (EU DORA, Regulation (EU) 2022/2554)
+
+Applicable since 17 January 2025 to EU financial entities and relevant third-party ICT setups
+serving regulated desks. Eurogas Nexus supports customer DORA compliance across all five pillars
+without replacing the firm's enterprise ICT governance:
+
+| DORA Pillar | Technical support in Eurogas Nexus | Customer-operated duty |
+|---|---|---|
+| 1. ICT Risk Management (Art. 5-16) | Default-on book isolation, RBAC, MFA, dual control, hardened non-root read-only containers, startup security preflight (`check_config.py --strict`), tamper-evident audit chain | Customer ICT risk policy, network segmentation, disk/bucket encryption at rest, key custody |
+| 2. ICT Incident Management & Reporting (Art. 17-23) | Unified error taxonomy & `X-Request-Id` correlation IDs (`api/error_handlers.py`), Prometheus metrics & Alertmanager rules, SIEM forwarding (`EUROGAS_NEXUS_AUDIT_SINK`), runbooks ([INCIDENT_RESPONSE.md](../operations/INCIDENT_RESPONSE.md)) | Customer SOC triage, classification, and regulatory major-incident notification timelines |
+| 3. Digital Operational Resilience Testing (Art. 24-27) | Two-node PostgreSQL 16 HA hot standby (`deploy/ha/failover.sh`, `rejoin.sh`), pgBackRest continuous WAL + PITR, automated HA/PITR drill harness (`ha_drill.py`), readiness/failover probes ([DISASTER_RECOVERY.md](../operations/DISASTER_RECOVERY.md), [BACKUP_RESTORE.md](../operations/BACKUP_RESTORE.md)) | Quarterly customer PITR/failover drills at realistic DB size (≥ 50 GB) and external threat-led penetration testing |
+| 4. ICT Third-Party Risk Management (Art. 28-44) | SHA-pinned CI actions, hash-locked dependencies, SPDX 2.3 SBOMs, build provenance attestations, no default external LLM, no telemetry phone-home ([SUPPLY_CHAIN.md](../release/SUPPLY_CHAIN.md)) | Customer vendor register, contractual exit/audit clauses, licensed data & LLM provider assessments |
+| 5. Information Sharing (Art. 45) | Structured SIEM/NDJSON export and auditable alert summaries | Customer participation in sector threat-sharing circles |
+
+## 6. AI governance (EU AI Act, Regulation (EU) 2024/1689)
+
+Eurogas Nexus uses LLMs exclusively as an optional, bounded decision-support aid (alert
+enrichment, news summaries, report drafts), never for autonomous trading, credit scoring, or
+execution (`AGENTS.md` rule 8; [LLM_MONITORING-EN.md](../operations/LLM_MONITORING-EN.md)).
+
+| Requirement | Technical support in Eurogas Nexus | Open items / customer duty |
+|---|---|---|
+| Human oversight & non-execution boundary | `NEVER_MODEL_TOOLS` and read-only role-allow-listed AI tools; every AI output marked `research_only`, `human_review_required`, and AI-labelled with source citations; signed hand-offs always require human `REVIEW` | Desk operators review AI notes against underlying cited market/fundamental evidence |
+| Transparency & provenance | `GET /api/me` exposes `ai` availability/reason; alert and news notes record AI enrichment status, model provenance, and cited source items | Customer internal AI usage disclosure to staff/compliance |
+| Data governance & residency | No default LLM provider (`EUROGAS_NEXUS_LLM_BASE_URL` unset = off in production/release, `llm/provider.py`); supports EU-hosted or self-hosted/on-premises models (vLLM/Ollama); payloads exclude raw licensed datasets | Customer selects approved EU/on-prem endpoint and configures `EUROGAS_NEXUS_LLM_*`; per-user daily LLM token budget remains a post-beta item |
+| Auditability & service identity | AI calls attributed to named `ACTIVE SERVICE` principal (`EUROGAS_NEXUS_WORKER_PRINCIPAL`, D7) or authenticated user, logged to tamper-evident `audit_events` | Customer reviews AI audit events in SIEM |
+
+## 7. Reporting
 
 Internal reports: position ladder by hub, book, business, region or legal entity in a chosen
 currency; gas-for-power; NW Europe balance; decision packs. All export as CSV
-(`format=csv`) and through the API. Regulatory reports (REMIT, EMIR, MiFIR) are out of scope
-by design and stay with the systems of record.
+(`format=csv`, formula-injection neutralised by `core/csv_safety.py`) and through the API.
+Regulatory reports (REMIT, REMIT II, EMIR, MiFIR) are out of scope by design and stay with
+the systems of record.
 
-## 6. Data sourcing, scraping and licensing
+## 8. Data sourcing, scraping and licensing
 
 - Public sources are used under their published terms with attribution
-  (`docs/legal/DATA_SOURCE_TERMS.md`).
+  ([DATA_SOURCE_TERMS.md](../legal/DATA_SOURCE_TERMS.md)).
+- Consented public sources (e.g., THE imbalance prices, National Gas SAP/SMP, MIBGAS, EEX NGP
+  and calendars, ICE schedules, LNG slot boards) are governed by
+  `src/eurogas_nexus/reference_data/publisher_consents.toml`, enforced in code for internal
+  firm use only (no resale/redistribution), with administrator withdrawal in
+  **Admin → Data sources → Watched publications** (`publisher_consent_states`).
 - Licensed market data enters only under the customer's own licence: connectors or
   file imports, stored under the licence's source family, granted to people only against
   the licence register, which records licence type, display/non-display use, offices,
   seats and holders for vendor audits.
 - **No scraping** of exchange or vendor web pages whose terms exclude systematic
-  extraction or commercial reuse (`docs/operations/MARKET_DATA_SOURCING.md`); where no
-  licensed price exists the product shows the gap, never a substitute.
-- Simulated prices are labelled and never used as marks, risk figures or market prices.
+  extraction or commercial reuse ([MARKET_DATA_SOURCING.md](../operations/MARKET_DATA_SOURCING.md));
+  where no licensed price exists the product shows the gap, never a substitute.
+- Simulated prices (`*_Sim`) are labelled, blocked in `trial`/`release`, and never used as
+  marks, risk figures or market prices.
 - The network map uses open-licence basemaps (OpenFreeMap, VersaTiles; OpenStreetMap data
-  under ODbL with attribution shown on the map). A China installation defaults to a bundled
-  Natural Earth outline (public domain) that draws no Chinese territory or borders, since
-  foreign map services may be blocked there and maps of China need approval.
+  under ODbL with attribution shown on the map) and SciGRID_gas IGGIELGN (CC BY 4.0). A China
+  installation defaults to a bundled Natural Earth outline (public domain) that draws no
+  Chinese territory or borders.
 
 **Findings**
 
@@ -137,14 +192,18 @@ by design and stay with the systems of record.
   information are not consistent with REMIT.
 - **D2 (low, product):** the licence register records display versus non-display use but
   does not yet enforce it per feature (for example, curves and risk are non-display use).
+- **D3 (low, customer):** the written publisher consents listed in
+  `src/eurogas_nexus/reference_data/publisher_consents.toml` were reported by the owner on
+  2026-11-28 and are held outside the repository; the customer's legal team should verify
+  and archive the signed consent copies before production go-live.
 
-## 7. Open-source and third-party licences
+## 9. Open-source and third-party licences
 
 Dependencies are audited for commercial use in CI (Python, npm, Rust), with reviewed
-exceptions in `docs/legal/DEPENDENCY_LICENSE_REVIEW.md`; notices ship in
-`THIRD_PARTY_NOTICES.md`; SBOMs ship with every release.
+exceptions in [DEPENDENCY_LICENSE_REVIEW.md](../legal/DEPENDENCY_LICENSE_REVIEW.md); notices ship in
+`THIRD_PARTY_NOTICES.md`; SPDX 2.3 SBOMs ship with every release.
 
-## 8. Legal claims and trademarks
+## 10. Legal claims and trademarks
 
 - The product makes no investment recommendation and promises no outcome; outputs are
   labelled as decision support for human review.
@@ -155,6 +214,6 @@ exceptions in `docs/legal/DEPENDENCY_LICENSE_REVIEW.md`; notices ship in
 
 ## Re-run
 
-Repeat this audit before each minor release and before 1.0.0, updating the findings table.
-No open finding blocks 1.0.0. Findings for the customer's own
-programme: S2, P2, M1, M2, D1.
+Repeat this audit before each minor release and before `1.0.0` GA, updating the findings and
+[STANDARDS_COMPLIANCE_MATRIX.md](STANDARDS_COMPLIANCE_MATRIX.md). Findings for the customer's
+own programme: S2, S3, P2, M1, M2, D1, D3.
