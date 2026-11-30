@@ -22,6 +22,7 @@ from eurogas_nexus.governance.audit import GovernedAuditError
 from eurogas_nexus.security.authorization import (
     Permission,
     authorize,
+    permissions_for_principal,
 )
 from eurogas_nexus.security.identity import AuthenticatedPrincipal
 from eurogas_nexus.security.rate_limit import require_admin_rate_limit
@@ -90,10 +91,28 @@ class OwnApiKeyCreateRequest(BaseModel):
 
 #: A personal key lives this long unless asked for less, and never longer than the maximum.
 OWN_KEY_DEFAULT_DAYS = 90
+OWN_KEY_PRIVILEGED_MAX_DAYS = 90
 OWN_KEY_MAX_DAYS = 365
+#: Administrative/security-privileged permissions whose personal keys are capped at 90 days.
+PRIVILEGED_KEY_PERMISSIONS: frozenset[Permission] = frozenset(
+    {
+        Permission.IDENTITY_MANAGE,
+        Permission.API_KEYS_MANAGE,
+        Permission.SOURCE_CREDENTIALS_WRITE,
+        Permission.SOURCE_CERTIFICATION_MANAGE,
+    }
+)
 #: How a person must be signed in to issue a key for themselves: interactively, so a stolen
 #: key cannot mint a successor that outlives its revocation.
 INTERACTIVE_AUTH_METHODS = frozenset({"session", "oidc_access_token", "gateway_header"})
+
+
+def _is_privileged_principal(principal: AuthenticatedPrincipal) -> bool:
+    return bool(permissions_for_principal(principal) & PRIVILEGED_KEY_PERMISSIONS)
+
+
+def _own_key_max_days(principal: AuthenticatedPrincipal) -> int:
+    return OWN_KEY_PRIVILEGED_MAX_DAYS if _is_privileged_principal(principal) else OWN_KEY_MAX_DAYS
 
 
 class GroupCreateRequest(BaseModel):
@@ -191,8 +210,9 @@ def create_own_api_key(body: OwnApiKeyCreateRequest, request: Request) -> dict:
     为当前登录用户创建个人 API 密钥（用于 SDK 或脚本）；密钥仅显示一次。
 
     The key acts as the person and never beyond them: its scopes must be ones the person
-    holds, it expires (90 days by default, at most 365), and only an interactive sign-in
-    may create one. The secret is returned exactly once; the creation is audited.
+    holds, it expires (90 days by default, at most 90 for privileged accounts or 365
+    otherwise), and only an interactive sign-in may create one. The secret is returned
+    exactly once; the creation is audited.
     """
 
     from eurogas_nexus.db.repositories import identity as identity_repository
@@ -200,15 +220,23 @@ def create_own_api_key(body: OwnApiKeyCreateRequest, request: Request) -> dict:
     principal = _own_key_principal(request, issuing=True)
     _require_db()
     now = datetime.now(UTC)
+    max_days = _own_key_max_days(principal)
     expires = body.expires_at_utc or now + timedelta(days=OWN_KEY_DEFAULT_DAYS)
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=UTC)
-    if expires <= now or expires > now + timedelta(days=OWN_KEY_MAX_DAYS):
+    if expires <= now or expires > now + timedelta(days=max_days):
         raise HTTPException(
             status_code=422,
             detail={
                 "code": "key_expiry_out_of_range",
-                "message": f"A personal key expires within {OWN_KEY_MAX_DAYS} days.",
+                "message": (
+                    f"A personal key expires within {max_days} days"
+                    + (
+                        " for privileged accounts."
+                        if max_days == OWN_KEY_PRIVILEGED_MAX_DAYS
+                        else "."
+                    )
+                ),
             },
         )
     held = {str(scope).upper() for scope in principal.data_scopes}
@@ -1202,11 +1230,34 @@ def post_api_key(body: ApiKeyCreateRequest, request: Request) -> dict:
                         ),
                     },
                 )
+            expires_at_utc = body.expires_at_utc
+            if target is not None and target.principal_type == "USER":
+                now = datetime.now(UTC)
+                max_days = _own_key_max_days(admin)
+                expires = expires_at_utc or now + timedelta(days=OWN_KEY_DEFAULT_DAYS)
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=UTC)
+                if expires <= now or expires > now + timedelta(days=max_days):
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "key_expiry_out_of_range",
+                            "message": (
+                                f"A personal key expires within {max_days} days"
+                                + (
+                                    " for privileged accounts."
+                                    if max_days == OWN_KEY_PRIVILEGED_MAX_DAYS
+                                    else "."
+                                )
+                            ),
+                        },
+                    )
+                expires_at_utc = expires
             key, bearer = identity_repository.create_identity_api_key(
                 session,
                 body.principal_id,
                 display_name=body.display_name,
-                expires_at_utc=body.expires_at_utc,
+                expires_at_utc=expires_at_utc,
                 scopes=body.scopes,
                 created_by=admin.principal_id,
             )

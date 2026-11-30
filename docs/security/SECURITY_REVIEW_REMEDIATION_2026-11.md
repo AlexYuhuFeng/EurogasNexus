@@ -57,7 +57,8 @@ administrator reset under dual control; a policy setting with an enrolment-only 
 configurable idle and absolute session lifetimes with shorter production defaults; no automatic
 local accounts in production and a start-up error without a sign-in method; an unset
 environment in the release profile is `release`, never `development` (the customer image also
-sets it). Not done: WebAuthn/hardware keys; a 90-day cap on privileged personal API keys.
+sets it); a 90-day cap on privileged personal API keys (`OWN_KEY_PRIVILEGED_MAX_DAYS` on
+`/api/me/api-keys` and self-issued `/api/access/api-keys`). Not done: WebAuthn/hardware keys.
 
 **H7 One administrator could neutralise maker-checker.** Fixed: dual control
 (`api/dual_control.py`) on account creation, role and scope grants, service-key issue, password

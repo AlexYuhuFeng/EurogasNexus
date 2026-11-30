@@ -30,8 +30,8 @@ codebase documented in [SECURITY_REVIEW_REMEDIATION_2026-11.md](SECURITY_REVIEW_
 | Dual-controlled password & MFA reset | IMPLEMENTED | `src/eurogas_nexus/api/dual_control.py` on user creation, password reset, MFA reset |
 | Disabled/locked principals denied + per-account/address lockout | IMPLEMENTED | Constant-time `hmac.compare_digest`, uniform 401 `invalid_credentials`, 5-failure exponential account lockout, 429 IP throttle |
 | Scoped service-principal deployment token | IMPLEMENTED | [DEPLOYMENT_TOKEN.md](DEPLOYMENT_TOKEN.md), `src/eurogas_nexus/security/deployment_token.py` (`service` mode default in `trial`/`release`, `ADMIN`/`*`/`?api_key=` refused) |
-| API-key lifecycle (create/rotate/revoke/expire) | IMPLEMENTED | `identity_api_keys`, personal (`/api/me/api-keys`) & service keys (`/api/access/api-keys`), dual control on service-key issue |
-| API-key storage strength | PARTIAL | Keyed HMAC with `EUROGAS_NEXUS_SECRET_KEY` (and `_PREVIOUS` rotation); SHA-256 fallback if secret key unset; 90-day privileged API key TTL cap not yet enforced |
+| API-key lifecycle (create/rotate/revoke/expire) | IMPLEMENTED | `identity_api_keys`, personal (`/api/me/api-keys`) & service keys (`/api/access/api-keys`), dual control on service-key issue, 90-day cap on privileged personal API keys (`OWN_KEY_PRIVILEGED_MAX_DAYS`) |
+| API-key storage strength | PARTIAL | Keyed HMAC with `EUROGAS_NEXUS_SECRET_KEY` (and `_PREVIOUS` rotation); SHA-256 fallback if secret key unset |
 | Phishing-resistant MFA (WebAuthn/hardware keys) | PARTIAL | TOTP + recovery codes implemented for local accounts; WebAuthn/FIDO2 not implemented (relies on customer IdP when SSO is used) |
 
 ## V3 Session Management
