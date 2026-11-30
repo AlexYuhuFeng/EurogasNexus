@@ -171,6 +171,17 @@
   --ds-on-brand-2: #b9c4d6;
   --ds-on-brand-3: #7f8ca3;
   --ds-scrim: rgb(15 15 20 / 42%);
+  /* Map layers & fallback network canvas, plus WCAG-AA route-state badge surfaces. */
+  --ds-map-pipeline: #4b5563;
+  --ds-map-route: #111827;
+  --ds-map-hub: #0f766e;
+  --ds-map-lng: #7c3aed;
+  --ds-map-interconnector: #f97316;
+  --ds-map-standard: #0ea5e9;
+  --ds-badge-ink: #ffffff;
+  --ds-badge-allocated-bg: #0f766e;
+  --ds-badge-candidate-bg: #0369a1;
+  --ds-badge-blocked-bg: #92400e;
 
   /* ---------------------------------------------------------------- elevation: two only */
   /* Panels use a border, not a shadow. */
@@ -320,6 +331,16 @@
   --ds-series-7: #38bdf8;
   --ds-series-8: #a8a8b3;
   --ds-scrim: rgb(0 0 0 / 55%);
+  --ds-map-pipeline: #9ca3af;
+  --ds-map-route: #f8fafc;
+  --ds-map-hub: #2dd4bf;
+  --ds-map-lng: #a78bfa;
+  --ds-map-interconnector: #fb923c;
+  --ds-map-standard: #38bdf8;
+  --ds-badge-ink: #ffffff;
+  --ds-badge-allocated-bg: #115e59;
+  --ds-badge-candidate-bg: #075985;
+  --ds-badge-blocked-bg: #b45309;
   /* A 1 px top highlight marks the lit edge of an elevated surface where a shadow cannot. */
   --ds-shadow-pop: inset 0 1px 0 color-mix(in oklab, white 6%, transparent), 0 1px 2px rgb(0 0 0 / 40%), 0 6px 16px -4px rgb(0 0 0 / 55%);
   --ds-scroll-shadow: rgb(0 0 0 / 60%);
