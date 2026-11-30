@@ -1,391 +1,352 @@
-# 欧洲天然气贸易领域主体架构
+# European Natural Gas Trading — Subject Architecture
 
-> European Natural Gas Trading — Subject Architecture
+[简体中文](europe-natural-gas-CN.md)
 
-- **定位**：本文件是「本体方法论」在**欧洲天然气贸易域**的实例落地，也是
-  Eurogas Nexus 后续 gap 分析与重构的领域参照基线。
-- **性质**：这是一份**领域架构 / 本体骨架**文档，不包含任何代码或实现细节。
-- **版本**：v0.5.0。
-- **纪律**：方法论（元模型、L1–L5 分层、种子 vs 绑定）是稳定的、跨项目共享的；
-  本文件的品种实体、受控词表、制度规则、可计算约束，属于欧洲天然气域自建内容。
+- **Role**: Instantiation of the ontology methodology for the **European natural gas trading domain**, serving as a domain reference baseline for Eurogas Nexus gap analysis and architecture alignment. See [Ontology authority](ONTOLOGY_AUTHORITY.md) for how the three executable/exchange ontologies relate.
+- **Nature**: A **domain architecture / ontology skeleton** document; it contains no code or implementation details.
+- **Version**: v0.5.0.
+- **Discipline**: The methodology (metamodel, L1–L5 layers, seeds vs. bindings) is shared; the commodity entities, controlled vocabularies, institutional rules, and computable constraints here belong to the European natural gas domain.
 
 ---
 
-## 0. 价值链总览
+## 0. Value Chain Overview
 
-欧洲天然气贸易的完整链条，从"资源取得"到"履约结算"再到"风险治理"，可划分为
-**12 个环节**。这 12 个环节就是本架构的"主干"（backbone），每个环节内部再展开
-概念、关系、动作与约束。
+The end-to-end European natural gas trading value chain — from resource origination through physical/financial fulfillment to risk governance — comprises **12 stages**. These 12 stages form the architectural backbone, within which concepts, relations, actions, and constraints are defined.
 
 ```text
-① 上游资源与合同   →  ② 枢纽与虚拟交易点   →  ③ 管网与互联点
-                                                    │
-④ 容量(entry/exit)  ←──  ⑤ TSO 准入与费率    ←────┘
-                                                    │
-⑥ 交易场所与产品    →  ⑦ LNG 再气化           →  ⑧ 储气
-                                                    │
-⑨ 平衡与提名        →  ⑩ 结算与保证金
-                                                    │
-⑪ 合规与出口治理   →  ⑫ 风险与策略(backtest/shadow-run)
+① Upstream Resources & Contracts → ② Hubs & Virtual Trading Points → ③ Transmission Network & IPs
+                                                                               │
+④ Capacity (Entry/Exit)          ←── ⑤ TSO Access & Tariffs          ←───────┘
+                                                                               │
+⑥ Venues & Products              → ⑦ LNG Regasification              → ⑧ Storage
+                                                                               │
+⑨ Balancing & Nomination         → ⑩ Settlement & Margin
+                                                                               │
+⑪ Compliance & Export Governance → ⑫ Risk & Strategy (backtest / research)
 ```
 
-这 12 个环节不是线性流程，而是一张**相互约束的图**：容量、费率和准入（④⑤）决定
-一条路线（route）是否可行；交易场所的价格（⑥）与资源成本（①）之差决定经济性；
-平衡与提名（⑨）决定履约不确定性；合规（⑪）对所有动作施加 fail-closed 的边界。
+These 12 stages form a **mutually constrained graph**, not a linear pipeline: capacity, tariffs, and access (④⑤) determine whether a route is feasible; venue prices (⑥) minus resource cost (①) determine economics; balancing and nomination (⑨) determine fulfillment uncertainty; compliance (⑪) enforces fail-closed boundaries across every action.
 
-### 0.1 跨切概念（贯穿全链条）
+### 0.1 Cross-Cutting Concepts
 
-以下三类不是独立的"环节"，而是**横向切穿 12 个环节**的支撑概念，单独列出以免遗漏：
+Three supporting dimensions cut horizontally across all 12 stages:
 
-- **汇率 FX**：`FxObservation` 必须区分 `pair` / `base_currency` / `quote_currency` /
-  `rate_type` / `source` / `value_date`。`ECB` 可作为公开参考源（需算子显式采集）。
-  所有跨币种（如 EUR↔GBP）的价差、净回值、PnL 都依赖 FX 换算。
-- **天气与需求**：`HDD` / `CDD`（采暖/制冷度日）是需求驱动的量，用于需求 nowcast、
-  储气季节性和价差判断；属于信号输入，不是交易动作。
-- **数据源治理 Source Governance**：所有观测必须带 `source_system`、`source_reference`、
-  `freshness`、`quality`、`entitlement_scope`；商业源需授权（fail-closed），模拟源
-  （`*_Sim`）必须显式标记，不得冒充真实行情。
+- **FX Rates (`FxObservation`)**: Must distinguish `pair` / `base_currency` / `quote_currency` / `rate_type` / `source` / `value_date`. `ECB` provides public reference rates (via explicit operator ingestion). All cross-currency spreads (e.g., EUR ↔ GBP), netbacks, and PnL depend on explicit FX conversion.
+- **Weather & Demand (`HDD` / `CDD`)**: Heating/cooling degree days drive demand nowcasts, storage seasonality, and spread context; they are signal inputs, never trading actions.
+- **Source Governance**: Every observation carries `source_system`, `source_reference`, `freshness`, `quality`, and `entitlement_scope`. Commercial sources require entitlement (fail-closed); simulated sources (`*_Sim`) must be explicitly labelled and never presented as live market prices.
 
 ---
 
-## 1. 各环节详解
+## 1. Stage-by-Stage Specification
 
-> 每节按四格展开：**概念**（有哪些实体）、**关系**（实体间如何关联）、**动作**
-> （谁对谁做什么，且均为需人工复核的决策动作）、**约束**（必须满足的规则）。
+> Each section follows four facets: **Concepts** (entities), **Relations** (how entities link), **Actions** (decision-support actions requiring human review), and **Constraints** (enforced rules).
 
-### ① 上游资源与合同 (Upstream Resources & Contracts)
+### ① Upstream Resources & Contracts
 
-**概念**
-- `UpstreamResourceContract`（上游资源合同）：物理气、虚拟枢纽头寸、LNG 上游
-  offtake、屏幕采购等资源来源的合同化表示。
-- `ResourcePool`（资源池）：将所有可用资源汇聚成的组合，是优化的输入。
-- 资源属性：`available_quantity_mwh_per_day`、`all_in_cost_gbp_mwh`、
-  `delivery_tolerance_pct`、`nomination_tolerance_pct`、`booked_entry_capacity`。
-- 合同条款：`EFET` 框架、`delivery_point`、`gas_year`、`settlement_frequency`、
-  `eligible_sale_modes`。
+**Concepts**
+- `UpstreamResourceContract`: Contractual representation of physical supply, virtual hub positions, LNG upstream offtake, or imported screen purchases.
+- `ResourcePool`: Portfolio of available resources serving as input to optimization.
+- Resource attributes: `available_quantity_mwh_per_day`, `all_in_cost_gbp_mwh`, `delivery_tolerance_pct`, `nomination_tolerance_pct`, `booked_entry_capacity`.
+- Contract terms: `EFET` framework, `delivery_point`, `gas_year`, `settlement_frequency`, `eligible_sale_modes`.
 
-**关系**
+**Relations**
 - `resource_contract feeds resource_pool`
 - `resource_contract has delivery_point / gas_year / settlement terms`
 - `resource_pool allocates_to route_candidate`
 
-**动作（一等公民）**
-- `CAPTURE_RESOURCE_TERM`：录入资源条款（需人工复核）
-- `REVIEW_RESOURCE_ASSUMPTION`：复核资源假设
-- `IMPORT_SCREEN_OBSERVATION`：导入屏幕成交观测（只读，见 ⑫）
+**Actions (First-Class)**
+- `CAPTURE_RESOURCE_TERM`: Capture resource contract terms (human review required).
+- `REVIEW_RESOURCE_ASSUMPTION`: Review resource assumptions.
+- `IMPORT_SCREEN_OBSERVATION`: Import external screen execution observations (read-only; see ⑫).
 
-**约束**
-- 资源成本与数量必须是**合同化事实**，客户端不得凭空捏造。
-- 资源术语必须能在上游合同 → 资源池 → 销售路径 → PnL 之间**溯源**（lineage）。
+**Constraints**
+- Resource costs and quantities must be **contractual facts**; clients must never fabricate them.
+- Resource terms must preserve full **lineage** across upstream contract → resource pool → sales route → PnL.
 
 ---
 
-### ② 枢纽与虚拟交易点 (Hubs & Virtual Trading Points)
+### ② Hubs & Virtual Trading Points
 
-**概念**
-- 虚拟交易点 `VirtualHub`：一个市场区内的记账式交易点，代表该区内的平衡价格。
-- 主要枢纽：`TTF`（荷兰，欧洲大陆基准）、`NBP`（英国）、`THE`（德国市场区，
-  由 NCG/Gaspool 于 2021 合并）、`PEG`（法国）、`CEGH`（奥地利 Baumgarten）、
-  `PSV`（意大利）、`ZTP`（比利时 Zeebrugge）。
-- `MarketArea` / `BalancingZone`：与枢纽一一对应的平衡区，是 entry-exit 模型的
-  地理与结算单元。
+**Concepts**
+- `VirtualHub`: Book-entry trading point within a market area representing its balancing price.
+- Major hubs: `TTF` (Netherlands, continental European benchmark), `NBP` (UK), `THE` (Germany, merged from NCG and Gaspool in 2021), `PEG` (France), `CEGH` (Austria, Baumgarten), `PSV` (Italy), `ZTP` (Belgium, Zeebrugge), `ETF` (Denmark; OTC alias `GTF`).
+- `MarketArea` / `BalancingZone`: Balancing zone paired with a hub, acting as the geographic and settlement unit of the entry-exit model.
 
-**关系**
+**Relations**
 - `hub is_price_anchor_of market_area`
 - `market_area contains entry_points / exit_points`
 - `hub links_to adjacent hub via interconnection_point`
 
-**动作**
-- `MARK_AT_HUB`：按枢纽价格盯市
-- `TRANSFER_BETWEEN_ZONES`：跨市场区转移（需容量与准入，见 ③④⑤）
+**Actions**
+- `MARK_AT_HUB`: Mark positions at hub price.
+- `TRANSFER_BETWEEN_ZONES`: Evaluate cross-zone transfer (requires capacity and access; see ③④⑤).
 
-**约束**
-- 枢纽价格是**虚拟**的：同区内任何 entry/exit 组合的净气量都归结到该枢纽价。
-- 跨枢纽 = 跨市场区，必须通过互联点容量，不可无容量直连。
+**Constraints**
+- Hub prices are **virtual**: any entry/exit combination within the same zone nets at the hub price.
+- Cross-hub = cross-zone; transfers must traverse interconnection-point capacity, never unbacked direct links.
 
 ---
 
-### ③ 管网与互联点 (Transmission Network & Interconnection Points)
+### ③ Transmission Network & Interconnection Points
 
-**概念**
-- `ReferenceNode`（参考节点）：枢纽、互联点、LNG 终端、储气库、平衡区的几何/拓扑锚点。
-- `ReferenceEdge`（参考边）：节点间的物理/拓扑连接（corridor）。
-- `InterconnectionPoint (IP)`：相邻市场区之间的连接点，是跨境容量的计量单位。
-- `ReferenceFacility`：LNG 终端、储气库等设施。
-- `FlowObservation`（流量观测）：须带 point/direction/TSO/country/period/source/
-  freshness，且必须区分流量性质 **actual（实际）/ nomination（提名）/ allocation（分配）/
-  forecast（预测）**。
-- `OutageEvent`（检修/中断事件）：见 §④。
-- `ENTSOG`：欧盟 TSO 网络与透明度平台（数据源）。
+**Concepts**
+- `ReferenceNode`: Geometric/topological anchor for hubs, interconnection points, LNG terminals, storage facilities, and balancing zones.
+- `ReferenceEdge`: Physical/topological corridor between nodes.
+- `InterconnectionPoint (IP)`: Point linking adjacent market areas; the accounting unit for cross-border capacity.
+- `ReferenceFacility`: Physical infrastructure such as LNG terminals and storage sites.
+- `FlowObservation`: Must carry point/direction/TSO/country/period/source/freshness and distinguish flow nature: **actual / nomination / allocation / forecast**.
+- `OutageEvent`: Maintenance or unplanned outage event (see ④).
+- `ENTSOG`: EU TSO network and transparency platform (public data source).
 
-**关系**
+**Relations**
 - `node connects_via edge`
 - `interconnection_point links market_area_a ↔ market_area_b`
 - `facility located_at node`
 
-**动作**
-- `MATERIALIZE_TOPOLOGY`：物化参考网络（数据资产，非交易动作）
-- `QUERY_ROUTE`：查询路线
+**Actions**
+- `MATERIALIZE_TOPOLOGY`: Materialize reference network topology (data operation, not a trading action).
+- `QUERY_ROUTE`: Query candidate corridors.
 
-**约束**
-- 拓扑来自**权威数据源**（ENTSOG / 客户装载），客户端不提供权威几何。
-- 未经校验的坐标/边必须标记为 `source_derived_corridor` 或 `display_approximation`。
+**Constraints**
+- Topology comes from **authoritative sources** (ENTSOG / customer-loaded bundles); clients do not supply authoritative geometry.
+- Unverified coordinates or edges must be labelled `source_derived_corridor` or `display_approximation`.
 
 ---
 
-### ④ 容量（Entry/Exit Capacity）
+### ④ Capacity (Entry/Exit Capacity)
 
-**概念**
-- `CapacityProduct`：容量产品，按时段分为 **yearly / quarterly / monthly /
-  day-ahead / within-day**。
-- `EntryCapacity` / `ExitCapacity`：入口/出口容量。
-- `FirmCapacity`（固定）/ `InterruptibleCapacity`（可中断）。
-- `BundledCapacity`（捆绑，跨 IP 入口+出口）/ `UnbundledCapacity`。
-- **容量口径必须区分**：`technical`（技术容量）/ `booked`（已订）/ `available`（可用）。
-- `CapacityProfile`：某容量产品的有效区间与数量。
-- `CapacityObservation`：容量观测，须带 point/direction/TSO/country/period/source/
-  freshness/booking_platform（如 PRISMA）。
-- `OutageEvent`：检修/中断事件，须带 point/facility/operator/direction/start/end/
-  status/capacity_impact。
-- `CAM NC`（欧盟 2017/459）：标准化容量分配机制（拍卖平台 PRISMA）。
-- `CompanyTsoAccess`：公司对特定 TSO/点的准入权利。
+**Concepts**
+- `CapacityProduct`: Standardized duration products — **yearly / quarterly / monthly / day-ahead / within-day**.
+- `EntryCapacity` / `ExitCapacity`: Directional zone entry and exit capacity.
+- `FirmCapacity` / `InterruptibleCapacity`: Firm vs. interruptible capacity rights.
+- `BundledCapacity` (paired IP exit+entry) / `UnbundledCapacity`.
+- **Capacity bases must remain distinct**: `technical` / `booked` / `available`.
+- `CapacityProfile`: Validity interval and volume of a capacity holding.
+- `CapacityObservation`: Point/direction/TSO/country/period/source/freshness/booking_platform (e.g., PRISMA).
+- `OutageEvent`: Point/facility/operator/direction/start/end/status/capacity_impact.
+- `CAM NC` (EU 2017/459): Capacity Allocation Mechanisms network code (PRISMA auction platform).
+- `CompanyTsoAccess`: Firm-level access rights at a given TSO or point.
 
-**关系**
+**Relations**
 - `capacity_profile valid_for [valid_from, valid_to] at point`
 - `route_candidate requires capacity_profile + company_tso_access`
 - `capacity_auction allocates capacity_product`
 
-**动作**
-- `BOOK_CAPACITY`（本架构仅**表示**，不提交）：预留容量
-- `ALLOCATE_CAPACITY`：在优化中分配容量（纸面）
+**Actions**
+- `BOOK_CAPACITY` (modelled **on paper only**; never submitted): Capacity reservation assessment.
+- `ALLOCATE_CAPACITY`: Allocate capacity across routes inside optimization (analytical only).
 
-**约束**
-- 容量是**方向性**的（entry 与 exit 分开），且按 gas day/product 有效。
-- 共享容量在组合层面**全局约束**：多个销售路径不得重复占用同一容量。
-- 客户端不得把未装载到 PostgreSQL 的费率/容量当作可用。
+**Constraints**
+- Capacity is **directional** (entry separate from exit) and scoped by gas day / product.
+- Shared capacity is **globally constrained across the portfolio**: multiple sales routes cannot double-count the same capacity.
+- Clients must never treat tariffs or capacities not persisted in PostgreSQL as available.
 
 ---
 
-### ⑤ TSO 准入与费率 (TSO Access & Tariffs)
+### ⑤ TSO Access & Tariffs
 
-**概念**
-- `TSO`（输气系统运营商）：National Grid NTS、GTS、NaTran、德国 TSO、Fluxys 等。
-- `TsoTariff`：费率，分**容量费（capacity charge）**与**商品费（commodity charge）**。
-- `TAR NC`（欧盟 2017/460）：统一输气费率结构（参考价方法论）。
-- 参考走廊：`BBL`、`IUK`、`NTS` 等。
-- `CompanyTsoAccess`：公司的 TSO 准入（见 ④）。
+**Concepts**
+- `TSO` (Transmission System Operator): National Gas NTS, GTS, NaTran, German TSOs, Fluxys, etc.
+- `TsoTariff`: Regulated tariff comprising **capacity charge** and **commodity charge**.
+- `TAR NC` (EU 2017/460): Harmonised Transmission Tariff Structures network code.
+- Reference corridors: `BBL`, `IUK`, `NTS`, etc.
+- `CompanyTsoAccess`: Firm TSO access entitlement (see ④).
 
-**关系**
+**Relations**
 - `route_candidate requires tso_tariff + company_tso_access`
 - `tso_tariff charged_at point, direction`
 
-**动作**
-- `VALIDATE_ACCESS`：校验 TSO 准入
-- `ESTIMATE_ROUTE_COST`：估算路线成本
+**Actions**
+- `VALIDATE_ACCESS`: Verify TSO access rights.
+- `ESTIMATE_ROUTE_COST`: Compute explicit-leg route cost.
 
-**约束**
-- 未在运行时库中的费率行**不可用**，必须显式装载。
-- 准入校验 **fail-closed**：未知商业数据源默认拒绝。
+**Constraints**
+- Tariff rows absent from the runtime database are **unavailable** and must be explicitly loaded.
+- Access validation is **fail-closed**: unknown commercial sources are refused by default.
 
 ---
 
-### ⑥ 交易场所与产品 (Venues & Products)
+### ⑥ Venues & Products
 
-**概念**
-- 交易场所 `Venue`：`EEX`、`ICE`（含 `ICE OCM` 英国日内）、`Trayport`（经纪网络）、
-  场外经纪（broker）。
-- 产品 `Product`：按**时间粒度**分 `day-ahead`、`within-day/intraday`、`weekend`、
-  `month`、`quarter`、`season`、`year`；按**类型**分 `spot`、`forward`、`futures`、
-  `options`。
-- 价格类型：`bid` / `ask` / `last` / `mid` / `settlement`。
-- 价格评估源：`ICIS Heren`、`Platts`、`Argus`（需授权）。
-- **两类价格数据，语义必须区分**（这是正确性的关键）：
-  - `MarketObservation`（市场观测）= 评估、指数、结算价、衍生价（assessment / index /
-    settlement / derived）；
-  - `LiveMarketMark`（实时盯市 mark）= 来自 `ICE OCM`、`EEX`、`Trayport`、broker 的
-    **可成交屏幕 mark**（在代码里对应 `live_market_marks` 表，AUDIT 文档称 `MarketPriceMark`）。
-  - `MarketQuote`（L1 报价）= 规范化的盘口（bid/ask/量），驱动日内机会扫描。
+**Concepts**
+- `Venue`: `EEX`, `ICE` (including `ICE OCM` UK within-day), `Trayport` (broker screen aggregator), OTC brokers.
+- `Product`: By tenor — `day-ahead`, `within-day/intraday`, `weekend`, `month`, `quarter`, `season`, `year`; by instrument — `spot`, `forward`, `futures`, `options`.
+- Price types: `bid` / `ask` / `last` / `mid` / `settlement`.
+- Price Reporting Agencies (PRA): `ICIS Heren`, `Platts`, `Argus` (licensed).
+- **Two distinct price families must never be conflated**:
+  - `MarketObservation` = assessments, indices, settlements, and derived series (`assessment` / `index` / `settlement` / `derived`).
+  - `LiveMarketMark` = executable/tradable screen marks from `ICE OCM`, `EEX`, `Trayport`, or brokers (`live_market_marks` table).
+  - `MarketQuote` = normalized L1 order book (`bid` / `ask` / size) driving intraday opportunity scans.
 
-**关系**
+**Relations**
 - `observation has source_system, venue, hub, product, tenor`
 - `live_market_mark marks position at bid/ask/last`
 - `quote triggers opportunity scan`
 
-**动作**
-- `OBSERVE_PRICE`：采集/规范化价格（数据动作）
-- `MARK_TO_MARKET`：盯市
-- `EVALUATE_SPREAD`：评估价差
+**Actions**
+- `OBSERVE_PRICE`: Ingest/normalize price observations (data action).
+- `MARK_TO_MARKET`: Value positions against executable marks.
+- `EVALUATE_SPREAD`: Assess locational or time spreads.
 
-**约束**
-- **卖方向用可成交/指示 bid 估值，买方向用 ask**——不得用 mid 冒充可成交价。
-- 每个 mark 必须带 `venue, hub, product, delivery_window, unit, currency, source,
-  freshness, quality, entitlement_scope`。
-- 价格必须带 `source_system` 与 `source_reference`（溯源）。
-- 模拟源（`*_Sim`）必须显式标记，不得冒充真实行情。
-- 商业数据源需客户授权/许可，无授权 fail-closed。
+**Constraints**
+- **Sell-side valuation uses tradable/indicative `bid`; buy-side uses `ask`** — never substitute `mid` as an executable price.
+- Every mark must carry `venue`, `hub`, `product`, `delivery_window`, `unit`, `currency`, `source`, `freshness`, `quality`, and `entitlement_scope`.
+- Every price carries `source_system` and `source_reference` for lineage.
+- Simulated sources (`*_Sim`) must be explicitly marked and never masquerade as market prices.
+- Commercial feeds require customer entitlement; missing entitlement fails closed.
 
 ---
 
-### ⑦ LNG 再气化 (LNG Regasification)
+### ⑦ LNG Regasification
 
-**概念**
-- `LNGTerminal`：LNG 接收站。
-- `Regasification` / `Send-out`：再气化与管网注入。
-- `Slot`：接收站窗口（船期窗口）。
-- `ALSI`（GIE 的 LNG 透明度平台）。
-- 显式输入：`terminal_access`（接收站准入）、`cargo_arrival_window`（船期窗口）、
-  `regas_slot`（再气化窗口）、`cargo_size`（船货规模）、`send_out_capacity`（外输能力）、
-  `storage/holding_constraints`（储存/滞留约束）、`pricing_basis`、`delivery_mode`。
+**Concepts**
+- `LNGTerminal`: LNG receiving and regasification terminal.
+- `Regasification` / `Send-out`: Regasification and grid injection into the downstream market area.
+- `Slot`: Terminal berthing/unloading window.
+- `ALSI`: GIE LNG transparency platform.
+- Explicit inputs: `terminal_access`, `cargo_arrival_window`, `regas_slot`, `cargo_size`, `send_out_capacity`, `storage/holding_constraints`, `pricing_basis`, `delivery_mode`.
 
-**关系**
+**Relations**
 - `lng_regas_scenario requires terminal_access + slot_window`
 - `send_out feeds market_area`
 
-**交付模式（delivery mode，不得强制单一模式）**
-- `terminal_title_transfer`（接收站所有权转移）、`virtual_hub_sale`（虚拟枢纽销售）、
-  `physical_entry_delivery`（物理入口交付）、`downstream_physical_delivery`（下游物理交付）。
+**Delivery Modes (Must Not Force a Single Mode)**
+- `terminal_title_transfer`, `virtual_hub_sale`, `physical_entry_delivery`, `downstream_physical_delivery`.
 
-**动作**
-- `ASSESS_REGAS_READINESS`：评估再气化可行性
+**Actions**
+- `ASSESS_REGAS_READINESS`: Assess regasification feasibility and netback.
 
-**约束**
-- LNG 经济性 = 船货成本 + 再气化费 + 管网注入，须与管道气在同一边界比较。
-- **跨月再气化窗口必须拆分到月**，分别做 PnL 与结算复核。
-- 接收站容量来源与数据时效必须显式展示。
+**Constraints**
+- LNG economics = cargo cost + regasification tariff + grid entry, evaluated on a consistent boundary with pipeline gas.
+- **Cross-month regasification windows must split by month** for PnL and settlement review.
+- Terminal capacity provenance and freshness must be displayed explicitly.
 
 ---
 
-### ⑧ 储气 (Storage)
+### ⑧ Storage
 
-**概念**
-- `StorageFacility`：地下储气库（UGS）。
-- `Injection` / `Withdrawal`：注采。
-- `AGSI`（GIE 的储气透明度平台）。
-- `StorageObservation`：库存/注采观测。
+**Concepts**
+- `StorageFacility`: Underground gas storage (UGS).
+- `Injection` / `Withdrawal`: Physical storage injection and withdrawal flows.
+- `AGSI`: GIE storage transparency platform.
+- `StorageObservation`: Inventory, injection, and withdrawal observations.
 
-**关系**
+**Relations**
 - `storage_facility located_at node`
 - `withdrawal feeds market_area`
 
-**动作**
-- `ASSESS_STORAGE_DISPATCH`：评估储气调度（纸面）
+**Actions**
+- `ASSESS_STORAGE_DISPATCH`: Assess storage dispatch economics (analytical only).
 
-**约束**
-- 储气是**灵活性**与**季节性**工具，受注采速率与容量约束。
+**Constraints**
+- Storage is a **flexibility** and **seasonal** instrument bounded by working gas volume and injection/withdrawal curves.
 
 ---
 
-### ⑨ 平衡与提名 (Balancing & Nomination)
+### ⑨ Balancing & Nomination
 
-**概念**
-- `Nomination`：向 TSO 提交的流量计划（**本架构只评估，不提交**）。
-- `Re-nomination`：重提名。
-- `Imbalance`：实际流量与提名的偏差。
-- `Tolerance`：允许偏差。
-- `Cash-out`：不平衡结算价格（within-day / day-ahead）。
-- `BAL NC`（欧盟 312/2014）：管网平衡网络代码。
-- `BalancingNeutralGas`：平衡中性气。
+**Concepts**
+- `Nomination`: Flow schedule submitted to a TSO (**assessed only, never submitted by this platform**).
+- `Re-nomination`: Within-day or day-ahead schedule revision.
+- `Imbalance`: Deviation between allocated/actual flow and nominated quantity.
+- `Tolerance`: Permitted imbalance band before cash-out.
+- `Cash-out`: Marginal imbalance settlement price (within-day / day-ahead).
+- `BAL NC` (EU 312/2014): Gas Balancing Network Code.
+- `BalancingNeutralGas`: Neutrality gas accounting.
 
-**关系**
+**Relations**
 - `nomination has tolerance`
 - `imbalance settled_at cash_out_price`
 
-**动作**
-- `ASSESS_NOMINATION_WINDOW`：评估提名窗口（纸面）
-- `MONITOR_IMBALANCE`：监控不平衡
+**Actions**
+- `ASSESS_NOMINATION_WINDOW`: Assess nomination readiness and cut-off windows (analytical only).
+- `MONITOR_IMBALANCE`: Monitor imbalance exposure.
 
-**约束**
-- **不提交提名**（产品边界：非提名提交系统）。
-- 提名与不平衡是**履约不确定性**的来源，须反映在风险缓冲中。
+**Constraints**
+- **Never submits nominations** (hard product boundary).
+- Nomination and imbalance risks are sources of **fulfillment uncertainty** that must remain visible in risk buffers.
 
 ---
 
-### ⑩ 结算与保证金 (Settlement & Margin)
+### ⑩ Settlement & Margin
 
-**概念**
-- `EFET`：欧洲能源交易商联合会标准合同框架。
-- `Settlement` / `Clearing`：结算与清算（ICE Clear、EEX）。
-- `Variation Margin` / `Initial Margin`：变动/初始保证金。
-- `SettlementPrice`：结算价。
-- `Invoice`：发票。
+**Concepts**
+- `EFET`: European Federation of Energy Traders standard master agreement framework.
+- `Settlement` / `Clearing`: Clearing and settlement houses (`ICE Clear`, `EEX` / ECC).
+- `Variation Margin` / `Initial Margin`: Mark-to-market and initial margin requirements.
+- `SettlementPrice`: Official exchange settlement price.
+- `Invoice`: Commercial settlement invoice.
 
-**关系**
+**Relations**
 - `contract settled_at settlement_price`
 - `position margined_via clearing_house`
 
-**动作**
-- `RECONCILE_PNL`：对账 PnL
-- `COMPUTE_CASH_FLOW`：计算现金流（含早收现金价值）
+**Actions**
+- `RECONCILE_PNL`: Reconcile indicative PnL against imported snapshots.
+- `COMPUTE_CASH_FLOW`: Compute dated cash-flow and early-cash timing value.
 
-**约束**
-- **不替代结算系统/ETRM**：只做决策支持层面的现金流/PnL 估算。
-- 盯市用可成交 bid/ask，而非虚拟 mid。
+**Constraints**
+- **Does not replace ETRM or settlement systems**: provides decision-support cash-flow and PnL estimates only.
+- Mark-to-market uses executable `bid`/`ask`, not synthetic `mid`.
 
 ---
 
-### ⑪ 合规与出口治理 (Compliance & Export Governance)
+### ⑪ Compliance & Export Governance
 
-**概念**
-- `REMIT`（欧盟 1227/2011）：批发能源市场完整性与透明性（内幕信息、操纵、交易报告）。
-- `MiFID II`：金融工具市场指令（交易场所、持仓限额、报告）。
-- `EMIR`：清算与衍生品报告。
-- `EntitlementDecision`：数据/服务授权决策。
-- `ExportPolicy`：出口治理。
+**Concepts**
+- `REMIT` (EU 1227/2011): Wholesale Energy Market Integrity and Transparency (inside information, market manipulation, transaction reporting).
+- `MiFID II`: Markets in Financial Instruments Directive (venues, position limits, reporting).
+- `EMIR`: Clearing and derivatives trade reporting.
+- `EntitlementDecision`: Data/service authorization verdict.
+- `ExportPolicy`: Redistribution and file export governance (`ExportDecision`).
 
-**关系**
+**Relations**
 - `commercial_data requires entitlement`
 - `output governed_by export_policy`
 
-**动作**
-- `ENFORCE_ENTITLEMENT`：授权校验
-- `AUDIT_ACTION`：审计
+**Actions**
+- `ENFORCE_ENTITLEMENT`: Enforce fail-closed data-scope checks.
+- `AUDIT_ACTION`: Record tamper-evident audit events (actor, timestamp, scope, record).
 
-**约束**
-- 未知商业数据 **fail-closed**。
-- 所有敏感操作需审计（actor、时间、范围、记录）。
-- 输出是决策支持，**不构成**法律意见/官方交易建议。
+**Constraints**
+- Unknown commercial data access is **fail-closed**.
+- Sensitive actions are audited with full actor and scope attribution.
+- Outputs are decision support and **never** constitute legal advice or official trading recommendations.
 
 ---
 
-### ⑫ 风险与策略 (Risk & Strategy)
+### ⑫ Risk & Strategy
 
-> 实现说明（2026-11-27）：策略实验室（策略登记、决策时回测、跟踪与影子运行）及其表已按所有者批准移除（迁移 `0099_remove_strategy_laboratory`）。本节保留「策略」作为领域术语；可运行的价差规则由 Research → Spreads 的 `StrategySpec` 表达，历史回测仅作为研究证据。
+> Implementation note (2026-11-27): The Strategy Laboratory (strategy registry, decision-time backtest, tracks, and shadow runtime) and its tables were removed with owner approval (migration `0099_remove_strategy_laboratory`). This section retains "strategy" as a domain concept; runnable spread rules are expressed via `StrategySpec` in Research → Spreads, and historical backtests remain research evidence only.
 
-**概念**
-- `StrategyDefinition` / `StrategyRun`：策略定义与运行（backtest / shadow-run / live-monitor）。
-- **策略家族（示例）**：`SAP/ICIS Heren 日前 vs ICE OCM`（价差）、`mean_reversion`
-  （均值回归）、`scoring`（打分）、`best_buckets`（最优分桶）、`weighted_combination`
-  （加权组合）。
-- `RiskControl`：风控——`stop_loss`（按累计纸面盈亏）、`max_single_market_volume`
-  （单市场上限）、`require_tso_access`（TSO 准入阻断）、`stale_data_blocking`
-  （过期数据阻断）、`min_expected_margin`（最小毛利）。
-- 策略参数：`time_window`（如 15:00–17:00）、`bar_minutes`（如 5 分钟）、
-  `positive/negative_spread_threshold`（正负价差阈值）。
-- `PaperPnl` / `CumulativePnl` / `Drawdown` / `HitRate`：纸面绩效指标。
-- `RouteCost` / `Netback`：路线成本 / 净回值。
-- `ScreenOrderObservation` / `PortfolioPnlSnapshot`：只读导入的屏幕成交与组合 PnL 快照。
+**Concepts**
+- `StrategyDefinition` / `StrategyRun`: Spread-rule definitions and research evaluations.
+- **Example strategy families**: `SAP/ICIS Heren Day-Ahead vs ICE OCM`, `mean_reversion`, `scoring`, `best_buckets`, `weighted_combination`.
+- `RiskControl`: `stop_loss` (on cumulative paper PnL), `max_single_market_volume`, `require_tso_access`, `stale_data_blocking`, `min_expected_margin`.
+- Strategy parameters: `time_window` (e.g., 15:00–17:00), `bar_minutes` (e.g., 5 min), `positive/negative_spread_threshold`.
+- `PaperPnl` / `CumulativePnl` / `Drawdown` / `HitRate`: Research paper-performance metrics.
+- `RouteCost` / `Netback`: Explicit route cost and netback valuation.
+- `ScreenOrderObservation` / `PortfolioPnlSnapshot`: Read-only imported external screen executions and portfolio PnL snapshots.
 
-**关系**
+**Relations**
 - `strategy_run evaluates resource_pool + market_observation + risk_control`
 - `route_cost derives_from tariff + capacity + access + fx`
 
-**动作**
-- `BACKTEST` / `SHADOW_RUN` / `LIVE_MONITOR`：三种纸面评估模式
-- `REVIEW_STRATEGY_OUTPUT`：复核策略输出（`human_review_required=True`）
+**Actions**
+- `BACKTEST` / `SHADOW_RUN` / `LIVE_MONITOR`: Analytical evaluation modes (non-executing).
+- `REVIEW_STRATEGY_OUTPUT`: Review analytical output (`human_review_required=True`).
 
-**约束**
-- 策略输出**永远需人工复核**、**不可执行**（不自动下单）。
-- 止损按**累计**纸面盈亏判定。
-- 路线净回值 = 目标市场价值 − 路线/关税/换算/融资/处理成本。
+**Constraints**
+- Analytical outputs **always require human review** and are **never executable** (no automatic order submission).
+- Stop-loss checks evaluate **cumulative** paper PnL.
+- Route netback = destination market value − route, tariff, conversion, financing, and handling costs.
 
 ---
 
-## 2. 元模型五构件汇总
+## 2. Five Metamodel Primitives Summary
 
-方法论规定元模型由五构件构成。本域的实例化如下：
-
-### 2.1 概念（Concepts）—— 42 个核心实体
-> 与 Eurogas Nexus 现有 `business_logic_ontology().entities`（16 个）对齐并扩充。
+### 2.1 Concepts — 42 Core Entities
+> Aligned with and extending `business_logic_ontology().entities` (16 core entities).
 
 ```text
 UpstreamResourceContract, ResourcePool, VirtualHub, MarketArea, ReferenceNode,
@@ -399,7 +360,7 @@ StrategyDefinition, StrategyRun, RiskControl, PaperPnl, RouteCost, Netback,
 ScreenOrderObservation, PortfolioPnlSnapshot
 ```
 
-### 2.2 关系（Relations）—— 核心关系
+### 2.2 Relations — Core Links
 
 ```text
 resource_contract feeds resource_pool
@@ -420,113 +381,106 @@ strategy_run evaluates resource_pool + market_observation + risk_control
 generated_report cites source_snapshots + strategy_runs
 ```
 
-### 2.3 动作（Actions，一等公民）—— 全部为"需人工复核"的决策/纸面动作
+### 2.3 Actions (First-Class) — All Require Human Review
 
 ```text
 CAPTURE_RESOURCE_TERM, REVIEW_RESOURCE_ASSUMPTION, IMPORT_SCREEN_OBSERVATION,
 MARK_AT_HUB, TRANSFER_BETWEEN_ZONES, MATERIALIZE_TOPOLOGY, QUERY_ROUTE,
-BOOK_CAPACITY(纸面), ALLOCATE_CAPACITY(纸面), VALIDATE_ACCESS, ESTIMATE_ROUTE_COST,
+BOOK_CAPACITY(paper), ALLOCATE_CAPACITY(paper), VALIDATE_ACCESS, ESTIMATE_ROUTE_COST,
 OBSERVE_PRICE, MARK_TO_MARKET, EVALUATE_SPREAD, ASSESS_REGAS_READINESS,
 ASSESS_STORAGE_DISPATCH, ASSESS_NOMINATION_WINDOW, MONITOR_IMBALANCE,
 RECONCILE_PNL, COMPUTE_CASH_FLOW, ENFORCE_ENTITLEMENT, AUDIT_ACTION,
 BACKTEST, SHADOW_RUN, LIVE_MONITOR, REVIEW_STRATEGY_OUTPUT
 ```
 
-> **禁止的动作**（硬边界，来自 Eurogas Nexus 产品定位）：`PLACE_ORDER`、
-> `ROUTE_ORDER`、`AMEND/CANCEL_ORDER`、`TRADE_CAPTURE`、`SUBMIT_NOMINATION`、
-> `OFFICIAL_APPROVAL`、`AUTO_TRADE`、`LEGAL_ADVICE`、`ETRM_REPLACEMENT`。
+> **Forbidden actions** (hard product boundary): `PLACE_ORDER`, `ROUTE_ORDER`,
+> `AMEND/CANCEL_ORDER`, `TRADE_CAPTURE`, `SUBMIT_NOMINATION`, `OFFICIAL_APPROVAL`,
+> `AUTO_TRADE`, `LEGAL_ADVICE`, `ETRM_REPLACEMENT`.
 
-> **语言纪律**：产品/API/UI 只允许用 `decision support`、`review`、`candidate`、
-> `signal`、`option`；不得出现 `execute`、`book`、`nominate`、`official
-> recommendation` 这类"执行/下单/提名/官方建议"措辞。
+> **Language discipline**: Product/API/UI copy may use `decision support`, `review`,
+> `candidate`, `signal`, and `option`; never use execution wording such as `execute`,
+> `book`, `nominate`, or `official recommendation`.
 
-### 2.4 受控词表（Controlled Vocabulary）
+### 2.4 Controlled Vocabulary (Bilingual Reference)
 
-| 维度 | 受控取值 |
-|---|---|
-| 枢纽/交易点 | TTF、NBP、THE、NCG、Gaspool、PEG、CEGH、PSV、ZTP |
-| 产品/tenor | day-ahead、within-day、intraday、weekend、month、quarter、season、year、spot、forward、futures、options |
-| 价格类型 | bid、ask、last、mid、settlement、assessment、index |
-| 价格数据性质 | MarketObservation（assessment/index/settlement/derived）vs LiveMarketMark（可成交屏幕 mark） |
-| 容量口径 | entry、exit、firm、interruptible、bundled、unbundled、technical、booked、available |
-| 流量性质 | actual、nomination、allocation、forecast |
-| LNG 交付模式 | terminal_title_transfer、virtual_hub_sale、physical_entry_delivery、downstream_physical_delivery |
-| 汇率 | pair、base/quote currency、rate_type、value_date（ECB 参考源） |
-| 天气 | HDD、CDD |
-| 平台/机构 | PRISMA、ENTSOG、ACER、GIE（AGSI、ALSI）、EEX、ICE OCM、Trayport、ICIS Heren、Platts、Argus |
-| 制度/监管 | REMIT、MiFID II、EMIR、CAM NC、TAR NC、BAL NC、EFET |
-| 术语基线 | 现有 `glossary.py` 的 29 条（TTF、NBP、Entry/Exit Capacity、Bid/Ask、Mark-to-Market、EFET、Nomination、Tolerance、Netback、Route Cost、LNG、Send-out、Storage、HDD/CDD…）即为种子 |
-
-### 2.5 约束（Constraints）—— 可计算 + 制度
-
-| 类型 | 约束 | 落点 |
+| Dimension | Controlled Values | Chinese Term (中文对照) |
 |---|---|---|
-| 制度 | PostgreSQL 是运行时唯一真相 | L4 |
-| 制度 | 客户端只经 API/SDK，不直连 DB | L4 |
-| 制度 | LLM 不是事实源，只解释持久化证据 | L4 |
-| 制度 | 输出需人工复核、不可执行 | L4 |
-| 可计算 | 容量方向性 + 跨组合全局约束 | L5 |
-| 可计算 | 止损按累计纸面盈亏判定 | L5 |
-| 可计算 | 净回值 = 目标价 − 全成本 | L5 |
-| 可计算 | 准入/授权 fail-closed | L5 |
+| Hubs / VTPs | TTF, NBP, THE, NCG, Gaspool, PEG, CEGH, PSV, ZTP, ETF (GTF) | 枢纽 / 虚拟交易点 |
+| Products / Tenors | day-ahead, within-day, intraday, weekend, month, quarter, season, year, spot, forward, futures, options | 合约期限与产品类型 |
+| Price Types | bid, ask, last, mid, settlement, assessment, index | 价格类型（买/卖/成交/中间/结算/评估/指数） |
+| Price Families | `MarketObservation` (assessment/index/settlement/derived) vs. `LiveMarketMark` (executable screen mark) | 市场观测 vs. 实时盯市 |
+| Capacity Bases | entry, exit, firm, interruptible, bundled, unbundled, technical, booked, available | 容量方向与口径 |
+| Flow Nature | actual, nomination, allocation, forecast | 流量性质（实际/提名/分配/预测） |
+| LNG Delivery Modes | `terminal_title_transfer`, `virtual_hub_sale`, `physical_entry_delivery`, `downstream_physical_delivery` | LNG 交付模式 |
+| FX | pair, base/quote currency, `rate_type`, `value_date` (ECB reference) | 汇率基准 |
+| Weather | HDD, CDD | 采暖/制冷度日 |
+| Platforms / Agencies | PRISMA, ENTSOG, ACER, GIE (AGSI, ALSI), EEX, ICE OCM, Trayport, ICIS Heren, Platts, Argus | 透明与交易平台 |
+| Regulatory / Legal | REMIT, MiFID II, EMIR, CAM NC, TAR NC, BAL NC, EFET | 监管与标准合同框架 |
+| Glossary Seed | 29 baseline terms in `src/eurogas_nexus/domain/glossary.py` | 术语基线 |
 
----
+### 2.5 Constraints — Institutional & Computable
 
-## 3. 知识层 L1–L5 落点
-
-| 层 | 内容 | 本域实例 |
+| Class | Constraint | Layer |
 |---|---|---|
-| L1 声明式本体 | 概念、关系、受控词表 | §2.1/2.2/2.4 |
-| L2 流程 | 端到端工作流 | §0 的 12 环节；Network→Scenario→Review 工作流 |
-| L3 经验 | 交易员启发式 | 价差阈值、窗口（15:00–17:00）、分桶逻辑 |
-| L4 制度 | 规则/边界 | REMIT/EFET/准入/审计、§2.5 制度约束 |
-| L5 可计算约束 | 可校验规则 | §2.5 可计算约束（容量守恒、止损、净回值、fail-closed） |
-
-**正确性分工**：L1/L4/L5 的"正确性"由确定性引擎/校验器负责；L3 的"生成"可交 LLM，
-但 LLM 输出必须被 L5 校验器约束、并被 L4 的 human-review 边界兜底。
+| Institutional | PostgreSQL is the single runtime source of truth | L4 |
+| Institutional | Clients connect only via API/SDK, never directly to PostgreSQL | L4 |
+| Institutional | LLMs are never a source of truth; they explain persisted evidence only | L4 |
+| Institutional | Outputs require human review and are non-executing | L4 |
+| Computable | Directional capacity + global portfolio-wide capacity conservation | L5 |
+| Computable | Stop-loss evaluated on cumulative paper PnL | L5 |
+| Computable | Netback = destination value − all-in route/tariff/FX/financing/handling cost | L5 |
+| Computable | Fail-closed access and commercial entitlement enforcement | L5 |
 
 ---
 
-## 4. 与 Eurogas Nexus 现有模型的初步对照（gap 种子）
+## 3. Knowledge Layer Mapping (L1–L5)
 
-> 这是后续 gap 报告的起点，此处只列**已识别**的对齐/缺口，不展开。
-
-| 环节 | 现有资产 | 缺口/重复/冲突（初判） |
+| Layer | Content | Domain Instantiation |
 |---|---|---|
-| ① 资源 | `UpstreamResourceContract`、`ResourcePool`、Contracts 工作区 | 合同条款模型已较全；缺统一"资源假设溯源"声明 |
-| ② 枢纽 | `reference_market_hubs`（`hub_code`）、`glossary.py` | 枢纽已是一等表，`topology_market_mappings` 已做 node↔hub 绑定；缺 **market area/zone 聚合层** |
-| ③ 管网 | `reference_nodes/edges`、`reference_tso_access_points`、`GasNetworkMap` | `node_type` 已含 `interconnection`，`tso_access_points` 已含相邻国/相邻运营商/CAM-CMP；基本完整，缺 zone 归属显式化 |
-| ④⑤ 容量/费率 | `capacity_profiles`、`tso_tariffs`、`company_tso_access` | 有表；费率/准入的 fail-closed 校验散在代码 |
-| ⑥ 场所/产品 | `market_observations`、`live_market_marks`、`market_quotes`、`/api/market/normalized` | 产品/tenor/FX 规范化已由后端 `/api/market/normalized` 统一（原前端 `marketPriceNormalization` 已删除）；前端仅消费 `hub`/`tenor`/`price_gbp_mwh` |
-| ⑦⑧ LNG/储气 | `lng_observations`、`storage_observations`、`LngRegasScenario` | 有观测；LNG 再气化经济性模型是原型 |
-| ⑨ 平衡/提名 | `nomination` 原型、`tolerance` 术语 | 提名只评估不提交（符合边界）；模型为内部原型 |
-| ⑩ 结算 | `EFET` 术语、`portfolio_pnl_snapshots` | 现金流/PnL 是导入观测；无结算系统（符合边界） |
-| ⑪ 合规 | `entitlement_decisions`、`audit_events` | 有表；fail-closed 与审计深度待生产化 |
-| ⑫ 策略 | 领域术语；价差规则由 `StrategySpec` 表达 | 策略实验室的持久化已移除；价差规则与研究回测保留 |
+| L1 Declarative Ontology | Concepts, relations, controlled vocabulary | §2.1 / §2.2 / §2.4 |
+| L2 Process | End-to-end workflows | §0 12 stages; Network → Scenario → Review |
+| L3 Heuristics | Desk rules of thumb | Spread thresholds, time windows (15:00–17:00), bucketing |
+| L4 Institutional | Rules and boundaries | REMIT / EFET / access / audit; §2.5 institutional constraints |
+| L5 Computable Constraints | Verifiable invariants | §2.5 computable constraints (capacity conservation, stop-loss, netback, fail-closed) |
+
+**Correctness division**: Deterministic engines and validators enforce L1/L4/L5 correctness;
+L3 heuristics may use advisory LLM assistance, bounded by L5 validators and L4 human-review gates.
 
 ---
 
-## 5. 开放问题与讨论点
+## 4. Alignment Baseline Against Eurogas Nexus Models
 
-1. **互联点语义已基本存在，是否还需独立实体**：`node_type="interconnection"` +
-   `reference_tso_access_points`（相邻国/相邻运营商/CAM-CMP）已承载"跨境容量"语义。
-   是否值得再抽独立 `InterconnectionPoint`，还是维持现状？（当前建议：维持，等 R31
-   跨境分配有真实需求再升格。）
-2. **市场区/平衡区聚合层**：hub 已是一等表，缺的是 `market_area` / `balancing_zone`
-   聚合层（hub=点、zone=区域/国家）。是否新增轻量 `market_areas` 引用表并把 hub/zone 绑定？
-3. **约束抽取优先级**：L5 可计算约束（容量守恒、止损、净回值、fail-closed）里，
-   哪个先抽成"声明式约束 + 单一校验器"？
-4. **共享层边界**：本文件哪些内容可并入跨项目的 `methodology.md`（元模型/L1-L5/纪律），
-   哪些必须留在本域实例（实体/词表/制度/约束）？
+> Initial gap-analysis baseline (see the [Chinese companion](europe-natural-gas-CN.md) for historical notes).
+
+| Stage | Existing Assets | Initial Alignment / Gap Assessment |
+|---|---|---|
+| ① Resources | `UpstreamResourceContract`, `ResourcePool`, Contracts workspace | Contract model comprehensive; unified assumption-lineage declaration ongoing |
+| ② Hubs | `reference_market_hubs` (`hub_code`), `glossary.py` | Hubs are first-class; `topology_market_mappings` binds nodes to hubs; zone aggregation layer optional |
+| ③ Network | `reference_nodes/edges`, `reference_tso_access_points`, `GasNetworkMap` | `node_type="interconnection"` and `tso_access_points` cover cross-border CAM/CMP semantics |
+| ④⑤ Capacity & Tariffs | `capacity_profiles`, `tso_tariffs`, `company_tso_access` | Tables present; fail-closed checks consolidated across route-cost and access modules |
+| ⑥ Venues & Products | `market_observations`, `live_market_marks`, `market_quotes`, `/api/market/normalized` | Tenor/FX normalization unified in backend `/api/market/normalized` |
+| ⑦⑧ LNG & Storage | `lng_observations`, `storage_observations`, `LngRegasScenario` | Observations and LNG regasification/cargo disruption economics implemented |
+| ⑨ Balancing & Nomination | Gas-day nomination assessment prototypes, `tolerance` glossary | Assessment only, no nomination submission (preserves product boundary) |
+| ⑩ Settlement | `EFET` glossary, `portfolio_pnl_snapshots`, cash-flow valuation | Imported snapshots and early-cash valuation; no settlement replacement |
+| ⑪ Compliance | `entitlement_decisions`, `audit_events`, `licensed_data_use` | Fail-closed entitlement and hash-chained audit trail implemented |
+| ⑫ Strategy | Domain vocabulary; `StrategySpec` in Research → Spreads | Strategy Laboratory persistence removed; spread rules and research backtests retained |
 
 ---
 
-## 参考来源
+## 5. Open Design Questions
 
-- 本项目 `src/eurogas_nexus/domain/glossary.py`（29 条双语术语基线）
-- [ENTSOG Network Codes and Guidelines](https://www.entsog.eu/network-codes-and-guidelines)（CAM NC / TAR NC / BAL NC）
-- [EEX Natural Gas Markets](https://www.eex.com/en/markets/natural-gas)
+1. **Dedicated `InterconnectionPoint` entity**: `node_type="interconnection"` + `reference_tso_access_points` already carries cross-border capacity semantics; promote to a standalone entity only if cross-border allocation requires it.
+2. **Market area / balancing zone aggregation layer**: Consider a lightweight `market_areas` reference table linking `VirtualHub` points to geographic zones.
+3. **Declarative L5 constraint extraction**: Prioritize unifying capacity conservation, stop-loss, netback, and fail-closed access checks behind declarative validators.
+4. **Shared methodology boundary**: Keep metamodel rules (L1–L5) separate from gas-domain controlled vocabularies.
+
+---
+
+## References
+
+- `src/eurogas_nexus/domain/glossary.py` (29-term bilingual seed vocabulary)
+- [ENTSOG Network Codes and Guidelines](https://www.entsog.eu/network-codes-and-guidelines) (CAM NC / TAR NC / BAL NC)
+- [EEX Natural Gas Markets](https://www.eex.com/en/markets/natural-gas) (`eex.com`)
 - [Introduction to the TTF Gas Hub — Clever Markets](https://clevermarkets.com/blog/introduction-to-the-ttf-gas-hub/)
-- [GIE — Gas Infrastructure Europe（AGSI / ALSI）](https://www.gie.eu/)
-- [ICE Endex OCM（英国日内市场迁移到 ICE）](https://ir.theice.com/press/news-details/2015/ICE-Endex-Transitions-the-UKs-On-the-Day-Commodity-Market-to-the-ICE-Trading-Platform/default.aspx)
-- [欧洲管网平衡机制（BAL NC）经验分析 — 北极星电力网](https://news.bjx.com.cn/html/20240730/1391977.shtml)
+- [GIE — Gas Infrastructure Europe (AGSI / ALSI)](https://www.gie.eu/)
+- [ICE Endex OCM Transition (`theice.com`)](https://ir.theice.com/press/news-details/2015/ICE-Endex-Transitions-the-UKs-On-the-Day-Commodity-Market-to-the-ICE-Trading-Platform/default.aspx)

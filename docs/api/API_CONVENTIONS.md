@@ -39,23 +39,66 @@ style (backend audit A5); a calculation whose inputs exceed its read bound refus
 
 ## Errors
 
-Failures use HTTP status codes and a `detail` body:
+Every HTTP failure — including route refusals (`ApiError` / `HTTPException`), FastAPI
+`RequestValidationError` (422), Starlette router 404/405, `GovernedAuditError` (503),
+`ReadBoundExceeded` (422), origin/CSRF guard refusals, and unexpected 500 faults — returns
+the unified product error envelope built by `src/eurogas_nexus/api/error_handlers.py`
+(`error_body()`):
 
-- `422` — request validation / business-input rejection with
-  `detail: {"code": "<UPPER_SNAKE>", "message": "...", ...}` or FastAPI's
-  standard validation array (field-level).
-- `401` — authentication missing (`public_api_token_missing`,
-  `operator_principal_missing`).
-- `403` — authentication invalid or policy denied (`entitlement_denied`,
-  `export_denied`, `operator_principal_invalid`).
-- `404` — unknown resource (`optimization_run_not_found`, ...).
-- `503` — runtime DB unavailable (`runtime_db_unavailable`,
-  `runtime_db_not_configured`, `public_api_token_not_configured`).
+```json
+{
+  "detail": {"code": "reference_node_not_found", "message": "Node 'X' not found."},
+  "error": "reference_node_not_found",
+  "family": "VALIDATION",
+  "severity": "error",
+  "recoverability": "permanent",
+  "message_key": "errors.reference_node_not_found.message",
+  "action_key": "errors.reference_node_not_found.action",
+  "correlation_id": "8f2c41ab9e5d...",
+  "params": {"node_id": "X"},
+  "fallback_message": "Node 'X' not found."
+}
+```
 
-`detail` may carry extra structured fields (`code`, `message`,
-`error_class`, `research_only`, `human_review_required`); clients should
-treat `detail.message` (or `detail` string) as the human-readable fallback
-and `detail.code` as the machine code.
+Top-level envelope fields:
+
+- `error: string` — stable machine error code (catalogued in
+  `src/eurogas_nexus/domain/operations/error_taxonomy.py`, or the endpoint's declared code
+  classified via HTTP status fallback).
+- `family: string` — one of `AUTH`, `ENTITLEMENT`, `VALIDATION`, `DATA`, `CALCULATION`,
+  `DEPENDENCY`, `CONFIGURATION`, `JOB`, `AGENT`, `SYSTEM`.
+- `severity: string` — `info` | `warning` | `error` | `critical`.
+- `recoverability: string` — `retry` | `after_user_action` | `permanent` | `unknown`.
+- `message_key: string` / `action_key: string` — localization keys for client rendering
+  (`errors.<code>.message` / `.action`, or family-level fallback keys for uncatalogued codes).
+- `correlation_id: string` — request correlation identifier, echoed in the `X-Request-Id`
+  response header.
+- `params: object` — safe interpolation values extracted for translated client messages.
+- `fallback_message: string` — optional English fallback text when present (`detail` string or
+  `detail.message`).
+- `operator_detail: string` — present **only** for authenticated `OPERATOR` / `ADMIN`
+  identities (technical hint or exception class name on 500 faults; omitted for business users).
+- `detail` — preserved unchanged as raised by the endpoint (`string`, structured `object`, or
+  FastAPI's field-level validation list on 422 `RequestValidationError`).
+
+Common status codes:
+
+- `401` — authentication missing (`public_api_token_missing`, `unauthenticated`,
+  `identity_bearer_missing`, `operator_principal_missing`).
+- `403` — authentication invalid or policy denied (`public_api_token_invalid`,
+  `identity_role_forbidden`, `permission_denied`, `commercial_access_not_granted`,
+  `entitlement_denied`, `export_denied`, `book_outside_scope`, `origin_not_allowed`,
+  `csrf_invalid`).
+- `404` — unknown resource or unmatched route (`not_found`, `optimization_run_not_found`, ...).
+- `422` — request validation or bounded-read/business rejection (`validation_failed`,
+  `read_bound_exceeded`, ...).
+- `503` — runtime dependency or configuration unavailable (`runtime_db_unavailable`,
+  `runtime_db_timeout`, `runtime_db_commit_unconfirmed`, `runtime_db_required`,
+  `public_api_token_not_configured`, `governed_audit_write_failed`).
+
+See [SDK Troubleshooting](../sdk/TROUBLESHOOTING.md#read-the-error) for Python SDK handling
+(`NexusAPIError`) and [Product Error Taxonomy](../engineering/Architecture-V2/W8-01_ERROR_TAXONOMY.md)
+for the full specification.
 
 ## Status semantics
 

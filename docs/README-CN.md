@@ -35,7 +35,7 @@ Python SDK 文档目前只有英文版；其中每个示例都在测试中对真
 ### 治理与流程
 
 - [架构决策与 ADR 流程](architecture/ARCHITECTURE_DECISION_RECORD.md)
-- [代码规范](engineering/CODING_STANDARDS.md)
+- [代码规范 EN](engineering/CODING_STANDARDS.md) / [CN](engineering/CODING_STANDARDS-CN.md)
 - [API 合同演进政策 EN](architecture/API_CONTRACT_EVOLUTION_POLICY.md) /
   [CN](architecture/API_CONTRACT_EVOLUTION_POLICY-CN.md)
 - [API 路径政策](api/API_PATH_POLICY.md)
@@ -48,6 +48,13 @@ Python SDK 文档目前只有英文版；其中每个示例都在测试中对真
 - [RFC 索引](engineering/RFC_INDEX.md) / [模板](engineering/RFC_TEMPLATE.md)
 - [ExecPlan 索引](engineering/EXECPLAN_INDEX.md) /
   [模板](engineering/EXECPLAN_TEMPLATE.md)
+
+### 专项目录入口（英文）
+
+- [API 文档](api/README.md) · [架构文档](architecture/README.md) ·
+  [客户端文档](clients/README.md) · [部署文档](deployment/README.md) ·
+  [运维手册](operations/README.md) · [Python SDK](sdk/README.md) ·
+  [安全文档](security/README.md) · [用户文档](user/README.md)
 
 ### 架构与合同
 
@@ -66,7 +73,8 @@ Python SDK 文档目前只有英文版；其中每个示例都在测试中对真
 - [本体权威说明（英文）](ontology/ONTOLOGY_AUTHORITY.md)：三套本体各自的权威范围，含可执行的完整示例
 - [OWL 天然气角色模型 EN](ontology/OWL_GAS_ROLE_MODEL.md) /
   [CN](ontology/OWL_GAS_ROLE_MODEL-CN.md)
-- [天然气主体架构](ontology/europe-natural-gas.md)
+- [天然气主体架构 EN](ontology/europe-natural-gas.md) /
+  [CN](ontology/europe-natural-gas-CN.md)
 
 ### 研究数据基础
 
@@ -206,6 +214,7 @@ Architecture V2 是绑定的目标架构与产品体验交互权威（ADR-0016�
 - [单点登录（英文）](operations/ENTERPRISE_SSO.md)
 - [ETRM/ERP 集成（英文）](integration/ERP_ETRM_INTEGRATION.md)
 - [合规审计（英文）](compliance/COMPLIANCE_AUDIT.md)
+- [标准与法规合规矩阵（英文）](compliance/STANDARDS_COMPLIANCE_MATRIX.md)
 - [设计系统（英文）](ux/DESIGN_SYSTEM.md)
 - [GA 发布门槛](release/GA_RELEASE_GATES.md)
 - [软件供应链](release/SUPPLY_CHAIN.md)

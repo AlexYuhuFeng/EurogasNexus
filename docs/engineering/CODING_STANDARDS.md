@@ -1,57 +1,57 @@
-# Coding Standards（代码规范）
+# Coding Standards
 
-本文件是 Eurogas Nexus 的代码规范权威（中英双语）。基准为
-[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) 与
-[PEP 8](https://peps.python.org/pep-0008/)，并按本仓库实际情况特化。
-规范执行由 `ruff` 规则集与 `tests/contract/test_docstring_policy.py` 契约测试
-强制；本文件是人工评审与新增代码的依据。
+[简体中文](CODING_STANDARDS-CN.md)
 
-This file is the code-standards authority for Eurogas Nexus (bilingual).
+This file is the canonical English coding-standards authority for Eurogas Nexus.
 Baseline: the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html)
-and [PEP 8](https://peps.python.org/pep-0008/), specialized for this repo.
+and [PEP 8](https://peps.python.org/pep-0008/), specialized for this repository.
 Enforcement: the `ruff` rule set plus `tests/contract/test_docstring_policy.py`;
-this file is the reference for review and for new code.
+this document is the reference for code review and new contributions.
 
 ---
 
-## 1. 风格基线 / Style Baseline
+## 1. Style Baseline
 
-- **行宽 / Line length**：100 列（`pyproject.toml` `line-length = 100`；
-  Google 默认 80 不适用本仓库，列宽以项目配置为准）。
-- **规则集 / Rule set**：`ruff` `select = ["E", "F", "I", "B", "UP"]`——错误、
-  未使用、导入排序、bug-prone、pyupgrade。禁止新增 `# noqa` 掩盖规则；确需
-  例外时在同行注明原因。
-- **格式化 / Formatting**：遵循 ruff 自动修复（`ruff check --fix`）；格式化
-  争议以 ruff 输出为准，不做人工辩论。
+- **Line length**: 100 columns (`pyproject.toml` `line-length = 100`; the Google default of 80
+  columns does not apply here — project configuration governs).
+- **Rule set**: `ruff` `select = ["E", "F", "I", "B", "UP"]` — errors, unused code, import
+  sorting, bug-prone patterns, and `pyupgrade` modernizations. Do not add new `# noqa`
+  suppressions to mask rules; when an exception is genuinely required, state the reason on the
+  same line.
+- **Formatting**: Follow `ruff check --fix` output; do not debate formatting choices manually
+  where `ruff` is deterministic.
 
-## 2. 命名 / Naming
+## 2. Naming
 
-| 对象 | 规范 | 示例 |
+| Object | Convention | Example |
 |---|---|---|
-| 模块 | `snake_case` | `route_cost_service.py` |
-| 类 | `CapWords` | `PortfolioOptimizationResult` |
-| 函数/方法 | `snake_case` | `optimize_resource_pool` |
-| 常量 | `UPPER_SNAKE_CASE` | `MAX_ARCHIVE_BYTES` |
-| 私有 | 单下划线 `_` 前缀 | `_resolve_gie_key` |
-| 类型变量 | `T`, `TResult` | `SdkResult[T]` |
+| Module | `snake_case` | `route_cost_service.py` |
+| Class | `CapWords` | `PortfolioOptimizationResult` |
+| Function / method | `snake_case` | `optimize_resource_pool` |
+| Constant | `UPPER_SNAKE_CASE` | `MAX_ARCHIVE_BYTES` |
+| Private member | Single leading underscore `_` | `_resolve_gie_key` |
+| Type variable | `T`, `TResult` | `SdkResult[T]` |
 
-规则要点 / Key rules：
-- 私有成员用 `_` 前缀；`__` 双下划线仅用于避免继承冲突，不用于"隐藏"。
-- 布尔函数/谓词用 `is_`/`has_`/`can_` 前缀（`is_gas_price_observation`）。
-- 缩写词保持全大写或全小写，不混用（`HTTPError`，`http_client`）。
-- 避免与内置函数同名（不用 `list`、`input` 作变量名）。
+Key rules:
+- Prefix private members with `_`; reserve double underscore `__` for avoiding inheritance
+  name clashes, not for "hiding".
+- Prefix boolean predicates with `is_`, `has_`, or `can_` (for example,
+  `is_gas_price_observation`).
+- Keep acronyms consistently uppercase or lowercase (`HTTPError`, `http_client`), never mixed.
+- Avoid shadowing Python built-ins (do not name variables `list`, `input`, `id`, etc.).
 
-## 3. 类型注解 / Type Annotations
+## 3. Type Annotations
 
-- 公共 API 全量注解：函数参数、返回值、数据类字段。
-- 可空类型用 `X | None`（Python 3.11+，本仓库 `target-version = "py311"`）；
-  不使用 `Optional[X]` 旧写法。
-- 集合元素类型必须标注：`list[str]`，不写裸 `list`。
-- 返回"可能失败"的读取函数返回 `X | None`，调用方必须处理 None。
+- Annotate all public APIs completely: function parameters, return types, and dataclass fields.
+- Use `X | None` for nullable types (Python 3.11+, `target-version = "py311"`); do not use
+  legacy `Optional[X]`.
+- Always parameterize collection element types (`list[str]`, never bare `list`).
+- Read functions that may fail cleanly should return `X | None`, and callers must handle `None`
+  explicitly (never coerce missing values to `0`).
 
-## 4. Docstring（Google 风格）
+## 4. Docstrings (Google Style)
 
-所有公共模块、类、函数必须有 docstring。模板：
+All public modules, classes, and functions must carry a docstring. Template:
 
 ```python
 def evaluate_freshness(
@@ -60,8 +60,6 @@ def evaluate_freshness(
     now_utc: datetime | None = None,
 ) -> FreshnessStatus:
     """Evaluate whether the newest observation satisfies the expectation.
-
-    评估最新观测是否满足来源的新鲜度期望（中英双语规范示范）。
 
     Args:
         expectation_minutes: Positive expectation window in minutes;
@@ -78,69 +76,75 @@ def evaluate_freshness(
     """
 ```
 
-规则要点 / Key rules：
-- Summary 行：祈使句或陈述句，句号结尾，一行内。
-- `Args`/`Returns`/`Raises` 只在存在对应内容时书写；参数类型已在签名标注，
-  docstring 内不重复类型（描述语义与约束）。
-- 私有函数（`_` 前缀）docstring 可精简为一行 Summary。
-- 数据类字段语义写进类 docstring，不逐字段写。
+Key rules:
+- Summary line: imperative or declarative sentence ending with a period, on a single line.
+- Include `Args`, `Returns`, and `Raises` sections only when applicable; because parameter types
+  are already in the signature, do not repeat types in docstrings — describe semantics and
+  constraints instead.
+- Private functions (`_` prefix) may use a single-line summary docstring.
+- Document dataclass field semantics in the class docstring rather than repeating per-field docs.
 
-## 5. 注释语言政策 / Comment Language Policy
+## 5. Comment Language Policy
 
-- **Docstring 用英文**（工具链、国际协作、与 OpenAPI/契约一致）。
-- **行内关键注释用中文**，解释"为什么"而不是"是什么"：
+- **Docstrings must be in English** (for toolchain compatibility, international collaboration,
+  and alignment with OpenAPI/contracts).
+- **Critical inline comments** may be written in English or Chinese (or bilingual for complex
+  regulatory or market-convention rules) to explain **why**, not **what**:
   ```python
-  # 审计项 3：有记录不等于活跃——超期数据必须显式标记 stale。
+  # Audit item 3: having records does not mean active; expired data must be marked stale.
   if source.get("freshness_status") == "stale":
       return "stale"
   ```
-- 复杂业务规则（法规、市场惯例）给中英双语说明，中文在前或后均可，保持
-  同一文件内一致。
-- 注释禁止转述代码本身（`i += 1  # 自增`）；注释应给出代码无法表达的信息：
-  约束来源、权衡、反例、审计编号。
+- Complex domain rules (regulations, gas-day conventions, market settlement semantics) should
+  carry clear bilingual or English notes consistently within the same file.
+- Never write comments that merely restate the code (`i += 1  # increment i`); comments must
+  capture constraint origin, trade-offs, counterexamples, or audit references.
 
-## 6. 结构与职责 / Structure & Responsibility
+## 6. Structure and Responsibilities
 
-- 模块单职责；超过 ~700 行的文件应拆出纯数据/纯逻辑子模块（如
-  `sources.py` → `domain/ingestion/source_registry.py`）。
-- 函数短小（优先 < 40 行）；复杂算法拆私有辅助函数并各自单测。
-- 导入顺序由 ruff isort 强制；禁止 `import *`。
-- 领域模块（`domain/`）不得导入 web 框架与 DB 会话（import-boundary
-  契约测试强制）；DB 访问只在 `db/repositories/`。
-- 客户端（Web/SDK/CLI）只通过 API/SDK 边界取数，不直连 PostgreSQL、
-  不导入后端领域模块。
-- SDK 内部 HTTP 辅助（`_get`/`_post`）统一返回**完整信封**
-  `{data, meta}`，由各 fetch 函数按端点形状解包 `["data"]`——不做
-  两种解包约定并存（2026-08 已统一 route_cost/research 两个历史模块）。
-- pydantic 字段默认值一律 `Field(default_factory=...)`，禁止
-  `list[str] = []` 类可变默认值写法（pydantic v2 虽深拷贝，但风格
-  必须统一）。
+- Keep modules single-responsibility; split files exceeding ~700 lines into pure-data or
+  pure-logic submodules (for example, `sources.py` -> `domain/ingestion/source_registry.py`).
+- Keep functions short (prefer < 40 lines); extract complex algorithms into private helpers with
+  focused unit tests.
+- Import ordering is enforced by `ruff` `isort`; `import *` is forbidden.
+- Domain modules (`domain/`) must not import web frameworks or DB sessions (enforced by
+  import-boundary contract tests); DB access belongs strictly in `db/repositories/`.
+- Clients (Web / SDK / CLI) access data exclusively through the `/api` or SDK boundary — never
+  connect directly to PostgreSQL or import backend domain modules.
+- Internal SDK HTTP helpers (`_get` / `_post`) return the complete `{data, meta}` envelope,
+  and each `fetch_*` function unpacks `["data"]` consistently per endpoint shape.
+- Always use `Field(default_factory=...)` for mutable Pydantic field defaults; never use bare
+  mutable defaults such as `list[str] = []`.
 
-## 7. 前端 TypeScript / Frontend TypeScript
+## 7. Frontend TypeScript
 
-- 遵循 Google TypeScript Style Guide 要点：显式类型、`interface` 优先于
-  `type`、组件文件 `PascalCase.tsx`、工具函数 `camelCase.ts`。
-- 状态更新不可变（zustand `set` 用新对象/展开）。
-- 业务推导逻辑集中在 `clients/web/src/app/*.ts` 纯函数，组件只做渲染。
-- DTO 类型与后端契约一致；新增字段必须同步
-  `tests/contract/test_sdk_backend_parity.py` 风格的契约测试。
+- Follow the Google TypeScript Style Guide: explicit types, prefer `interface` over `type` for
+  object contracts, `PascalCase.tsx` for component files, and `camelCase.ts` for utilities.
+- Keep state updates immutable (new objects/spreads in Zustand `set`).
+- Keep derived business logic in pure modules under `clients/web/src/app/*.ts`; components
+  handle presentation only.
+- Keep DTO types aligned with backend contracts; schema changes must update contract parity
+  tests such as `tests/contract/test_sdk_backend_parity.py`.
 
-## 8. 测试 / Testing
+## 8. Testing
 
-- 测试命名 `test_<行为>_<条件>`；断言只验证契约行为，不验证实现细节。
-- 网络/DB 依赖一律 mock（monkeypatch）或走契约夹具；禁止测试触达外部 API。
-- 契约测试（`tests/contract/`）钉死跨端约定；行为变更必须同步契约。
-- 测试是规范的一部分：修改规范时同步修改
-  `tests/contract/test_docstring_policy.py` 的受检模块列表。
+- Name tests `test_<behavior>_<condition>`; assert contract behavior rather than private
+  implementation details.
+- Mock or fixture network and database dependencies (`monkeypatch`); tests must never call live
+  external APIs by default.
+- Contract tests (`tests/contract/`) lock cross-surface invariants; behavior changes must update
+  the corresponding contracts.
+- Tests are part of the specification: when updating conventions or core modules, update the
+  checked module list in `tests/contract/test_docstring_policy.py` alongside the change.
 
-## 9. 规范执行 / Enforcement
+## 9. Enforcement
 
-```powershell
-ruff check .                          # 风格/导入/错误
-pytest -q tests/contract             # 契约（含 docstring 政策）
+```bash
+ruff check .                          # Style, imports, lint rules
+pytest -q tests/contract              # Contracts (including docstring policy)
 python -c "from apps.api.main import app; print('app import ok')"
 ```
 
-新增代码在提交前必须通过上述命令。核心模块的 docstring 政策由
-`tests/contract/test_docstring_policy.py` 强制：受检模块的公共函数/类缺失
-docstring 即失败，提示先阅读本文档第 4 节。
+New code must pass all commands above before commit. The docstring policy for core modules is
+enforced by `tests/contract/test_docstring_policy.py`: missing docstrings on public classes
+or functions in checked modules fail the contract test.

@@ -1,5 +1,22 @@
 # Python SDK Client Design Spec
 
+> **Status: Superseded (Historical Pre-Implementation Design Record)**
+>
+> This document is the pre-implementation design specification for the Python SDK. It is
+> superseded by the shipped `eurogas_nexus_sdk` implementation and its current documentation:
+>
+> - [Python SDK Quickstart](../sdk/QUICKSTART.md)
+> - [Python SDK Authentication](../sdk/AUTHENTICATION.md)
+> - [Python SDK Examples](../sdk/EXAMPLES.md)
+> - [Python SDK Reference](../sdk/REFERENCE.md) (generated from code; 31 modules, 120 functions)
+> - [Python SDK Troubleshooting](../sdk/TROUBLESHOOTING.md)
+> - [SDK Package README](../../packages/python-sdk/README.md)
+> - [SDK and CLI Integration Contract](SDK_CLI_CONTRACT.md)
+>
+> Retained for historical design context only. Current SDK functions use direct module-level
+> functions taking `base_url` (rather than `client.py` / `config.py` / `errors.py` classes)
+> and raise `NexusAPIError` / `SdkProtocolError` directly.
+
 ## Objective
 
 The Python SDK is the programmatic client for Eurogas Nexus. It wraps stable
@@ -36,12 +53,11 @@ packages/python-sdk/src/eurogas_nexus_sdk/
 ```
 
 The SDK is a standalone package under `packages/python-sdk` and imports as
-`eurogas_nexus_sdk`. It is installed as part of the repository distribution
-during development.
+`eurogas_nexus_sdk`. It is installed as part of the repository distribution.
 
 ## API Base URL
 
-Every SDK client instance requires a backend `base_url`.
+Every SDK function requires a backend `base_url` (origin only, without `/api`).
 
 Default stable prefix:
 
@@ -60,38 +76,29 @@ Observation clients provide two compatible method forms:
 Production automation and decision-support workflows should use the result form
 whenever provenance or warning handling matters.
 
-## Client Shape
+## Client Shape (Superseded Design vs. Shipped Layout)
 
-Current package structure:
-
-```text
-packages/python-sdk/src/eurogas_nexus_sdk/
-  __init__.py
-  client.py
-  config.py
-  errors.py
-  health_client.py
-  models.py
-  runtime_client.py
-  reference_network_client.py
-  scenario_client.py
-  research_client.py
-  route_cost.py
-  glossary.py
-  portfolio.py
-```
+The original pre-implementation draft envisioned `client.py`, `config.py`, `errors.py`,
+`models.py`, `runtime_client.py`, `reference_network_client.py`, `scenario_client.py`, and
+`research_client.py`. In the shipped `eurogas_nexus_sdk` package, modules are organized
+directly by domain area (`_http.py`, `_transport.py`, `health_client.py`, `runtime.py`,
+`reference_network.py`, `desk.py`, `market.py`, `physical.py`, `lng.py`, `storage.py`,
+`weather.py`, `route_cost.py`, `optimization.py`, `portfolio.py`, `research.py`, `reports.py`,
+`glossary.py`, `sources.py`, `monitoring.py`, `streaming.py`, and related modules — see
+[SDK Reference](../sdk/REFERENCE.md) for the complete generated list).
 
 ## Core Client Rules
 
-- Use HTTPX or the repository-approved HTTP client.
+- Use HTTPX (`httpx`) as the repository-approved HTTP client.
 - Set timeouts explicitly.
-- Classify errors into connection, timeout, HTTP status, validation, restricted,
-  missing input, partial feature, and unexpected.
-- Preserve backend response metadata.
+- Surface errors via `NexusAPIError` (an `httpx.HTTPStatusError` carrying the backend error
+  taxonomy: `error`, `family`, `severity`, `recoverability`, `correlation_id`),
+  `httpx.TransportError`, `pydantic.ValidationError`, and `SdkProtocolError`.
+- Preserve backend response metadata (`SdkResult.meta`).
 - Never print tokens, passwords, database URLs, or full secret-bearing URLs.
 - Do not retry non-idempotent requests automatically.
 
-## Required SDK Surfaces
+## Designed SDK Surfaces (Implemented State)
 
 ### Health
 
@@ -105,19 +112,23 @@ Endpoint:
 GET /api/health
 ```
 
+Implementation status: **shipped** (`health_client.py` / `fetch_health`).
+
 ### Runtime Status
 
 Purpose:
 
 - expose backend/runtime/DB state to operators and clients.
 
-Endpoint:
+Endpoints (shipped):
 
 ```text
-GET /api/runtime/status
+GET /api/runtime/db
+GET /api/runtime/release
+GET /api/runtime/source-operations
 ```
 
-Status: planned.
+Implementation status: **shipped** (`runtime.py`). (The early draft named `/api/runtime/status`.)
 
 ### Reference Network
 
@@ -133,30 +144,19 @@ GET /api/reference-network/facilities
 GET /api/reference-network/segments
 ```
 
-Status: planned.
+Implementation status: **shipped** (`reference_network.py`).
 
-### Scenario Validation
-
-Purpose:
-
-- submit research scenario inputs and retrieve missing-input/assumption state.
-
-Endpoint:
-
-```text
-POST /api/scenarios/validate
-```
-
-Status: planned.
-
-### Research Outputs
+### Scenario Validation & Research Outputs
 
 Purpose:
 
 - retrieve route cost, indicative netback, feasibility, allocation, nowcast,
-  the research sandbox's trade-history backtest and paper shadow-run calculators,
-  and report outputs after those backend slices exist. (The strategy laboratory's
-  registry, decision-time backtest and shadow runtime were removed on 2026-11-27.)
+  spread backtests, and report outputs. (The strategy laboratory's registry,
+  decision-time backtest and shadow runtime were removed on 2026-11-27.)
+
+Implementation status: **shipped** across `research.py`, `route_cost.py`,
+`optimization.py`, `reports.py`, `analysis.py`, `fundamentals.py`, `lng_economics_only.py`,
+and `capacity_billing.py` (see [SDK Reference](../sdk/REFERENCE.md)).
 
 All methods must return metadata including assumptions, missing inputs,
 warnings, source references, lineage, `research_only`, and

@@ -28,12 +28,43 @@ documentation has to be readable by each of them and has to stay true to the cod
 ### Translation backlog
 
 Canonical files still written mainly in Chinese. The guard test fails if a file is added
-here or if a new one appears; remove an entry when its English version lands.
+here or if a new one appears; this backlog is now **empty** (both `CODING_STANDARDS.md`
+and `europe-natural-gas.md` now have canonical English sources with `-CN` companions).
 
 | File | Plan |
 |---|---|
-| `docs/engineering/CODING_STANDARDS.md` | Split into `CODING_STANDARDS.md` (English) and `CODING_STANDARDS-CN.md`. |
-| `docs/ontology/europe-natural-gas.md` | Translate; keep the term table bilingual. |
+| *None* | Backlog cleared; all canonical specifications are English with `-CN` companions where localized. |
+
+## Document Standard
+
+Every new or substantially updated document in `docs/` must follow this standard:
+
+1. **Diátaxis four-quadrant classification** (mirrored in [`docs/README.md`](../README.md)):
+   - **Tutorials** (`docs/user/QUICK_START.md`, `docs/user/manual/`, `docs/sdk/QUICKSTART.md`): learning-oriented walkthroughs with runnable steps and verified expected outputs.
+   - **How-to guides** (`docs/guides/`, `docs/operations/`, `docs/deployment/`): task-oriented procedures stating outcome, prerequisites, numbered steps, and recovery paths.
+   - **Reference** (`docs/api/`, `docs/sdk/REFERENCE.md`, `docs/architecture/*_CONTRACT.md`): accurate, verifiable descriptions aligned with code and generated artifacts.
+   - **Explanation** (`docs/architecture/ARCHITECTURE.md`, `docs/policies/`, `docs/ontology/`): architectural rationale, boundaries, and domain semantics.
+
+2. **Standard Document Metadata Header** (for new or updated specifications, policies, and runbooks):
+
+   ```markdown
+   | Field | Value |
+   |---|---|
+   | **Status** | `Normative` \| `Current` \| `Proposal` \| `Superseded` \| `Historical Record` |
+   | **Audience** | e.g., Operators, Traders, Risk & Compliance, Integrators, Contributors |
+   | **Owner** | Owning engineering or domain role |
+   | **Last verified** | Baseline date or commit / release version (`1.0.0-beta`) |
+   ```
+
+   `Superseded` and `Historical Record` documents must carry a prominent top notice linking to
+   the authoritative replacement so readers never act on stale plans or retired drafts.
+
+3. **Enterprise FinTech & Trading-Desk Precision Rules**:
+   - **Native units & currencies**: State exact desk units (`EUR/MWh`, `p/th`, `USD/MMBtu`, `MWh/d`, `mcm/d`, `GWh/d`, `TWh`) and never conflate energy with volume without an explicit conversion factor.
+   - **Timezone & gas-day basis**: Specify gas-day boundaries (06:00 CET/CEST for continental European hubs, 05:00–05:00/06:00 UK clock for NBP as documented) and UTC/ISO 8601 timestamps on APIs.
+   - **Data provenance & licensing boundaries**: Distinguish public sources (`ENTSOG`, `GIE`, `ECB`, `ENTSO-E`), customer-entitled commercial feeds (`ICE`, `EEX`, `Trayport`, `Argus`, `Platts`), and simulated demo sources (`*_Sim`); never present simulated marks as live market prices.
+   - **Non-execution boundary**: Preserve decision-support framing (`review`, `candidate`, `assessment`, `human_review_required`); never document or imply automated order routing, trade execution, nomination submission, or settlement.
+   - **Verifiable examples & EN/CN parity**: Verify CLI/SDK examples against shipped entry points; keep `-EN` / `-CN` companions synchronized on the same factual baseline.
 
 ## Where documents live
 

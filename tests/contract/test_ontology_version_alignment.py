@@ -34,7 +34,7 @@ def test_owl_document_version_is_canonical() -> None:
 def test_subject_architecture_version_is_canonical() -> None:
     doc = _read("docs/ontology/europe-natural-gas.md")
 
-    assert f"- **版本**：v{CANONICAL_VERSION}。" in doc
+    assert f"- **Version**: v{CANONICAL_VERSION}." in doc
 
 
 def test_grm_role_identifiers_match_owl_document() -> None:

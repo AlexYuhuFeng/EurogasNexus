@@ -146,6 +146,10 @@ Eurogas Nexus **不会静默下载或安装** Docker Desktop、WSL、PostgreSQL�
 
 密钥保存在“管理 → 数据源”（凭据，使用 `EUROGAS_NEXUS_SECRET_KEY` 加密），或在运行环境中提供 `GIE_API_KEY`/`GIE_API_KEY_FILE`、`EIA_API_KEY`、`ENTSOE_SECURITY_TOKEN`。缺少密钥时，相应数据源的运行记录为 `credential_missing`，不进行任何请求；保存密钥后，默认关闭的需密钥数据源（GIE、GIE IIP、ENTSO-E）会在下一次调度扫描时自动开启，除非运维人员已将其关闭。授权价格供应商在客户配置相应凭据与数据范围之前保持禁用。
 
+### 必需的部署 API 令牌
+
+Server 部署还必须配置 `EUROGAS_NEXUS_PUBLIC_API_TOKEN`（由安装器写入受限服务器 `.env` 文件并供 API 容器读取）。除豁免的健康检查与认证入口（`/api/health*`、`/api/auth/*`）外，如果未配置该令牌，所有路由都会按默认拒绝（fail-closed）返回 `503 public_api_token_not_configured`。在 `release` 与 `trial` 部署中，该令牌默认以 `service` 模式运行（`service:public-api`，默认 `VIEWER` 角色、无账簿范围），且仅通过 `Authorization: Bearer` 或 `X-Eurogas-Api-Key` 请求头接收（严禁放入 URL 查询参数）。请仅通过密钥库分发给 SDK、CLI 与授权服务调用方，并使用 `EUROGAS_NEXUS_PUBLIC_API_TOKEN_PREVIOUS` 执行轮换；配置与轮换步骤见[部署 API 令牌](../security/DEPLOYMENT_TOKEN.md)（英文）。
+
 软件包版本 `1.0.0-beta`（`beta` 渠道）支持公司 SSO（OIDC）或本地账户登录，每个接口都会校验调用者
 权限，但尚未经过独立渗透测试（关口 G15）。因此 Server 仍必须指定 `-PrivateNetworkOnly`，部署在客户
 防火墙或 VPN 白名单之后，严禁直接暴露到公网。HTTPS 只保护传输，不能替代上述评审。G15 通过之前，

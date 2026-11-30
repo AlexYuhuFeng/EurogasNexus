@@ -9,7 +9,7 @@ password in their own preferences.
 Administrators record each licence in the licence register (Administration → Access →
 Catalogue); granting a licensed data scope to a person is refused unless an active licence
 covers their office and has a free seat. See
-[ADMIN_AND_OPERATIONS.md](../guides/ADMIN_AND_OPERATIONS.md#market-data-licences).
+[ADMIN_AND_OPERATIONS.md](../guides/ADMIN_AND_OPERATIONS.md#first-run-the-setup-guide).
 
 ## Priority: licensed sources to connect
 

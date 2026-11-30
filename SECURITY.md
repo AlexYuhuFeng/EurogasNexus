@@ -2,52 +2,86 @@
 
 ## Public Repository Warning
 
-This is a public repository. Do not commit secrets, real vendor data, internal
-commercial data, raw market data, contracts, or real business strategy
-parameters.
+This is a public, source-visible repository. Never commit secrets, API keys, private
+certificates, real vendor data, internal commercial data, raw market data, contracts,
+customer deployment details, or real business strategy parameters.
 
-## Reporting
+## Supported Versions
 
-Do not open a public issue for suspected secrets, credentials, entitlement
-failures, or vulnerabilities. Report them through the private project security
-channel for the repository owner.
+| Version / Channel | Status | Support Scope |
+|---|---|---|
+| `1.0.0-beta` (`beta` channel, package `1.0.0b1`) | **Active beta** | Security fixes and customer-acceptance remediation; private-network deployment only until external penetration test (gate G15) completes |
+| `< 1.0.0-beta` (earlier preview lines) | **Unsupported** | Upgrade to `1.0.0-beta` |
+
+## Reporting a Vulnerability
+
+Do not open a public GitHub issue, pull request, or discussion for suspected secrets,
+credentials, entitlement bypasses, or security vulnerabilities. Report them through the
+private project security channel to the repository owner, and allow coordinated remediation
+before any public disclosure.
+
+When reporting, include:
+
+- affected component, version/commit SHA, and deployment profile (`development`, `internal`,
+  `release`, or `demo`);
+- reproduction steps or proof-of-concept request/payload (redacted of any real secrets,
+  tokens, or customer data);
+- expected vs. observed authorization/data-boundary behavior and impact assessment.
 
 ## Runtime Guardrails
 
-- Runtime DB URLs must never be printed in full.
-- Unknown commercial-data entitlement must fail closed.
-- Tests and import-time code must not call external APIs, LLM providers, live
-  connectors, live databases, or live infrastructure.
-- Trial and release modes must not silently fall back to local files.
+- Runtime DB URLs (`RUNTIME_STORE_DATABASE_URL`, `DATABASE_URL`, `EUROGAS_NEXUS_DB_DSN`)
+  must never be printed in full (`redact_database_url()`).
+- Unknown commercial-data entitlement must fail closed (`403 commercial_access_not_granted`,
+  `entitlement_denied`, or `export_denied`).
+- Every non-exempt route requires caller authentication (`EUROGAS_NEXUS_PUBLIC_API_TOKEN`,
+  `X-Eurogas-Identity`, OIDC access token, or backend session) and fails closed with `503`
+  if the deployment token is unconfigured.
+- Tests and import-time code must not call external APIs, LLM providers, live connectors,
+  live databases, or live infrastructure.
+- Trial and release environments must not silently fall back to local files.
+
+## Security Architecture & Controls
+
+Core security controls and evidence live under [`docs/security/`](docs/security/README.md):
+
+- **Identity, SSO & MFA/TOTP**: Single-organization OIDC Authorization Code + PKCE,
+  salted scrypt local accounts with lockout, MFA/TOTP enforcement, and dual control for
+  sensitive changes ([Enterprise Identity & Authorization Spec](docs/security/ENTERPRISE_IDENTITY_AUTHORIZATION_SPEC.md),
+  [Local Accounts](docs/security/LOCAL_ACCOUNTS.md),
+  [Identity, Authorization & Audit Governance](docs/operations/IDENTITY_AUDIT_GOVERNANCE.md)).
+- **Book Isolation & Commercial Boundary**: Book-scoped row filtering and strict separation
+  between platform administration (`ADMIN`) and commercial data access
+  ([Book Isolation](docs/security/BOOK_ISOLATION.md)).
+- **Hash-Chained Audit Trail & DB Privilege Separation**: Least-privilege database roles and
+  tamper-evident `audit_events` ([Database Roles](docs/security/DATABASE_ROLES.md)).
+- **Deployment Token Governance**: Scoped `service` mode (`service:public-api`) and
+  zero-downtime rotation ([Deployment API Token](docs/security/DEPLOYMENT_TOKEN.md)).
+- **ASVS & Remediation Evidence**: [ASVS 5.0 Control Mapping](docs/security/ASVS_CONTROL_MAPPING.md)
+  and [Security Acceptance Evidence](docs/release/SECURITY_ACCEPTANCE_EVIDENCE.md).
 
 ## Supported Scope
 
-The current release-candidate line supports the backend/API, PostgreSQL
-runtime store, Python SDK, CLI, React Web workspace, Tauri desktop shells,
-public-source ingestion, and decision-support research workflows.
+The active `1.0.0-beta` line supports the backend/API, PostgreSQL runtime store, Python SDK,
+CLI, React Web workspace, Tauri desktop shells, public-source ingestion, and
+decision-support research workflows.
 
-Trade execution, order entry, order routing, trade capture, nomination
-submission, official approval, legal advice, official trading
-recommendations, auto-trading, ETRM replacement behavior, live commercial
-provider connectors, multi-tenant SaaS, public signup, and SCIM are out of
-scope. Interactive enterprise OIDC login is delivered in CR-10 for
-single-organization deployments; live enterprise IdP acceptance remains
-deployment-specific.
+Trade execution, order entry, order routing, trade capture, nomination submission, official
+approval, legal advice, official trading recommendations, auto-trading, ETRM replacement
+behavior, live commercial provider connectors, multi-tenant SaaS, public signup, and SCIM
+are out of scope. Interactive enterprise OIDC login is delivered for single-organization
+deployments; live enterprise IdP acceptance and external penetration testing (G15) remain
+deployment-specific gates.
 
 ## Supply Chain
 
-- Release workflows run with least privilege (`contents: read` by default) and
-  publish stable only from a pushed semantic tag in the `production` GitHub
-  Environment.
-- Release actions are pinned to full commit SHAs; Python/Node/Rust dependencies
-  are locked and installed with `--require-hashes` / `npm ci` /
-  `cargo check --locked`.
-- Every distributed artifact is covered by final `SHA256SUMS`; the release
-  bundle carries SPDX SBOMs, a release manifest, and GitHub OIDC attestation
-  where hosted publishing occurs.
-- Windows code signing remains externally pending; unsigned preview/RC assets
-  are labelled as such and stable promotion is blocked until verified signing
-  evidence exists.
-- No Tauri auto-updater ships; managed/offline installation is the only update
-  path. Verify checksums before installation (see
-  `docs/release/SUPPLY_CHAIN.md`).
+- Release workflows run with least privilege (`contents: read` by default) and publish
+  stable only from a pushed semantic tag in the `production` GitHub Environment.
+- Release actions are pinned to full commit SHAs; Python/Node/Rust dependencies are locked
+  and installed with `--require-hashes` / `npm ci` / `cargo check --locked`.
+- Every distributed artifact is covered by final `SHA256SUMS`; the release bundle carries
+  SPDX SBOMs, a release manifest, and GitHub OIDC attestation where hosted publishing occurs.
+- Windows code signing remains externally pending; unsigned beta/preview assets are
+  labelled as such and stable promotion is blocked until verified signing evidence exists.
+- No Tauri auto-updater ships; managed/offline installation is the only update path. Verify
+  checksums before installation (see [Software Supply Chain](docs/release/SUPPLY_CHAIN.md)).

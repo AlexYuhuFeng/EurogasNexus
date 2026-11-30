@@ -41,21 +41,42 @@ Use synthetic, public, or explicitly provenance-labelled preview data only.
 
 ## Local Setup
 
+Pinned toolchains (verified by `python scripts/ci/check_toolchain_versions.py`):
+
+- **Python**: `3.11.12` (`.python-version`)
+- **Node.js**: `24.13.1` (`.nvmrc`)
+- **Rust**: `1.94.0` (`rust-toolchain.toml`, required only for Tauri desktop builds)
+
 ### Windows PowerShell
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
+# Recommended CI-identical hash-locked install:
+.venv\Scripts\python.exe -m pip install --require-hashes -r requirements-build.lock -r requirements.lock
+.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation -e .
+# Or editable dev install without hash pinning:
+# .venv\Scripts\python.exe -m pip install -e ".[dev]"
 npm --prefix clients/web ci
 ```
 
 ### macOS / Linux shell
 
 ```bash
-python -m venv .venv
+python3.11 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e ".[dev]"
+# Recommended CI-identical hash-locked install:
+python -m pip install --require-hashes -r requirements-build.lock -r requirements.lock
+python -m pip install --no-deps --no-build-isolation -e .
+# Or editable dev install without hash pinning:
+# python -m pip install -e ".[dev]"
 npm --prefix clients/web ci
+```
+
+Install the fast pre-push verification hook (refuses untracked source files and runs fast
+CI gates locally):
+
+```bash
+ln -sf ../../scripts/ci/pre_push_check.sh .git/hooks/pre-push
 ```
 
 PostgreSQL is required for runtime workflows. Importing the API must remain
@@ -66,9 +87,12 @@ DB-free and network-free.
 Run the baseline validation before pushing:
 
 ```bash
+bash scripts/ci/pre_push_check.sh
 ruff check .
 pytest -q tests
 python scripts/ci/check_markdown_links.py
+python scripts/ci/check_config_contract.py
+python scripts/ci/check_toolchain_versions.py
 npm --prefix clients/web run test
 npm --prefix clients/web run build
 python -c "from apps.api.main import app; print('app import ok'); print(len(app.openapi()['paths']))"
