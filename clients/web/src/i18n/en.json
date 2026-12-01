@@ -6692,6 +6692,7 @@
   "alerts.error.read": "Couldn't mark the alerts read.",
   "alerts.error.dismiss": "Couldn't dismiss the alerts.",
   "alerts.error.restore": "Couldn't restore the alerts.",
+  "alerts.error.acknowledge": "Couldn't acknowledge the alert.",
   "alerts.unread": "Unread",
   "alerts.notices_one": "{{count}} notice",
   "alerts.notices_other": "{{count}} notices",

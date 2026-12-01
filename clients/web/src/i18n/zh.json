@@ -6692,6 +6692,7 @@
   "alerts.error.read": "无法将告警标为已读。",
   "alerts.error.dismiss": "无法忽略这些告警。",
   "alerts.error.restore": "无法恢复这些告警。",
+  "alerts.error.acknowledge": "无法确认该告警。",
   "alerts.unread": "未读",
   "alerts.notices_one": "{{count}} 条通知",
   "alerts.notices_other": "{{count}} 条通知",

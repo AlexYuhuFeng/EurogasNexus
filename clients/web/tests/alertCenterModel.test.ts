@@ -180,3 +180,20 @@ test("the drawer offers dismiss, mark all read and a retry that says why it fail
   assert.match(source, /\{counts\.unread > 0 && <strong>\{counts\.unread\}<\/strong>\}/);
   assert.equal(source.includes("summary.open_count"), false);
 });
+
+test("summary strip filters, click-outside dismissal, permission-gated acknowledge, and AI withheld guard are wired", () => {
+  const alertCenter = readFileSync(new URL("../src/components/AlertCenter.tsx", import.meta.url), "utf8");
+  const topBar = readFileSync(new URL("../src/components/WorkspaceTopBar.tsx", import.meta.url), "utf8");
+
+  assert.match(alertCenter, /\{aiOn && !askAvailable && \(/);
+  assert.match(alertCenter, /document\.addEventListener\("pointerdown", onPointerDown\)/);
+  assert.match(alertCenter, /drawerRef\.current\?\.contains\(target\) \|\| triggerRef\.current\?\.contains\(target\)/);
+  assert.match(alertCenter, /toggleSummaryFilter\("unread"\)/);
+  assert.match(alertCenter, /toggleSummaryFilter\("critical"\)/);
+  assert.match(alertCenter, /toggleSummaryFilter\("warning"\)/);
+  assert.match(alertCenter, /canAcknowledge = true/);
+  assert.match(alertCenter, /\{canAcknowledge && anyOpen && \(/);
+  assert.match(alertCenter, /explain\(caught, "acknowledge", openIds\)/);
+  assert.match(topBar, /canAcknowledge=\{canAcknowledgeAlerts\(currentUser\)\}/);
+});
+

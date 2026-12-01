@@ -34,15 +34,17 @@ interface AlertCenterProps {
   analysisByAlert: Record<string, MonitoringAnalysisDTO>;
   busyAlertId: string | null;
   language: string;
+  canAcknowledge?: boolean;
   t: Translate;
   onAcknowledge: (alertId: string) => Promise<void>;
   onAnalyze: (alertId: string, question: string, language: "en" | "zh-CN") => Promise<void>;
 }
 
 type View = "active" | "dismissed";
+type SummaryFilter = "all" | "unread" | "critical" | "warning";
 
 interface ReaderFailure {
-  action: AlertReaderAction | "load";
+  action: AlertReaderAction | "load" | "acknowledge";
   ids: string[];
   title: string;
   hint: string;
@@ -76,6 +78,7 @@ export function AlertCenter({
   analysisByAlert,
   busyAlertId,
   language,
+  canAcknowledge = true,
   t,
   onAcknowledge,
   onAnalyze,
@@ -84,6 +87,7 @@ export function AlertCenter({
   const aiOn = useAiAvailability().available;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>("active");
+  const [summaryFilter, setSummaryFilter] = useState<SummaryFilter>("all");
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [activeAlertId, setActiveAlertId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
@@ -97,8 +101,16 @@ export function AlertCenter({
   const groups = useMemo(() => groupAlerts(alerts, marks), [alerts, marks]);
   const counts = useMemo(() => alertCounts(groups), [groups]);
   const shown = useMemo(
-    () => groups.filter((group) => (view === "dismissed" ? group.dismissed : !group.dismissed)),
-    [groups, view],
+    () =>
+      groups.filter((group) => {
+        const matchesView = view === "dismissed" ? group.dismissed : !group.dismissed;
+        if (!matchesView) return false;
+        if (summaryFilter === "unread") return group.unread;
+        if (summaryFilter === "critical") return group.severity === "critical";
+        if (summaryFilter === "warning") return group.severity === "warning";
+        return true;
+      }),
+    [groups, summaryFilter, view],
   );
   const alertKey = useMemo(
     () =>
@@ -113,10 +125,12 @@ export function AlertCenter({
   const explain = useCallback(
     (cause: unknown, action: ReaderFailure["action"], ids: string[]) => {
       const text = presentError(t, describeFailure(cause));
+      const titleKey = action === "acknowledge" ? "errors.unclassified.message" : `alerts.error.${action}`;
+      const resolvedTitle = t(titleKey);
       setFailure({
         action,
         ids,
-        title: t(`alerts.error.${action}`),
+        title: action === "acknowledge" ? text.title || resolvedTitle : resolvedTitle,
         hint: `${text.cause} ${text.action}`.trim(),
       });
     },
@@ -139,7 +153,7 @@ export function AlertCenter({
     void loadMarks();
   }, [alertKey, loadMarks]);
 
-  // Escape closes the drawer and gives focus back to the bar.
+  // Escape and outside pointer clicks close the drawer; Escape gives focus back to the bar.
   useEffect(() => {
     if (!open) return undefined;
     drawerRef.current?.querySelector<HTMLButtonElement>(".alert-drawer-header button")?.focus();
@@ -148,8 +162,18 @@ export function AlertCenter({
       setOpen(false);
       triggerRef.current?.focus();
     };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (drawerRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
   }, [open]);
 
   async function mark(action: AlertReaderAction, ids: string[]) {
@@ -173,13 +197,27 @@ export function AlertCenter({
   function retry() {
     if (!failure) return;
     if (failure.action === "load") void loadMarks();
-    else void mark(failure.action, failure.ids);
+    else if (failure.action === "acknowledge") {
+      const openIds = failure.ids;
+      void (async () => {
+        try {
+          for (const id of openIds) await onAcknowledge(id);
+          setFailure(null);
+        } catch (caught) {
+          explain(caught, "acknowledge", openIds);
+        }
+      })();
+    } else void mark(failure.action, failure.ids);
   }
 
   function toggleRow(group: AlertGroup) {
     const next = expandedKey === group.key ? null : group.key;
     setExpandedKey(next);
     if (next && group.unread) void mark("read", group.members.map((member) => member.alert_id));
+  }
+
+  function toggleSummaryFilter(next: Exclude<SummaryFilter, "all">) {
+    setSummaryFilter((current) => (current === next ? "all" : next));
   }
 
   function startDiscussion(alert: MonitoringAlertDTO) {
@@ -189,8 +227,15 @@ export function AlertCenter({
   }
 
   async function acknowledgeGroup(group: AlertGroup) {
-    for (const member of group.members) {
-      if (member.status === "open") await onAcknowledge(member.alert_id);
+    const openIds = group.members.filter((member) => member.status === "open").map((member) => member.alert_id);
+    if (openIds.length === 0) return;
+    try {
+      for (const id of openIds) {
+        await onAcknowledge(id);
+      }
+      setFailure((current) => (current?.action === "acknowledge" ? null : current));
+    } catch (caught) {
+      explain(caught, "acknowledge", openIds);
     }
   }
 
@@ -234,10 +279,31 @@ export function AlertCenter({
           </div>
           {/* Nothing held at all: one empty line, not three zero tiles and four disabled buttons. */}
           {counts.active + counts.dismissed > 0 && (<>
-          <div className="alert-summary-strip">
-            <span><strong>{counts.unread}</strong>{t("alerts.count.unread")}</span>
-            <span><strong>{counts.critical}</strong>{t("alerts.count.critical")}</span>
-            <span><strong>{counts.warning}</strong>{t("alerts.count.warning")}</span>
+          <div className="alert-summary-strip" role="group" aria-label={t("alerts.view.label")}>
+            <button
+              type="button"
+              aria-pressed={summaryFilter === "unread"}
+              onClick={() => toggleSummaryFilter("unread")}
+            >
+              <strong>{counts.unread}</strong>
+              <span>{t("alerts.count.unread")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={summaryFilter === "critical"}
+              onClick={() => toggleSummaryFilter("critical")}
+            >
+              <strong>{counts.critical}</strong>
+              <span>{t("alerts.count.critical")}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={summaryFilter === "warning"}
+              onClick={() => toggleSummaryFilter("warning")}
+            >
+              <strong>{counts.warning}</strong>
+              <span>{t("alerts.count.warning")}</span>
+            </button>
           </div>
           <div className="alert-toolbar">
             <div className="alert-view-switch" role="group" aria-label={t("alerts.view.label")}>
@@ -333,7 +399,12 @@ export function AlertCenter({
                     {group.unread && (
                       <span className="monitoring-alert-unread" role="img" aria-label={t("alerts.unread")} />
                     )}
-                    <span>{title}</span>
+                    <span className="monitoring-alert-title-text">{title}</span>
+                    <Icon
+                      name={expanded ? "chevron-up" : "chevron-down"}
+                      size="xs"
+                      className="monitoring-alert-chevron"
+                    />
                   </button>
                   {(group.members.length > 1 || group.acknowledged || group.simulated) && (
                     <div className="monitoring-alert-flags">
@@ -368,7 +439,7 @@ export function AlertCenter({
                         >
                           {t("experience.ai.ask")}
                         </button>}
-                        {anyOpen && (
+                        {canAcknowledge && anyOpen && (
                           <button
                             type="button"
                             disabled={busy}
@@ -405,7 +476,7 @@ export function AlertCenter({
                           </span>
                         </div>
                       )}
-                      {!askAvailable && (
+                      {aiOn && !askAvailable && (
                         <p className="alert-action-withheld">{t("experience.copilot.withheld_evidence")}</p>
                       )}
                       {discussing && askAvailable && (
