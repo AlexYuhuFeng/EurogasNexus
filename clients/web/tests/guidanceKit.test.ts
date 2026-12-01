@@ -14,22 +14,15 @@ const zh = JSON.parse(read("../src/i18n/zh.json")) as Record<string, string>;
 /** Tasks being removed by another package (design basis I.1): no purpose line is written. */
 const BEING_REMOVED = new Set(["deals.evaluate", "deals.optimise", "deals.routes", "research.strategies", "research.data", "research.assistant"]);
 
+import { PRODUCT_MODES } from "../src/app/navigation/modeNavigation.ts";
+
 function modeTasks(): string[] {
-  const source = read("../src/app/navigation/modeNavigation.ts");
-  const tasks: string[] = [];
-  let mode = "";
-  for (const line of source.split("\n")) {
-    const modeMatch = /^\s{4}id: "([a-z]+)",/.exec(line);
-    if (modeMatch) mode = modeMatch[1];
-    const taskMatch = /^\s{6}\{ id: "([a-z_-]+)"/.exec(line);
-    if (taskMatch && mode) tasks.push(`${mode}.${taskMatch[1]}`);
-  }
-  return tasks;
+  return PRODUCT_MODES.flatMap((mode) => mode.tasks.map((task) => `${mode.id}.${task.id}`));
 }
 
 test("every commercial task has a purpose line in both languages, at most 110 characters", () => {
   const tasks = modeTasks().filter((task) => !BEING_REMOVED.has(task));
-  assert.ok(tasks.includes("desk.today") && tasks.includes("deals.review") && tasks.includes("book.limits"), tasks.join(","));
+  assert.ok(tasks.includes("desk.board") && tasks.includes("deals.review") && tasks.includes("book.scheduling"), tasks.join(","));
   for (const task of tasks) {
     for (const [name, table] of [["en", en], ["zh", zh]] as const) {
       const line = table[`purpose.${task}`];

@@ -124,9 +124,9 @@ test("the delivered-spread line: hub and delivered cost by arrival month", () =>
   assert.equal(chart.simulated, true);
 });
 
-test("Research has a Cargo & netback task rendered by the study; it uses the shared simulated scope", () => {
-  const renderer = readFileSync(new URL("../src/app/workspaces/WorkspaceRenderer.tsx", import.meta.url), "utf8");
-  assert.match(renderer, /researchTask === "cargo" && <CargoStudy \/>/);
+test("Desk → Cargoes has a Netback & pricing view rendered by the study; it uses the shared simulated scope", () => {
+  const cockpit = readFileSync(new URL("../src/components/MarketCockpit.tsx", import.meta.url), "utf8");
+  assert.match(cockpit, /effectiveLngTask === "netback" && <CargoStudy \/>/);
   const study = readFileSync(new URL("../src/components/research/CargoStudy.tsx", import.meta.url), "utf8");
   assert.match(study, /from "@\/components\/ui\/SimulatedScope"/);
   assert.match(study, /api\.freightRoutes\(\)/);

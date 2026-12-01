@@ -124,30 +124,39 @@ export function CargoStudy() {
     Promise.all([
       api.freightRoutes().then((response) => response.data ?? [], () => [] as FreightRouteDTO[]),
       api.assumptionSets().then((response) => response.data?.sets ?? [], () => [] as AssumptionSetSummaryDTO[]),
-    ]).then(([held, heldSets]) => {
+      (() => {
+        // The firm's cargo confirmations are book data: read only by a caller who may read the book
+        // (a research or finance identity got a 403 here on every visit).
+        const permissions = useApiStore.getState().currentUser?.permissions;
+        if (!Array.isArray(permissions) || permissions.includes("portfolio.read")) {
+          return api.upstreamContracts().then((response) => response.data ?? [], () => [] as UpstreamContractDTO[]);
+        }
+        return Promise.resolve([] as UpstreamContractDTO[]);
+      })(),
+    ]).then(([held, heldSets, allContracts]) => {
       if (!live) return;
       const approved = heldSets.filter((set) => set.approved_version !== null);
+      const heldConfirmations = allContracts.filter((item) => item.contract_kind === "LNG_CARGO");
+      const heldMasters = allContracts.filter((item) => item.contract_kind === "LNG_MSPA");
       setRoutes(held);
       setSets(approved);
+      setConfirmations(heldConfirmations);
+      setMasters(heldMasters);
       const firm = approved.find((set) => set.scope === "organisation");
-      const initial = withSet(standardForm(new Date(), held), firm?.set_id ?? "");
+      let initial = withSet(standardForm(new Date(), held), firm?.set_id ?? "");
+      const linkedConfirmation = typeof window === "undefined"
+        ? null
+        : new URLSearchParams(window.location.search).get("confirmation");
+      const matched = linkedConfirmation
+        ? heldConfirmations.find((item) => item.contract_id === linkedConfirmation)
+        : undefined;
+      if (matched?.kind_terms) {
+        const master = heldMasters.find((item) => item.contract_id === matched.master_contract_id);
+        initial = { ...initial, ...formFromConfirmation(initial, matched.kind_terms, master?.kind_terms ?? null) };
+      }
       setForm(initial);
       void run(initial);
     });
-    // The firm's cargo confirmations are book data: read only by a caller who may read the book
-    // (a research or finance identity got a 403 here on every visit).
-    const permissions = useApiStore.getState().currentUser?.permissions;
-    if (!Array.isArray(permissions) || permissions.includes("portfolio.read")) {
-      api.upstreamContracts().then(
-        (response) => {
-          if (!live) return;
-          const all = response.data ?? [];
-          setConfirmations(all.filter((item) => item.contract_kind === "LNG_CARGO"));
-          setMasters(all.filter((item) => item.contract_kind === "LNG_MSPA"));
-        },
-        () => undefined,
-      );
-    }
     return () => { live = false; };
   }, [run]);
 

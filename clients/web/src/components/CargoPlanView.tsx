@@ -289,7 +289,23 @@ function PlanBody({ plan, t, language, unit, onSection }: { plan: CargoPlanDTO; 
       <section className="cargo-plan-section" aria-labelledby="cargo-plan-suggestions">
         <h3 id="cargo-plan-suggestions">{t("lng.cargo.suggestions")}</h3>
         <Suggestions plan={plan} t={t} language={language} />
-        <Button variant="secondary" onClick={() => onSection("what_if")}>{t("lng.cargo.try_what_if")}</Button>
+        <div className="cargo-hedge-actions">
+          <Button variant="secondary" onClick={() => onSection("what_if")}>{t("lng.cargo.try_what_if")}</Button>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              const params = new URLSearchParams(window.location.search);
+              params.set("workspace", "market");
+              params.set("task", "netback");
+              params.delete("cargo");
+              if (cargo.hub) params.set("hub", cargo.hub);
+              window.history.pushState(window.history.state, "", `?${params.toString()}`);
+              window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+            }}
+          >
+            {t("lng.cargo.open_netback")}
+          </Button>
+        </div>
       </section>
 
       {/* 8. Inputs */}

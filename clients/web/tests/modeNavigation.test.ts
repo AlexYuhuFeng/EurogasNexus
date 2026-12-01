@@ -36,18 +36,19 @@ function lands(search: string): string {
 test("the primary row is four modes in the plan's order, each with its tasks", () => {
   assert.deepEqual(PRODUCT_MODES.map((mode) => mode.id), ["desk", "deals", "book", "research"]);
   assert.deepEqual(PRODUCT_MODES.map((mode) => mode.tasks.map((task) => task.id)), [
-    ["board", "today", "prices", "network", "cargoes"],
+    // Board unifies Board / Today / Prices behind a level-2 switch; Cargoes unifies In transit / Netback / Regas auctions.
+    ["board", "network", "cargoes"],
     // Opportunities first (CP-14); Evaluate, Optimise and Routes & netback left with CP-00.
     ["opportunities", "contracts", "review"],
-    // Nominations and Storage are one Planning task, two views behind a switch (A.4).
-    ["position", "blotter", "limits", "delivery", "planning"],
-    ["fundamentals", "spreads", "cargo", "reports"],
+    // Scheduling unifies Delivery, Nominations and Storage behind one level-2 switch.
+    ["position", "blotter", "limits", "scheduling"],
+    ["fundamentals", "spreads", "reports"],
   ]);
 });
 
 test("every page address keeps working and lands in its mode (no page id redirects)", () => {
   const expected: Record<WorkspacePageId, string> = {
-    market: "desk/today",
+    market: "desk/board",
     network: "desk/network",
     // "Outages & capacity" is the Network page's panel now; its page address lands there.
     capacity: "desk/network",
@@ -74,25 +75,26 @@ test("every page address keeps working and lands in its mode (no page id redirec
 test("every old task address lands on its new task; Decision Center's tasks each have a home", () => {
   const expected: Record<string, string> = {
     "market.board": "desk/board",
-    "market.overview": "desk/today",
-    "market.curves": "desk/prices",
+    "market.overview": "desk/board",
+    "market.curves": "desk/board",
     "market.network": "desk/network",
     "market.cargoes": "desk/cargoes",
-    // The regas auction desk: Cargoes' second view, not a task of its own.
+    // FOB/DES cargo netback & regas auctions are views of Desk → Cargoes behind its switch.
+    "market.netback": "desk/cargoes",
     "market.auctions": "desk/cargoes",
     // The retired task lands on Network (its Capacity tab, networkPanelModel).
     "market.capacity": "desk/network",
     "contracts.overview": "book/position",
     "contracts.exposure": "book/limits",
-    "contracts.delivery": "book/delivery",
+    "contracts.delivery": "book/scheduling",
     "contracts.deals": "book/blotter",
     "contracts.resources": "deals/contracts",
-    // Decision Center dissolved: review sits with the deals it approves; nomination and storage
-    // planning are the two views of Book → Planning; Opportunities is the first Deals task.
+    // Decision Center dissolved: review sits with the deals it approves; delivery, nomination and
+    // storage planning are unified under Book → Scheduling; Opportunities is the first Deals task.
     "scenario.opportunities": "deals/opportunities",
     "scenario.review": "deals/review",
-    "scenario.nomination": "book/planning",
-    "scenario.dispatch": "book/planning",
+    "scenario.nomination": "book/scheduling",
+    "scenario.dispatch": "book/scheduling",
   };
   for (const [key, where] of Object.entries(expected)) {
     const [page, task] = key.split(".");
@@ -107,11 +109,12 @@ test("every old task address lands on its new task; Decision Center's tasks each
 
 test("a task removed by CP-00 redirects to the nearest surviving task, keeping the context", () => {
   // Design basis 2, I.1 and B.8: Evaluate, Optimise and Routes & netback land on Deals →
-  // Opportunities; Research → Data's views land on Reports.
+  // Opportunities; Research → Cargo & netback lands on Desk → Cargoes (Netback); Data on Reports.
   const expected: Record<string, string> = {
     "scenario:scenario": "deals/opportunities",
     "scenario:optimize": "deals/opportunities",
     "contracts:routes": "deals/opportunities",
+    "research:cargo": "desk/cargoes",
     "research:datasets": "research/reports",
     "research:products": "research/reports",
     "research:features": "research/reports",
@@ -120,7 +123,7 @@ test("a task removed by CP-00 redirects to the nearest surviving task, keeping t
   assert.deepEqual(retiredTaskAddresses().sort(), Object.keys(expected).sort());
   for (const [key, where] of Object.entries(expected)) {
     const [page, task] = key.split(":");
-    const param = page === "research" ? "view" : "task";
+    const param = page === "research" && task !== "cargo" ? "view" : "task";
     const target = redirectSearch(`?workspace=${page}&${param}=${task}&gasDay=2026-11-15`);
     assert.ok(target, key);
     assert.match(target, /gasDay=2026-11-15/, key);
@@ -154,6 +157,11 @@ test("old area addresses and mode addresses redirect to a page address, keeping 
     "?mode=deals&task=review": "workspace=scenario&task=review",
     "?mode=deals&task=evaluate": "workspace=scenario&task=opportunities",
     "?mode=book&task=storage": "workspace=scenario&task=dispatch",
+    "?mode=book&task=delivery": "workspace=contracts&task=delivery",
+    "?mode=book&task=planning": "workspace=scenario&task=nomination",
+    "?mode=desk&task=today": "workspace=market&task=overview",
+    "?mode=desk&task=prices": "workspace=market&task=curves",
+    "?mode=research&task=cargo": "workspace=market&task=netback",
     "?mode=research&task=assistant": "workspace=research&task=reports",
   };
   for (const [from, to] of Object.entries(cases)) {
@@ -187,16 +195,16 @@ test("a mode or task the role cannot use is absent; a mode never grants anything
 
   // An administrator without a commercial role sees no mode (separation of duties).
   assert.deepEqual(ids(user(["ADMIN"], ["identity.manage", "source.read"], false)), []);
-  // A reviewer reviews and reads, but prepares no nomination or storage plan.
+  // A reviewer reads Delivery under Scheduling (without nomination/storage write segments inside).
   assert.deepEqual(ids(user(["REVIEWER"], reviewer)), [
-    "desk:board,today,prices,network,cargoes",
+    "desk:board,network,cargoes",
     "deals:opportunities,contracts,review",
-    "book:position,blotter,limits,delivery",
-    "research:fundamentals,spreads,cargo,reports",
+    "book:position,blotter,limits,scheduling",
+    "research:fundamentals,spreads,reports",
   ]);
   assert.equal(modeLanding("book", user(["REVIEWER"], reviewer))?.id, "position");
-  // An analyst has everything.
-  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 17);
+  // An analyst has all 13 consolidated level-1 tasks.
+  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 13);
   // No identity, or an older server without a permission list: what it had before.
   assert.equal(visibleModes(null).length, 4);
   assert.equal(visibleModes(user(["TRADER"], undefined)).length, 4);
@@ -221,11 +229,12 @@ test("every mode and task label exists in English and Chinese, in words", () => 
 
 test("Reports is a task of the Research page, held in the URL (task=reports)", () => {
   assert.equal(pageTaskFromLocation("research", "?workspace=research&task=reports"), "reports");
-  // Spreads is the page's first task: a Research address without a task opens it.
+  // Fundamentals is the page's first task: a Research address without a task opens it.
   assert.equal(pageTaskFromLocation("research", "?workspace=research"), "fundamentals");
   assert.equal(pageTaskFromLocation("research", "?workspace=research&task=spreads"), "spreads");
   assert.equal(pageTaskFromLocation("research", "?workspace=research&task=fundamentals"), "fundamentals");
-  assert.equal(pageTaskFromLocation("research", "?workspace=research&task=cargo"), "cargo");
+  // Old Research cargo URL redirects cleanly to Desk → Cargoes → Netback.
+  assert.equal(redirectSearch("?workspace=research&task=cargo&hub=TTF"), "workspace=market&task=netback&hub=TTF");
   assert.equal(modeLocationFor("research", "fundamentals")?.task.id, "fundamentals");
   assert.equal(modeLocationFor("research", "reports")?.task.id, "reports");
   assert.equal(modeLocationFor("research", undefined)?.task.id, "fundamentals");

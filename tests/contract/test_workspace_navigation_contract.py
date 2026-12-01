@@ -245,20 +245,21 @@ def test_four_modes_are_the_primary_row_and_decision_center_is_dissolved() -> No
 
     modes_text = _read(MODE_NAVIGATION_TS)
     assert 'export const MODE_IDS = ["desk", "deals", "book", "research"] as const;' in modes_text
-    # Review sits with the deals it approves; nomination and storage planning are the two views
-    # of Book → Planning. Scenario and Optimise left with CP-00 and redirect to Deals →
-    # Opportunities (CP-14), the first Deals task. The page addresses stay, so old links work.
+    # Review sits with the deals it approves; delivery, nomination and storage planning are the
+    # three views of Book → Scheduling. Scenario and Optimise left with CP-00 and redirect to
+    # Deals → Opportunities (CP-14), the first Deals task. Page addresses stay, so old links work.
     for task_id, page, page_task in [
         ("opportunities", "scenario", "opportunities"),
         ("review", "scenario", "review"),
-        ("planning", "scenario", "nomination"),
+        ("scheduling", "contracts", "delivery"),
     ]:
         assert re.search(
-            rf'id: "{task_id}", labelKey: "[^"]+",(?: shortLabelKey: "[^"]+",)? '
-            rf'page: "{page}", pageTask: "{page_task}"',
+            rf'id: "{task_id}",\s*labelKey: "[^"]+",(?:\s*shortLabelKey: "[^"]+",)?\s*'
+            rf'page: "{page}",\s*pageTask: "{page_task}"',
             modes_text,
         ), task_id
-    assert 'alsoPageTasks: ["dispatch"]' in modes_text
+    assert '{ page: "scenario", pageTask: "nomination" }' in modes_text
+    assert '{ page: "scenario", pageTask: "dispatch" }' in modes_text
     assert '"scenario:optimize": { page: "scenario", task: "opportunities" }' in modes_text
     assert "export function redirectSearch" in modes_text
     en = json.loads(_read(I18N_EN))

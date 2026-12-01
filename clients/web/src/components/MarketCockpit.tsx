@@ -14,6 +14,7 @@ import { FIRST_USE_HINTS } from "@/app/experience/firstUseHints";
 import { SourceApprovalNotice } from "@/components/PublicSourceApprovals";
 import { CargoBoard } from "@/components/CargoBoard";
 import { RegasAuctionPanel } from "@/components/RegasAuctionPanel";
+import { CargoStudy } from "@/components/research/CargoStudy";
 import { NewsPanel } from "@/components/NewsPanel";
 import { TodayFreshness, TodayHeadActions, TodayHeadline, TodayScreen } from "@/components/TodayScreen";
 import { TraderScreen } from "@/components/TraderScreen";
@@ -116,10 +117,29 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           (app.css `.workspace-network`) expects the viewport height to arrive through the page,
           the cockpit and this element. */}
       <div id="market-cockpit-panel" className="market-cockpit-panel">
+        {(() => {
+          const canSeeBook = !Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read");
+          const effectiveLngTask: MarketTask =
+            (task === "cargoes" || task === "auctions") && !canSeeBook ? "netback" : task;
+          return (
+            <>
+        {(task === "board" || task === "overview" || task === "curves") && (
+          <Segmented
+            label={t("nav.mode.desk.board")}
+            className="desk-board-switch"
+            options={[
+              { value: "board", label: t("nav.mode.desk.board") },
+              { value: "overview", label: t("nav.mode.desk.today") },
+              { value: "curves", label: t("nav.mode.desk.prices") },
+            ]}
+            value={task}
+            onChange={(next) => openTask(next as MarketTask)}
+          />
+        )}
         {task === "overview" && <FirstUseHints hints={FIRST_USE_HINTS["desk.today"]} />}
         {/* Desk → Board has no context strip: it shows the desk's five hubs for today, on one
             screen, and every figure carries its own time (SMALL_DESK_PLAN step 4). */}
-        {task !== "board" && <MarketContextStrip
+        {task !== "board" && task !== "netback" && <MarketContextStrip
           projection={api.marketContext}
           t={t}
           // No filter strip on Today: it is about today, my hubs and my book (design basis 2, E.1).
@@ -176,7 +196,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             quotesLoading={api.marketQuotes.length === 0 && (api.workspaceLoading || api.workspaceLoadsCommitted === 0)}
             nowMs={boardNowMs}
             t={t}
-            canSeeBook={!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")}
+            canSeeBook={canSeeBook}
             compact={readStoredDensity() === "compact"}
           />
         )}
@@ -206,7 +226,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             headInStrip={true}
             rows={resolveComposition(api.currentUser).composition.todayRows}
             gasDayStrip={Boolean(resolveComposition(api.currentUser).composition.todayGasDayStrip)}
-            canSeeBook={!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")}
+            canSeeBook={canSeeBook}
             onOpenPrices={() => openTask("curves")}
             // The full storage and balance charts are Research → Fundamentals (CP-17).
             onOpenFundamentals={(view) => {
@@ -215,8 +235,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
               next.set("view", view);
               window.history.replaceState(window.history.state, "", `?${next.toString()}`);
             }}
-            // My gas day: each line opens where it is acted on or evidenced (Book → Delivery,
-            // Planning or Position; a prompt trade on Prices with its hub chosen).
+            // My gas day: each line opens where it is acted on or evidenced (Book → Scheduling
+            // or Position; a prompt trade on Prices with its hub chosen).
             canRecordGasDay={Array.isArray(api.currentUser?.permissions) && api.currentUser.permissions.includes("gas_day.record")}
             onOpenGasDay={(target) => {
               if (target.mode === "desk") {
@@ -226,6 +246,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
               }
               const entry = PRODUCT_MODES.find((mode) => mode.id === target.mode)?.tasks.find((item) => item.id === target.task);
               if (entry?.page) navigation.openWorkspace(entry.page, entry.pageTask);
+              else if (target.mode === "book" && target.task === "delivery") navigation.openWorkspace("contracts", "delivery");
+              else if (target.mode === "book" && target.task === "planning") navigation.openWorkspace("scenario", "nomination");
             }}
             onOpenNeed={(item) => {
               if (item.kind === "outage") {
@@ -234,20 +256,21 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
               } else if (item.kind === "limit") {
                 navigation.openWorkspace("contracts", "exposure");
               } else if (item.kind === "nomination") {
-                // The checklist step: where it is evidenced (Book → Delivery or Planning).
+                // The checklist step: where it is evidenced (Book → Scheduling).
                 const entry = PRODUCT_MODES.find((mode) => mode.id === item.target?.mode)?.tasks.find((task) => task.id === item.target?.task);
                 if (entry?.page) navigation.openWorkspace(entry.page, entry.pageTask);
+                else if (item.target?.mode === "book" && item.target?.task === "delivery") navigation.openWorkspace("contracts", "delivery");
+                else if (item.target?.mode === "book" && item.target?.task === "planning") navigation.openWorkspace("scenario", "nomination");
               } else if (item.kind === "reconciliation") {
                 // The scheduler's Reconciliation row on this page, where the break is explained
-                // (SCHED-1); a role without that row opens Book → Delivery, where nominations are.
+                // (SCHED-1); a role without that row opens Book → Scheduling (Delivery).
                 const row = document.getElementById("today-row-reconciliation");
                 if (row) {
                   row.scrollIntoView({ block: "start" });
                   row.setAttribute("tabindex", "-1");
                   row.focus();
                 } else {
-                  const entry = PRODUCT_MODES.find((mode) => mode.id === "book")?.tasks.find((task) => task.id === "delivery");
-                  if (entry?.page) navigation.openWorkspace(entry.page, entry.pageTask);
+                  navigation.openWorkspace("contracts", "delivery");
                 }
               } else if (item.kind === "cargo") {
                 // Desk → Cargoes with the cargo's plan open (`cargo=`), where each role's message is.
@@ -306,28 +329,30 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           </SimulatedScope>
           </>
         )}
-        {(task === "cargoes" || task === "auctions") && (
-          // One LNG workspace, two views (level 2): the cargoes in transit and the regas slots
-          // the desk bids for.
+        {(task === "cargoes" || task === "netback" || task === "auctions") && (
+          // One LNG workspace, three views (level 2): cargoes in transit, FOB/DES netback &
+          // pricing, and regas auction bidding.
           <Segmented
             label={t("nav.mode.desk.cargoes")}
             className="lng-switch"
             options={[
-              { value: "cargoes", label: t("lng.view.cargoes") },
-              { value: "auctions", label: t("lng.view.auctions") },
+              ...(canSeeBook ? [{ value: "cargoes", label: t("lng.view.cargoes") }] : []),
+              { value: "netback", label: t("lng.view.netback") },
+              ...(canSeeBook ? [{ value: "auctions", label: t("lng.view.auctions") }] : []),
             ]}
-            value={task}
-            onChange={(next) => openTask(next)}
+            value={effectiveLngTask}
+            onChange={(next) => openTask(next as MarketTask)}
           />
         )}
-        {task === "auctions" && (
+        {effectiveLngTask === "auctions" && (
           <RegasAuctionPanel
             t={t}
             language={controller.i18n.language}
             canWrite={Array.isArray(api.currentUser?.permissions) && api.currentUser.permissions.includes("portfolio.write")}
           />
         )}
-        {task === "cargoes" && (
+        {effectiveLngTask === "netback" && <CargoStudy />}
+        {effectiveLngTask === "cargoes" && (
           <CargoBoard
             t={t}
             language={controller.i18n.language}
@@ -340,6 +365,9 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           // selection, layers, data) with no reload and no blank frame, from any page.
           <KeptSlot id={DESK_NETWORK_KEPT} />
         )}
+            </>
+          );
+        })()}
       </div>
     </div>
   );

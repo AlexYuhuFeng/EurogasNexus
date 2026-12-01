@@ -98,10 +98,10 @@ test("§4.2 landings: trader on Today (D1), risk on Limits, operations on Delive
   assert.equal(landing(["ANALYST"], "TRADER"), "desk.board");
   assert.equal(landing(["ANALYST"], "ORIGINATOR"), "deals.opportunities");
   assert.equal(landing(["REVIEWER"], "RISK_MANAGER"), "book.limits");
-  assert.equal(landing(["VIEWER"], "OPERATIONS"), "book.delivery");
+  assert.equal(landing(["VIEWER"], "OPERATIONS"), "book.scheduling");
   assert.equal(landing(["VIEWER"], "FINANCE_SETTLEMENT"), "book.position");
   assert.equal(landing(["REVIEWER"], "LEGAL_COMPLIANCE"), "deals.review");
-  assert.equal(landing(["REVIEWER"], "MANAGEMENT"), "desk.today");
+  assert.equal(landing(["REVIEWER"], "MANAGEMENT"), "desk.board");
   assert.equal(landing(["ADMIN"], "PLATFORM_ADMINISTRATOR"), "page.sources");
 });
 
