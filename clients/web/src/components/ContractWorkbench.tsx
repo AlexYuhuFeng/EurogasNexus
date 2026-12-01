@@ -808,6 +808,15 @@ function ContractReadView({ contract, counterparty, confirmations, monthName, on
       )}
       <div className="contract-detail-actions">
         <button type="button" className={buttonClass("primary", "md")} data-page-action="contract-edit" onClick={onEdit}>{t("contracts.edit")}</button>
+        {kind === "LNG_CARGO" && (
+          <a
+            className="secondary-button"
+            data-page-action="contract-open-netback"
+            href={`?workspace=market&task=netback&confirmation=${encodeURIComponent(contract.contract_id)}`}
+          >
+            {t("lng.cargo.open_netback")}
+          </a>
+        )}
         <button type="button" className="secondary-button" onClick={onInspect}>{t("contracts.inspect")}</button>
         {retire}
       </div>

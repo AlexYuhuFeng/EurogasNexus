@@ -3,7 +3,7 @@ import { PRODUCT_MODES } from "@/app/navigation/modeNavigation";
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUrlObject } from "@/app/navigation/useUrlView";
-import { DataGrid, Fold, PanelHeader, WorkspaceHeader } from "@/components/ui";
+import { DataGrid, Fold, PanelHeader, Segmented, WorkspaceHeader } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
 import { SimulatedScope } from "@/components/ui/SimulatedScope";
 import { FirstUseHints } from "@/components/ui/FirstUseHints";
@@ -330,6 +330,27 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
             sheet, the end-of-day check against the ETRM and the daily pack. */}
         {task === "deals" && <DealBlotterPanel t={t} canWrite={canWriteDeals} />}
         {task === "deals" && <EndOfDayPanel t={t} canWrite={canWriteDeals} canReadLimits={canReadLimits} />}
+        {task === "delivery" && (
+          <Segmented
+            label={t("nav.mode.book.scheduling")}
+            className="planning-switch"
+            options={[
+              { value: "delivery", label: t("nav.mode.book.delivery") },
+              ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("scenario.create")
+                ? [
+                    { value: "nomination", label: t("nav.mode.book.nominations") },
+                    { value: "dispatch", label: t("nav.mode.book.storage") },
+                  ]
+                : []),
+            ]}
+            value="delivery"
+            onChange={(next) => {
+              if (next === "nomination" || next === "dispatch") {
+                navigation.openWorkspace("scenario", next);
+              }
+            }}
+          />
+        )}
         {task === "delivery" && <DeliveryPerformancePanel t={t} />}
         {task === "delivery" && <DailyBalancePanel t={t} />}
         {task === "delivery" && <SellDownPanel t={t} />}

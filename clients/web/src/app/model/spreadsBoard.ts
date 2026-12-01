@@ -52,9 +52,14 @@ export function spreadsSearch(search: string, spec: StrategySpecDTO | Partial<St
   return researchSearch(search, "spreads", { spec: JSON.stringify(fullSpec(spec)) });
 }
 
-/** Cargo & netback opened against one hub (its terminals first). */
+/** Cargo & netback opened against one hub (its terminals first) under Desk → Cargoes. */
 export function cargoSearch(search: string, hub: string): string {
-  return researchSearch(search, "cargo", { hub });
+  const next = new URLSearchParams(search);
+  for (const key of ["view", "describe", "spec", "hub", "ask", "subject"]) next.delete(key);
+  next.set("workspace", "market");
+  next.set("task", "netback");
+  next.set("hub", hub);
+  return `?${next.toString()}`;
 }
 
 /** The hub a cargo link carries (`?hub=`). */

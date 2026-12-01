@@ -18,7 +18,6 @@ import { DecisionWorkspace } from "@/components/DecisionWorkspace";
 import { ReviewWorkspace } from "@/components/ReviewWorkspace";
 import { RuntimeWorkspace } from "@/components/RuntimeWorkspace";
 import { ReportsWorkspace } from "@/components/ReportsWorkspace";
-import { CargoStudy } from "@/components/research/CargoStudy";
 import { FundamentalsWorkbench } from "@/components/research/FundamentalsWorkbench";
 import { SpreadsWorkbench } from "@/components/research/SpreadsWorkbench";
 import { pageTaskFromLocation } from "@/app/navigation/modeNavigation";
@@ -53,7 +52,7 @@ export function WorkspaceRenderer({ controller }: WorkspaceRendererProps) {
   const usesConsolidatedHeader = headerModeForPage(activeWorkspace) === "consolidated";
   // A page in a mode shows the mode's task row; a utility page (help, settings, administration)
   // keeps its own pages as tabs. Research names Spreads, Cargo & netback and Reports in the URL
-  // (`task=spreads`, `task=cargo`, `task=reports`); Fundamentals is its first task.
+  // (`task=spreads`, `task=reports`); Fundamentals is its first task.
   const researchTask =
     activeWorkspace === "research" && typeof window !== "undefined"
       ? pageTaskFromLocation("research", window.location.search)
@@ -246,11 +245,10 @@ export function WorkspaceRenderer({ controller }: WorkspaceRendererProps) {
         <AccessCenter currentUser={api.currentUser} t={t} />
       )}
 
-      {activeWorkspace === "research" && researchTask !== "reports" && researchTask !== "spreads" && researchTask !== "cargo" && (
+      {activeWorkspace === "research" && researchTask !== "reports" && researchTask !== "spreads" && (
         <FundamentalsWorkbench t={t} language={i18n.language} />
       )}
 
-      {activeWorkspace === "research" && researchTask === "cargo" && <CargoStudy />}
       {activeWorkspace === "research" && researchTask === "spreads" && <SpreadsWorkbench />}
 
       {activeWorkspace === "research" && researchTask === "reports" && (

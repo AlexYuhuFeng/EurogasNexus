@@ -16,9 +16,9 @@ function readWebSource(relativePath: string): string {
   return readFileSync(new URL(`../src/${relativePath}`, import.meta.url), "utf8");
 }
 
-test("market cockpit has four linked tasks; the retired capacity task lands on Network", () => {
-  // `auctions` is Cargoes' second view (the regas auction desk), behind its switch.
-  assert.deepEqual(MARKET_TASKS, ["board", "overview", "curves", "network", "cargoes", "auctions"]);
+test("market cockpit has linked tasks including unified LNG netback; the retired capacity task lands on Network", () => {
+  // `netback` and `auctions` sit beside `cargoes` under Desk → Cargoes.
+  assert.deepEqual(MARKET_TASKS, ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
   // "Outages & capacity" became the Network page's panel beside the map.
   assert.equal(marketTaskFromSearch("?task=capacity"), "network");
 });

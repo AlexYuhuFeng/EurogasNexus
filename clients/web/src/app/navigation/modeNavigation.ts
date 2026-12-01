@@ -33,8 +33,10 @@ export interface ModeTask {
   readonly page: WorkspacePageId;
   /** The page's own task (`task=`), when the page has several. */
   readonly pageTask?: string;
-  /** Other page tasks the same mode task shows behind a switch (Planning: `dispatch`). */
+  /** Other page tasks the same mode task shows behind a switch (Board: `overview`/`curves`; Cargoes: `netback`/`auctions`). */
   readonly alsoPageTasks?: readonly string[];
+  /** Additional `(page, pageTask)` pairs rendered behind this task's level-2 switch (Book → Scheduling). */
+  readonly alsoLocations?: readonly { readonly page: WorkspacePageId; readonly pageTask: string }[];
   /** Older page ids that land on this task (kept as deep links). */
   readonly alsoPages?: readonly WorkspacePageId[];
   /** Permissions any one of which makes the task usable; none listed: any commercial identity. */
@@ -59,20 +61,46 @@ export const PRODUCT_MODES: readonly ProductMode[] = [
     descriptionKey: "nav.mode.desk.description",
     aliasKeys: ["nav.primary.market"],
     tasks: [
-      // The small desk's one screen beside the trading screen (SMALL_DESK_PLAN step 4): a task
-      // of the Desk page, reading what Today and Prices read, not a page of its own (rule 9).
-      // First, so the Desk opens on it; a trader lands on it (ASSIGNMENT_HOME).
-      { id: "board", labelKey: "nav.mode.desk.board", page: "market", pageTask: "board", permissions: ["market.read"], aliasKeys: ["nav.mode.desk.board.alias"] },
-      { id: "today", labelKey: "nav.mode.desk.today", page: "market", pageTask: "overview", permissions: ["market.read"], aliasKeys: ["market.task.overview"] },
-      { id: "prices", labelKey: "nav.mode.desk.prices", page: "market", pageTask: "curves", permissions: ["market.read"], aliasKeys: ["market.task.curves", "nav.market"] },
+      // One live market task: Board (default), Today and Prices & curves sit behind a level-2
+      // switch on the Market page so all three URLs keep working without duplicating top-level tabs.
+      {
+        id: "board",
+        labelKey: "nav.mode.desk.board",
+        page: "market",
+        pageTask: "board",
+        alsoPageTasks: ["overview", "curves"],
+        permissions: ["market.read"],
+        aliasKeys: [
+          "nav.mode.desk.board.alias",
+          "nav.mode.desk.today",
+          "nav.mode.desk.prices",
+          "market.task.overview",
+          "market.task.curves",
+          "nav.market",
+        ],
+      },
       // One Network task: the map with outages, capacity and flows in the panel beside it. The
       // retired "Outages & capacity" task and its `capacity` page land here (AGENTS rule 9).
-      { id: "network", labelKey: "nav.mode.desk.network", page: "market", pageTask: "network", alsoPages: ["network", "capacity"], permissions: ["market.read"], aliasKeys: ["nav.network", "nav.mode.desk.events", "nav.mode.desk.events.short", "market.task.capacity", "nav.capacity"] },
-      // The firm's LNG cargoes in transit, each with its plan from ETA to hedge months (QA-L-05).
-      // The book's own cargoes: book read, like Position.
-      // The regas auction desk is the same LNG workspace's second view (`task=auctions`), behind
-      // the switch at the top of Cargoes: the one LNG workspace the architecture plan keeps.
-      { id: "cargoes", labelKey: "nav.mode.desk.cargoes", page: "market", pageTask: "cargoes", alsoPageTasks: ["auctions"], permissions: ["portfolio.read"], aliasKeys: ["lng.cargo.alias_plan", "lng.cargo.alias_vessels", "regas.alias"] },
+      {
+        id: "network",
+        labelKey: "nav.mode.desk.network",
+        page: "market",
+        pageTask: "network",
+        alsoPages: ["network", "capacity"],
+        permissions: ["market.read"],
+        aliasKeys: ["nav.network", "nav.mode.desk.events", "nav.mode.desk.events.short", "market.task.capacity", "nav.capacity"],
+      },
+      // One LNG workspace: cargoes in transit (`cargoes`), FOB/DES netback & pricing (`netback`,
+      // unified from Research) and regas auction bidding (`auctions`) behind a level-2 switch.
+      {
+        id: "cargoes",
+        labelKey: "nav.mode.desk.cargoes",
+        page: "market",
+        pageTask: "cargoes",
+        alsoPageTasks: ["netback", "auctions"],
+        permissions: ["market.read", "portfolio.read"],
+        aliasKeys: ["lng.cargo.alias_plan", "lng.cargo.alias_vessels", "regas.alias", "nav.mode.research.cargo"],
+      },
     ],
   },
   {
@@ -104,10 +132,28 @@ export const PRODUCT_MODES: readonly ProductMode[] = [
       // Limits carries the hedge approvals (approval with the exposure it approves), the books
       // and the P&L snapshots; the legacy `orders` page lands here.
       { id: "limits", labelKey: "nav.mode.book.limits", shortLabelKey: "nav.mode.book.limits.short", page: "contracts", pageTask: "exposure", alsoPages: ["orders"], permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.exposure", "nav.orders"] },
-      { id: "delivery", labelKey: "nav.mode.book.delivery", page: "contracts", pageTask: "delivery", permissions: ["portfolio.read"] },
-      // Planning: nominations and storage, two views of the same optimisation run behind one
-      // switch (basis 1 WP-12). `task=nomination` and `task=dispatch` both land here.
-      { id: "planning", labelKey: "nav.mode.book.planning", page: "scenario", pageTask: "nomination", alsoPageTasks: ["dispatch"], permissions: ["scenario.create"], aliasKeys: ["decision.task.nomination", "decision.task.dispatch", "nav.mode.book.nominations", "nav.mode.book.storage"] },
+      // Scheduling unifies daily delivery & balance (`contracts/delivery`) with nomination and
+      // storage planning (`scenario/nomination`, `scenario/dispatch`) behind one level-2 switch.
+      {
+        id: "scheduling",
+        labelKey: "nav.mode.book.scheduling",
+        shortLabelKey: "nav.mode.book.scheduling.short",
+        page: "contracts",
+        pageTask: "delivery",
+        alsoLocations: [
+          { page: "scenario", pageTask: "nomination" },
+          { page: "scenario", pageTask: "dispatch" },
+        ],
+        permissions: ["portfolio.read", "scenario.create"],
+        aliasKeys: [
+          "nav.mode.book.delivery",
+          "nav.mode.book.planning",
+          "decision.task.nomination",
+          "decision.task.dispatch",
+          "nav.mode.book.nominations",
+          "nav.mode.book.storage",
+        ],
+      },
     ],
   },
   {
@@ -116,17 +162,10 @@ export const PRODUCT_MODES: readonly ProductMode[] = [
     descriptionKey: "nav.mode.research.description",
     aliasKeys: ["nav.primary.strategy"],
     tasks: [
-      // The analyst's path, in order (owner, 2026-11-19): the physical picture, what the price
-      // structure says, what it means for a cargo or a flow, then the write-up.
-      // Storage, LNG, the balance and gas for power against their own history, by country (CP-17).
+      // The analyst's path, in order: the physical picture, what the price structure says, then
+      // the write-up (Cargo & netback moved into the unified Desk → Cargoes workspace).
       { id: "fundamentals", labelKey: "nav.mode.research.fundamentals", page: "research", pageTask: "fundamentals", permissions: ["market.read"] },
-      // Spreads (design basis 2, D.2): opens on the desk's spread board; a description is
-      // interpreted into the same spec the board's rows open with.
       { id: "spreads", labelKey: "nav.mode.research.spreads", page: "research", pageTask: "spreads", permissions: ["market.read"] },
-      // What a cargo nets at each terminal, and Henry Hub against the hub (CP-18, design C.1-C.4).
-      { id: "cargo", labelKey: "nav.mode.research.cargo", page: "research", pageTask: "cargo", permissions: ["market.read"] },
-      // Market reports: assembled from the catalogue's sections on the server. Strategies, Data
-      // and the Assistant were removed (COMMERCIAL_PRODUCT_DESIGN_2.md L1).
       { id: "reports", labelKey: "nav.mode.research.reports", page: "research", pageTask: "reports", permissions: ["market.read"], aliasKeys: ["nav.research"] },
     ],
   },
@@ -146,7 +185,14 @@ export function productMode(id: ModeId): ProductMode {
 
 /** Pages that belong to a mode (every other page is a utility: help, settings, administration). */
 export function isModePage(page: WorkspacePageId): boolean {
-  return PRODUCT_MODES.some((mode) => mode.tasks.some((task) => task.page === page || task.alsoPages?.includes(page)));
+  return PRODUCT_MODES.some((mode) =>
+    mode.tasks.some(
+      (task) =>
+        task.page === page ||
+        task.alsoPages?.includes(page) ||
+        task.alsoLocations?.some((loc) => loc.page === page),
+    ),
+  );
 }
 
 /** The page's own task for a location, for pages that have several. */
@@ -156,10 +202,9 @@ export function pageTaskFromLocation(page: WorkspacePageId, search: string): str
     return portfolioTaskFromLocation(page === "orders" ? withWorkspace(search, "orders") : search);
   }
   if (page === "research") {
-    // Fundamentals is the page's first task; Spreads, Cargo & netback and Reports are named in
-    // the URL.
+    // Fundamentals is the page's first task; Spreads and Reports are named in the URL.
     const task = new URLSearchParams(search).get("task");
-    return task === "reports" || task === "spreads" || task === "cargo" ? task : "fundamentals";
+    return task === "reports" || task === "spreads" ? task : "fundamentals";
   }
   if (page === "scenario" || page === "review") {
     return decisionTaskFromLocation(page === "review" ? withWorkspace(search, "review") : search);
@@ -182,6 +227,12 @@ export interface ModeLocation {
 export function modeLocationFor(page: WorkspacePageId, pageTask?: string): ModeLocation | null {
   for (const mode of PRODUCT_MODES) {
     for (const task of mode.tasks) {
+      if (
+        pageTask !== undefined &&
+        task.alsoLocations?.some((loc) => loc.page === page && loc.pageTask === pageTask)
+      ) {
+        return { mode, task };
+      }
       const onPage = task.page === page || task.alsoPages?.includes(page);
       if (!onPage) continue;
       // A legacy page id (network, capacity, review, orders) is the task itself.
@@ -267,6 +318,7 @@ const TASK_REDIRECTS: Readonly<Record<string, { page: WorkspacePageId; task?: st
   "scenario:scenario": { page: "scenario", task: "opportunities" },
   "scenario:optimize": { page: "scenario", task: "opportunities" },
   "contracts:routes": { page: "scenario", task: "opportunities" },
+  "research:cargo": { page: "market", task: "netback" },
   "research:datasets": { page: "research", task: "reports" },
   "research:products": { page: "research", task: "reports" },
   "research:features": { page: "research", task: "reports" },
@@ -274,15 +326,20 @@ const TASK_REDIRECTS: Readonly<Record<string, { page: WorkspacePageId; task?: st
 };
 
 /**
- * Mode task ids that a `?mode=` link may still carry after CP-00 merged or removed them: the two
- * Planning views keep their own page task; removed tasks land on the nearest surviving one.
+ * Mode task ids that a `?mode=` link may still carry after consolidation merged or removed them:
+ * consolidated views keep their own page task; removed tasks land on the nearest surviving one.
  */
 const RETIRED_MODE_TASKS: Readonly<Record<string, { page: WorkspacePageId; task?: string }>> = {
+  "desk:today": { page: "market", task: "overview" },
+  "desk:prices": { page: "market", task: "curves" },
+  "book:delivery": { page: "contracts", task: "delivery" },
+  "book:planning": { page: "scenario", task: "nomination" },
   "book:nominations": { page: "scenario", task: "nomination" },
   "book:storage": { page: "scenario", task: "dispatch" },
   "deals:evaluate": { page: "scenario", task: "opportunities" },
   "deals:optimise": { page: "scenario", task: "opportunities" },
   "deals:routes": { page: "scenario", task: "opportunities" },
+  "research:cargo": { page: "market", task: "netback" },
   "research:strategies": { page: "research", task: "spreads" },
   "research:data": { page: "research", task: "reports" },
   "research:assistant": { page: "research", task: "reports" },

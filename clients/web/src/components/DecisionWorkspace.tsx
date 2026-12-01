@@ -209,14 +209,20 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
         )}
         {task !== "review" && (
           <Segmented
-            label={t("nav.mode.book.planning")}
+            label={t("nav.mode.book.scheduling")}
             className="planning-switch"
             options={[
+              ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")
+                ? [{ value: "delivery", label: t("nav.mode.book.delivery") }]
+                : []),
               { value: "nomination", label: t("nav.mode.book.nominations") },
               { value: "dispatch", label: t("nav.mode.book.storage") },
             ]}
             value={task}
-            onChange={(next) => openTask(next)}
+            onChange={(next) => {
+              if (next === "delivery") navigation.openWorkspace("contracts", "delivery");
+              else openTask(next as "nomination" | "dispatch");
+            }}
           />
         )}
         {task === "nomination" && (

@@ -164,9 +164,10 @@ test("the tool is a view of the one LNG workspace, not a page, and never orders"
   assert.ok(MARKET_TASKS.includes("auctions"));
   const desk = PRODUCT_MODES.find((mode) => mode.id === "desk")!;
   const cargoes = desk.tasks.find((task) => task.id === "cargoes")!;
-  assert.deepEqual(cargoes.alsoPageTasks, ["auctions"]);
-  assert.equal(desk.tasks.some((task) => task.pageTask === "auctions"), false, "no third LNG task");
+  assert.deepEqual(cargoes.alsoPageTasks, ["netback", "auctions"]);
+  assert.equal(desk.tasks.some((task) => task.pageTask === "auctions"), false, "no separate auctions task");
   assert.equal(modeLocationFor("market", "auctions")?.task.id, "cargoes");
+  assert.equal(modeLocationFor("market", "netback")?.task.id, "cargoes");
   const panel = read("../src/components/RegasAuctionPanel.tsx");
   assert.match(panel, /<Button size="sm" disabled title=\{answer\.prepare_hedge_orders\.note\} data-regas-prepare-orders="">/);
   assert.doesNotMatch(panel, /submit(Bid|Order)|placeOrder|sendOrder/);
