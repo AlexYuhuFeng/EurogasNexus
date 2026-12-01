@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { api, type ContractIntakeDTO, type RouteCandidateDTO, type UpstreamContractDTO } from "@/api/client";
 import { useCachedRead } from "@/app/data/readCache";
-import { GAS_HUBS, hubOfPoint, indexOptions, pointOptions } from "@/app/contractChoices";
+import { GAS_HUBS, cargoIndexOptions, hubOfPoint, indexOptions, pointOptions } from "@/app/contractChoices";
 import {
   CONTRACT_KINDS,
   KIND_GROUPS,
@@ -181,11 +181,12 @@ export function TypedContractForm({
         typeof draft.master_contract_id === "string" ? [draft.master_contract_id] : [],
       ),
       hub: GAS_HUBS.map((code) => ({ id: code, label: code })),
-      index: indexOptions(pointHub)
-        .filter((item) => item !== "Fixed price" && item !== "Oil-indexed")
-        .map((item) => ({ id: item, label: item })),
+      index: (kind === "LNG_CARGO"
+        ? cargoIndexOptions(pointHub)
+        : indexOptions(pointHub).filter((item) => item !== "Fixed price" && item !== "Oil-indexed")
+      ).map((item) => ({ id: item, label: item })),
     };
-  }, [credit.data, terminalTerms.data, observedTerminals, freight.data, routeCandidates, upstreamContracts, draft.delivery_point, draft.terminal_hub, draft.master_contract_id]);
+  }, [kind, credit.data, terminalTerms.data, observedTerminals, freight.data, routeCandidates, upstreamContracts, draft.delivery_point, draft.terminal_hub, draft.master_contract_id]);
 
   const set = (key: string, value: string | string[] | boolean) => setDraft((current) => ({ ...current, [key]: value }));
   const result = kindTermsFromDraft(kind, draft);

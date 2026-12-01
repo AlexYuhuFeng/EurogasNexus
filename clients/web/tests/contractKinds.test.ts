@@ -244,3 +244,35 @@ test("price terms read in words in the reader's language", async () => {
   assert.equal(priceWords({ basis: "fixed", unit: "EUR/MWh", fixed_price: 31.5 }, t), "Fixed 31.5 EUR/MWh");
   assert.equal(priceWords(null, t), null);
 });
+
+test("LNG_CARGO offers the discharge hub's indices first plus TTF and all GAS_HUBS for cross-hub DES pricing", async () => {
+  const { GAS_HUBS, cargoIndexOptions, indexOptions } = await import("../src/app/contractChoices.ts");
+  const pegCargo = cargoIndexOptions("PEG");
+  assert.deepEqual(pegCargo.slice(0, 4), [
+    "PEG day-ahead",
+    "PEG month-ahead",
+    "PEG season-ahead",
+    "PEG gas-year ahead",
+  ]);
+  assert.ok(pegCargo.includes("TTF day-ahead"));
+  assert.ok(pegCargo.includes("TTF month-ahead"));
+  assert.ok(pegCargo.includes("NBP month-ahead"));
+  assert.ok(!pegCargo.includes("Fixed price") && !pegCargo.includes("Oil-indexed"));
+  assert.equal(new Set(pegCargo).size, pegCargo.length, "deduplicated");
+  assert.equal(pegCargo.length, GAS_HUBS.length * 4);
+
+  // When no primary hub is selected yet, TTF defaults first with no duplicates.
+  const defaultCargo = cargoIndexOptions(null);
+  assert.equal(defaultCargo[0], "TTF day-ahead");
+  assert.equal(defaultCargo.length, GAS_HUBS.length * 4);
+
+  // Non-cargo indexOptions remains scoped to the single hub.
+  assert.deepEqual(
+    indexOptions("PEG").filter((item) => item !== "Fixed price" && item !== "Oil-indexed"),
+    ["PEG day-ahead", "PEG month-ahead", "PEG season-ahead", "PEG gas-year ahead"],
+  );
+
+  // ContractKindForm uses cargoIndexOptions for LNG_CARGO and keeps indexOptions(pointHub) otherwise.
+  const form = readFileSync(new URL("../src/components/ContractKindForm.tsx", import.meta.url), "utf8");
+  assert.match(form, /kind === "LNG_CARGO"\s*\?\s*cargoIndexOptions\(pointHub\)\s*:\s*indexOptions\(pointHub\)/);
+});
