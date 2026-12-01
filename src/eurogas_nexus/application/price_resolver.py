@@ -719,7 +719,20 @@ def resolve_close_series(
     if start is None or end is None or end <= start:
         return None
     window = month_window(start.date(), end.date())
-    resolved = book.resolve(hub, *window)
+    # On the first day(s) of a new calendar month before EOD close is published, the newest
+    # month-ahead close is still for the month that just rolled into delivery (BOM). The active
+    # month-ahead contract trading on screen is now the following calendar month.
+    if last.get("tenor") == "month-ahead" and window[0] <= book.now.date():
+        front_start = (book.now.date().replace(day=28) + timedelta(days=4)).replace(day=1)
+        front_end = (front_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        front_resolved = book.resolve(hub, front_start, front_end)
+        if front_resolved is not None:
+            window = (front_start, front_end)
+            resolved = front_resolved
+        else:
+            resolved = book.resolve(hub, *window)
+    else:
+        resolved = book.resolve(hub, *window)
     if resolved is None:
         return None
     shown, unit = in_native_unit(hub, resolved.value, resolved.unit)
