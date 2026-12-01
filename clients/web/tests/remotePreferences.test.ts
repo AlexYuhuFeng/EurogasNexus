@@ -42,8 +42,64 @@ test("an unchanged choice is not saved again; a switched-off language is not kep
   assert.deepEqual(off.seed, {});
 });
 
+import { readFileSync } from "node:fs";
+import { closeApiStoreHarness, loadApiStore } from "./support/apiStoreHarness.ts";
+
 test("the profit colour preference is resolved like the others", () => {
   const { effective, seed } = resolveSignInPreferences(server({}), { pnl_colors: "red_up" });
   assert.equal(effective.pnl_colors, "red_up");
   assert.deepEqual(seed, { pnl_colors: "red_up" });
+});
+
+test("loadRemotePreferences skips PUT /me/preferences when canWrite is false and seeds when true", async () => {
+  const g = globalThis as { window?: unknown; localStorage?: unknown; document?: unknown };
+  const originalWindow = g.window;
+  const originalLocalStorage = g.localStorage;
+  const originalDocument = g.document;
+  const storage = new Map<string, string>([["eurogas.pnl_colors", "red_up"]]);
+  const localStorageStub = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+    removeItem: (key: string) => void storage.delete(key),
+  };
+  g.localStorage = localStorageStub;
+  g.document = {
+    documentElement: {
+      classList: { remove: () => undefined, add: () => undefined },
+      dataset: {},
+      style: { setProperty: () => undefined, removeProperty: () => undefined },
+    },
+  };
+  g.window = {
+    localStorage: localStorageStub,
+    dispatchEvent: () => true,
+    matchMedia: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+  };
+  try {
+    const harness = await loadApiStore();
+    harness.answer("myPreferences", () => ({ data: server({}), meta: {} }));
+    harness.answer("saveMyPreferences", () => ({ data: server({ pnl_colors: "red_up" }), meta: {} }));
+    const { loadRemotePreferences } = await harness.load<typeof import("../src/app/preferences/remotePreferences.ts")>(
+      "/src/app/preferences/remotePreferences.ts",
+    );
+
+    await loadRemotePreferences("dev-operator-1", { canWrite: false });
+    assert.equal(harness.calls.filter((call) => call.method === "myPreferences").length, 1);
+    assert.equal(harness.calls.filter((call) => call.method === "saveMyPreferences").length, 0);
+
+    await loadRemotePreferences("dev-operator-1");
+    assert.equal(harness.calls.filter((call) => call.method === "saveMyPreferences").length, 1);
+
+    const shell = readFileSync(new URL("../src/app/shell/AppShell.tsx", import.meta.url), "utf8");
+    assert.match(shell, /const hasCsrf = Boolean\(api\.currentUser\?\.csrf_token\);/);
+    assert.match(shell, /loadRemotePreferences\(principalId, \{ canWrite: hasCsrf \}\)/);
+  } finally {
+    if (originalWindow === undefined) delete g.window;
+    else g.window = originalWindow;
+    if (originalLocalStorage === undefined) delete g.localStorage;
+    else g.localStorage = originalLocalStorage;
+    if (originalDocument === undefined) delete g.document;
+    else g.document = originalDocument;
+    await closeApiStoreHarness();
+  }
 });

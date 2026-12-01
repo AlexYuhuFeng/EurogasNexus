@@ -92,6 +92,7 @@ export function AlertCenter({
   const [activeAlertId, setActiveAlertId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [marks, setMarks] = useState<AlertReaderMarks>({});
+  const [marksLoaded, setMarksLoaded] = useState(false);
   const [failure, setFailure] = useState<ReaderFailure | null>(null);
   const [pending, setPending] = useState(false);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -144,6 +145,8 @@ export function AlertCenter({
       setFailure((current) => (current?.action === "load" ? null : current));
     } catch (caught) {
       explain(caught, "load", []);
+    } finally {
+      setMarksLoaded(true);
     }
   }, [explain]);
 
@@ -245,10 +248,11 @@ export function AlertCenter({
   }
 
   const unreadIds = memberIds(shown.filter((group) => group.unread));
+  const unreadBadge = marksLoaded ? counts.unread : 0;
   const triggerClass = [
     "alert-trigger",
-    counts.unread > 0 ? "active" : "",
-    counts.unreadCritical > 0 ? "critical" : "",
+    unreadBadge > 0 ? "active" : "",
+    marksLoaded && counts.unreadCritical > 0 ? "critical" : "",
   ].filter(Boolean).join(" ");
 
   return (
@@ -258,13 +262,13 @@ export function AlertCenter({
         className={triggerClass}
         type="button"
         aria-expanded={open}
-        aria-label={t("alerts.trigger_label", { count: counts.unread })}
+        aria-label={t("alerts.trigger_label", { count: unreadBadge })}
         onClick={() => setOpen((current) => !current)}
       >
         <span className="alert-trigger-mark" aria-hidden="true" />
         <Icon name="alerts" className="alert-trigger-icon" />
         <span>{t("alerts.title")}</span>
-        {counts.unread > 0 && <strong>{counts.unread}</strong>}
+        {unreadBadge > 0 && <strong>{unreadBadge}</strong>}
         <JobActivityIndicator t={t} />
       </button>
 

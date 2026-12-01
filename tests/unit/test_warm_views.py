@@ -188,6 +188,31 @@ def test_the_keeper_refreshes_entries_read_lately_when_a_signal_moves(store):
     assert calls["n"] == 3 and other_calls["n"] == 1
 
 
+def test_keeper_throttles_watermark_only_refreshes_within_cooldown(store):
+    compute, calls = counter()
+    store.views.serve(SPEC, "alice", ("k",), compute)
+    assert calls["n"] == 1
+    store.clock.t = 1005.0
+    store.outbox["seq"] += 1
+    assert store.views.refresh_due() == 0
+    assert calls["n"] == 1
+    store.clock.t = 1035.0
+    assert store.views.refresh_due() == 1
+    store.executor.run()
+    assert calls["n"] == 2
+
+
+def test_keeper_refreshes_immediately_on_write_signal_within_cooldown(store):
+    compute, calls = counter()
+    store.views.serve(SPEC, "alice", ("k",), compute)
+    assert calls["n"] == 1
+    store.clock.t = 1005.0
+    store.views.note_write("alice")
+    assert store.views.refresh_due() == 1
+    store.executor.run()
+    assert calls["n"] == 2
+
+
 def test_least_recently_used_entries_are_dropped():
     views = WarmViews(watermark=lambda: 1, max_entries=2, watermark_poll_seconds=0)
     for key in ("a", "b", "c"):

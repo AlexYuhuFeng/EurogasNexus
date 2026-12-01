@@ -368,15 +368,18 @@ function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate) {
         value: (row) => row.mark_quote ?? row.mark,
         // A mark that moves with a live price flashes once (UX R2); a new month is not a tick.
         flash: true,
-        // Shown as the desk quotes the hub (NBP in GBp/th, rule 17); the unit differs by row and
+        // Shown as the desk quotes the hub (NBP in p/th, rule 17); the unit differs by row and
         // is in the cell. The per-MWh value the book is valued at is on demand in the title.
         render: (row) => {
           if (row.mark == null) return "–";
           const quoted = row.mark_quote != null && row.mark_quote_unit;
+          const displayUnit = quoted
+            ? unitLabel(row.mark_quote_unit!)
+            : unitLabel(row.mark_unit ?? `${hubCurrency(row.hub) ?? ""}/MWh`);
           return (
             <>
               {price(quoted ? row.mark_quote : row.mark)}{" "}
-              <small className="ds-grid-unit">{quoted ? row.mark_quote_unit : (row.mark_unit ?? `${hubCurrency(row.hub) ?? ""}/MWh`)}</small>
+              <small className="ds-grid-unit">{displayUnit}</small>
             </>
           );
         },

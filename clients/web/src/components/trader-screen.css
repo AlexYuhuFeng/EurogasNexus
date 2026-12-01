@@ -128,6 +128,8 @@
   /* The body scrolls as a whole when it must; its tables keep their rows. */
   .trader-panel-body > * {
     flex-shrink: 0;
+    max-width: 100%;
+    min-width: 0;
   }
 
   .trader-panel-body > .simulated-scope-notice,
@@ -270,6 +272,40 @@
     margin-left: var(--ds-space-1);
     color: var(--ds-status-info);
     font-size: var(--ds-text-xs);
+  }
+
+  /* ---- spreads: seven columns beside Book and Side at 1440 × 900 without clipping headers */
+
+  .trader-area-spreads .ds-grid-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .trader-area-spreads [data-grid="trader-spreads"] .ds-grid {
+    width: 100%;
+    table-layout: auto;
+  }
+
+  .trader-area-spreads [data-grid="trader-spreads"] .ds-grid th,
+  .trader-area-spreads [data-grid="trader-spreads"] .ds-grid td {
+    padding: 0 var(--ds-space-1);
+  }
+
+  .trader-area-spreads [data-grid="trader-spreads"] .ds-grid tbody th {
+    padding-left: var(--ds-space-1);
+  }
+
+  @media (max-width: 1599px) {
+    .trader-area-spreads [data-grid="trader-spreads"] .ds-grid th,
+    .trader-area-spreads [data-grid="trader-spreads"] .ds-grid td {
+      padding: 0 var(--ds-space-05);
+      font-size: var(--ds-text-xs);
+      line-height: var(--ds-line-xs);
+    }
+
+    .trader-area-spreads [data-grid="trader-spreads"] .ds-grid thead .ds-grid-group-row th {
+      font-size: var(--ds-text-xs);
+    }
   }
 
   /* ---- book */
@@ -453,7 +489,7 @@
 
   @media (max-width: 1599px) {
     .trader-screen {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr) minmax(0, 0.8fr);
       grid-template-areas:
         "board board board"
         "spreads book side";
