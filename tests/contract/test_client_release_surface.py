@@ -527,9 +527,11 @@ def test_web_client_matches_design_reference_cockpit() -> None:
     assert "basemaps.cartocdn.com" not in map_tile_providers
     assert "is.autonavi.com" not in map_tile_providers
 
-    assert "--eg-ink: #171717" in css
-
-    assert "--eg-canvas-soft: #fafafa" in css
+    tokens_css = (ROOT / "clients" / "web" / "src" / "styles" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
+    assert "--ds-ink: #18181b" in tokens_css
+    assert "--ds-bg: #f7f7f8" in tokens_css
 
     assert en["scenario.title"] == "Scenario Builder"
 
@@ -544,6 +546,9 @@ def test_web_client_release_cockpit_chrome_is_clean_and_color_coded() -> None:
         ROOT / "clients" / "web" / "src" / "components" / "NetworkWorkspace.tsx"
     ).read_text(encoding="utf-8")
     css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    tokens_css = (ROOT / "clients" / "web" / "src" / "styles" / "tokens.css").read_text(
+        encoding="utf-8"
+    )
     map_component = (
         ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
     ).read_text(encoding="utf-8")
@@ -567,10 +572,14 @@ def test_web_client_release_cockpit_chrome_is_clean_and_color_coded() -> None:
     assert 'edge.source_system === "route_candidate"' in line_model
     assert 'metadata.materialization === "route_candidate_edge"' in line_model
     assert "line-opacity" in map_component
-    assert "--eg-map-pipeline" in css
-    assert "--eg-map-lng" in css
-    assert "--eg-map-interconnector" in css
-    assert "--eg-map-hub" in css
+    for token in (
+        "--ds-map-pipeline",
+        "--ds-map-lng",
+        "--ds-map-interconnector",
+        "--ds-map-hub",
+    ):
+        assert token in tokens_css
+        assert f"var({token})" in css
     assert "Network, Market, Scenario" not in app
     assert en["nav.contracts"] == "Contracts"
     assert zh["nav.contracts"] == "\u5408\u540c"
