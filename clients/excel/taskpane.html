@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus price strip</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 20px; line-height: 1.5; }
+  button, input { font: inherit; margin-block: 8px; max-width: 100%; }
+</style>
+<h1>Nexus price strip</h1>
+<p>Choose a price-strip CSV exported by Eurogas Nexus. The add-in creates a new worksheet with the quote, source and freshness columns.</p>
+<label for="file">Price-strip CSV</label>
+<input id="file" type="file" accept=".csv,text/csv">
+<button id="import" type="button" disabled>Import into a new worksheet</button>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./taskpane.mjs"></script>
+</html>
