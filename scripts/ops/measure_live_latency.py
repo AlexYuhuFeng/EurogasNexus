@@ -1,4 +1,4 @@
-"""Measure the live pipeline (M7): a price committed -> the opportunity change on the stream.
+r"""Measure the live pipeline (M7): a price committed -> the opportunity change on the stream.
 
 PostgreSQL with the demo desk only (``scripts/demo/seed_demo_desk.py``, evaluated twice so its
 opportunities are listed). Each sample stores the firm's mark for TTF for the next gas day, with

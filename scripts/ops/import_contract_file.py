@@ -1,4 +1,4 @@
-"""Check, then load, an ETRM or ERP file against its versioned import contract (DATA-1).
+r"""Check, then load, an ETRM or ERP file against its versioned import contract (DATA-1).
 
     python scripts/ops/import_contract_file.py --list
     python scripts/ops/import_contract_file.py --contract etrm.deals.v1 --system Endur \\

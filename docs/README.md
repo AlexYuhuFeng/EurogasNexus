@@ -15,8 +15,8 @@ normative one listed in the catalogue wins; report the conflict.
 | Analyst, quant | [Python SDK quickstart](sdk/QUICKSTART.md) | [Analyst and quant guide](guides/ANALYST_QUANT.md), [SDK examples](sdk/EXAMPLES.md) | [SDK reference](sdk/REFERENCE.md), [data science functions](api/DATA_SCIENCE_FUNCTIONS.md) |
 | Risk, finance | [First sign-in](user/QUICK_START.md) | [Risk and finance guide](guides/RISK_AND_FINANCE.md), [portfolio workflow](user/PORTFOLIO_WORKFLOW.md) | [Data status and provenance](user/DATA_STATUS_AND_PROVENANCE.md) |
 | Management | [First sign-in](user/QUICK_START.md) | [Management guide](guides/MANAGEMENT.md), [reports](user/REPORTS.md) | [Roles and responsibilities](product/ROLES_AND_RESPONSIBILITIES.md) |
-| Legal, compliance | [First sign-in](user/QUICK_START.md) | [Legal and compliance guide](guides/LEGAL_COMPLIANCE.md), [decision review](user/DECISION_REVIEW.md) | [Data source terms](legal/DATA_SOURCE_TERMS.md), [compliance audit](compliance/COMPLIANCE_AUDIT.md) |
-| IT admin, data operator | [Client onboarding](guides/CLIENT_ONBOARDING.md) | [Administration and operations guide](guides/ADMIN_AND_OPERATIONS.md), [runbooks](#runbooks) | [Server configuration template](../deploy/runtime/env.server.example), [API keys](operations/API_KEYS.md) |
+| Legal, compliance | [First sign-in](user/QUICK_START.md) | [Legal and compliance guide](guides/LEGAL_COMPLIANCE.md), [decision review](user/DECISION_REVIEW.md) | [Data source terms](legal/DATA_SOURCE_TERMS.md), [compliance audit](compliance/COMPLIANCE_AUDIT.md), [standards compliance matrix](compliance/STANDARDS_COMPLIANCE_MATRIX.md), [CISO pre-onboarding pack](security/CISO_PRE_ONBOARDING_PACK.md) |
+| IT admin, data operator | [Client onboarding](guides/CLIENT_ONBOARDING.md) | [Administration and operations guide](guides/ADMIN_AND_OPERATIONS.md), [runbooks](#runbooks) | [Server configuration template](../deploy/runtime/env.server.example), [API keys](operations/API_KEYS.md), [CISO pre-onboarding pack](security/CISO_PRE_ONBOARDING_PACK.md) |
 | Developer integrating another system | [Python SDK quickstart](sdk/QUICKSTART.md) | [SDK authentication](sdk/AUTHENTICATION.md), [SDK troubleshooting](sdk/TROUBLESHOOTING.md), [ETRM/ERP integration](integration/ERP_ETRM_INTEGRATION.md) | [SDK reference](sdk/REFERENCE.md), [API conventions](api/API_CONVENTIONS.md), [API contract](api/API_CONTRACT.md) |
 | Contributor | [Local development](operations/LOCAL_DEVELOPMENT.md) | [Validation](operations/VALIDATION.md), [contributing](../CONTRIBUTING.md) | [Coding standards](engineering/CODING_STANDARDS.md), [architecture decisions](architecture/ARCHITECTURE_DECISION_RECORD.md) |
 
@@ -84,23 +84,16 @@ Installing and running a server:
   [gas and power](research/GAS_POWER_COUPLING.md)
 - [Assessment against a trading house's needs](product/TRADING_HOUSE_ASSESSMENT.md)
 
-## Known inaccuracies
-
-Found during the documentation review of 24 November 2026. Until each is corrected, prefer
-the documents above.
-
-| Document | Problem |
-|---|---|
-| [SDK client design spec](clients/SDK_CLIENT_DESIGN_SPEC.md) | Describes files (`client.py`, `config.py`, `errors.py` and others), routes and an error-classification layer that do not exist, and marks shipped modules as planned. Use the [SDK reference](sdk/REFERENCE.md). |
-| [API profiles](api/API_PROFILES.md) | Says the current routes are only `GET /api/health`; the server serves over 300 operations. |
-| [API conventions](api/API_CONVENTIONS.md) | Describes errors under `detail` only; error answers also carry top-level `error`, `family`, `severity`, `recoverability`, `message_key`, `action_key` and `correlation_id`. See [SDK troubleshooting](sdk/TROUBLESHOOTING.md#read-the-error). |
-| [Live PostgreSQL](operations/LIVE_POSTGRESQL.md) | Says a bare `postgresql://` URL selects psycopg2; with SQLAlchemy 2.1 it selects psycopg (version 3). The advice, use `postgresql+pg8000://`, is right. |
-| [Deployment roles](deployment/DEPLOYMENT_ROLES-EN.md) | Does not mention `EUROGAS_NEXUS_PUBLIC_API_TOKEN`, without which every data route answers 503. |
-| [Market data sourcing](operations/MARKET_DATA_SOURCING.md) | Links to a heading `#market-data-licences` that does not exist in the administration guide. |
-
 ## Catalogue
 
 The complete list, for specialists and contributors.
+
+### Pillar hubs
+
+- [API documentation](api/README.md) · [Architecture](architecture/README.md) ·
+  [Client runtime](clients/README.md) · [Deployment](deployment/README.md) ·
+  [Engineering governance](engineering/README.md) · [Operations & runbooks](operations/README.md) ·
+  [Python SDK](sdk/README.md) · [Security](security/README.md) · [User documentation](user/README.md)
 
 ### Architecture and operations
 
@@ -366,6 +359,7 @@ Operational procedures and operator-facing guides:
 - [Third-party notices](../THIRD_PARTY_NOTICES.md)
 - [Security acceptance evidence EN](release/SECURITY_ACCEPTANCE_EVIDENCE.md) /
   [CN](release/SECURITY_ACCEPTANCE_EVIDENCE-CN.md)
+- [CISO pre-onboarding security & vendor pack](security/CISO_PRE_ONBOARDING_PACK.md) — SIG/CAIQ, ISO 27001, ASVS 5.0, and DORA Art. 28–30 questionnaire pack
 - [Deployment roles EN](deployment/DEPLOYMENT_ROLES-EN.md) /
   [CN](deployment/DEPLOYMENT_ROLES-CN.md)
 - [Self-hosted test/demo server](deployment/SELF_HOSTED_DEMO.md) — `deploy/demo/compose.yaml` and the

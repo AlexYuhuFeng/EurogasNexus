@@ -106,3 +106,92 @@ def test_a_personal_key_stays_within_its_owner(store):  # noqa: F811
         json={"principal_id": ids["admin"], "display_name": "admin-own"},
     ).json()["data"]["key"]["key_id"]
     assert client.post(f"/api/me/api-keys/{other}/revoke", headers=headers).status_code == 404
+
+
+def test_privileged_personal_keys_capped_at_90_days_non_privileged_at_365(store):  # noqa: F811
+    _engine, ids, bearers = store
+    client = _client()
+
+    # Privileged user (ADMIN) signing in locally via /api/me/api-keys is capped at 90 days.
+    admin_id, admin_secret = _create_local(
+        client, bearers["admin"], username="sec.admin", roles=("ADMIN",)
+    )
+    assert admin_id
+    # Disable TOTP requirement if any, or sign in interactively for first-time password change.
+    _first_sign_in(client, "sec.admin", admin_secret)
+    admin_headers = _guarded(client)
+
+    over_90 = (datetime.now(UTC) + timedelta(days=120)).isoformat()
+    denied_me = client.post(
+        "/api/me/api-keys",
+        headers=admin_headers,
+        json={"display_name": "admin-120d", "expires_at_utc": over_90},
+    )
+    assert denied_me.status_code == 422
+    assert denied_me.json()["detail"]["code"] == "key_expiry_out_of_range"
+    assert "90 days" in denied_me.json()["detail"]["message"]
+
+    within_90 = (datetime.now(UTC) + timedelta(days=89)).isoformat()
+    ok_me = client.post(
+        "/api/me/api-keys",
+        headers=admin_headers,
+        json={"display_name": "admin-89d", "expires_at_utc": within_90},
+    )
+    assert ok_me.status_code == 200, ok_me.text
+
+    # Privileged user (ADMIN) issuing own key via /api/access/api-keys:
+    # omitted -> ~90d, >90d -> 422.
+    admin_client = _client()
+    default_own = admin_client.post(
+        "/api/access/api-keys",
+        headers=_admin(bearers["admin"]),
+        json={"principal_id": ids["admin"], "display_name": "admin-default"},
+    )
+    assert default_own.status_code == 200, default_own.text
+    default_exp = datetime.fromisoformat(default_own.json()["data"]["key"]["expires_at_utc"])
+    if default_exp.tzinfo is None:
+        default_exp = default_exp.replace(tzinfo=UTC)
+    assert timedelta(days=89) < default_exp - datetime.now(UTC) <= timedelta(days=90)
+
+    denied_access = admin_client.post(
+        "/api/access/api-keys",
+        headers=_admin(bearers["admin"]),
+        json={
+            "principal_id": ids["admin"],
+            "display_name": "admin-120d",
+            "expires_at_utc": over_90,
+        },
+    )
+    assert denied_access.status_code == 422
+    assert denied_access.json()["detail"]["code"] == "key_expiry_out_of_range"
+
+    # Non-privileged user (ANALYST) may issue up to 365 days, rejected past 365 days.
+    trader_client = _client()
+    _trader_id, trader_secret = _create_local(
+        trader_client, bearers["admin"], username="norm.analyst", roles=("ANALYST",)
+    )
+    _first_sign_in(trader_client, "norm.analyst", trader_secret)
+    trader_headers = _guarded(trader_client)
+
+    ok_180 = trader_client.post(
+        "/api/me/api-keys",
+        headers=trader_headers,
+        json={
+            "display_name": "analyst-180d",
+            "expires_at_utc": (datetime.now(UTC) + timedelta(days=180)).isoformat(),
+        },
+    )
+    assert ok_180.status_code == 200, ok_180.text
+
+    denied_400 = trader_client.post(
+        "/api/me/api-keys",
+        headers=trader_headers,
+        json={
+            "display_name": "analyst-400d",
+            "expires_at_utc": (datetime.now(UTC) + timedelta(days=400)).isoformat(),
+        },
+    )
+    assert denied_400.status_code == 422
+    assert denied_400.json()["detail"]["code"] == "key_expiry_out_of_range"
+    assert "365 days" in denied_400.json()["detail"]["message"]
+

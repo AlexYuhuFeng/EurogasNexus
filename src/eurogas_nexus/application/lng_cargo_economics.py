@@ -443,6 +443,219 @@ def _cross(reader, base: str, quote: str, period: DeliveryPeriod) -> Valued:
     )
 
 
+_LNG_TSO_POINT_IDS: dict[str, tuple[str, ...]] = {
+    "wilhelmshaven:fsru-1": ("LNG-00083",),
+    "wilhelmshaven:fsru-2": ("LNG-00083",),
+    "brunsbuttel": ("LNG-00060",),
+    "mukran": ("LNG-00075", "LNG-00079"),
+    "gate-terminal": ("LNG-00027",),
+    "eemshaven-lng": ("LNG-00068",),
+    "zeebrugge": ("LNG-00017",),
+    "dunkerque-lng": ("LNG-00003", "LNG-00047"),
+    "montoir": ("LNG-00024",),
+    "fos-cavaou": ("LNG-00020", "LNG-00029"),
+    "fos-tonkin": ("LNG-00025", "LNG-00029"),
+}
+
+_LNG_TSO_POINT_TOKENS: dict[str, tuple[str, ...]] = {
+    "wilhelmshaven:fsru-1": ("wilhelmshaven",),
+    "wilhelmshaven:fsru-2": ("wilhelmshaven",),
+    "brunsbuttel": ("brunsbuettel", "brunsbüttel"),
+    "mukran": ("mukran", "baltic energy gate"),
+    "dunkerque-lng": ("dunkerque",),
+    "gate-terminal": ("gate", "maasvlakte"),
+    "eemshaven-lng": ("eems", "eemshaven"),
+    "montoir": ("montoir",),
+    "fos-cavaou": ("fos cavaou", "fos"),
+    "fos-tonkin": ("fos tonkin", "fos"),
+}
+
+
+def _convert_tso_tariff_to_per_mwh(
+    value: float, unit: str, *, arrival_day: date, currency: str
+) -> Decimal | None:
+    """Convert an ENTSOG TAR NC capacity or energy tariff to ``<currency>/MWh`` at 100% load."""
+
+    import calendar
+
+    from eurogas_nexus.domain.route_cost.tariff_units import per_mwh as route_per_mwh
+
+    text = (unit or "").strip()
+    if not text:
+        return None
+    upper = text.upper()
+    if upper in {f"{currency}/MWH", "EURO/MWH", "€/MWH"}:
+        return Decimal(str(value))
+    # Explicit ENTSOG TAR NC formulas at 100% load factor (with 365/91.25/month days).
+    dec_val = Decimal(str(value))
+    days_in_month = Decimal(calendar.monthrange(arrival_day.year, arrival_day.month)[1])
+    normalized = upper.replace("EURO/", f"{currency}/").replace("€/", f"{currency}/")
+    if normalized == f"{currency}/(KWH/H)/Y":
+        return dec_val * Decimal(1000) / Decimal(8760)
+    if normalized == f"{currency}/(KWH/H)/Q":
+        return dec_val * Decimal(1000) / (Decimal("91.25") * Decimal(24))
+    if normalized == f"{currency}/(KWH/H)/M":
+        return dec_val * Decimal(1000) / (days_in_month * Decimal(24))
+    if normalized == f"{currency}/(KWH/H)/D":
+        return dec_val * Decimal(1000) / Decimal(24)
+    if normalized == f"{currency}/(KWH/D)/Y":
+        return dec_val * Decimal(1000) / Decimal(365)
+    if normalized == f"{currency}/(KWH/D)/Q":
+        return dec_val * Decimal(1000) / Decimal("91.25")
+    if normalized == f"{currency}/(KWH/D)/M":
+        return dec_val * Decimal(1000) / days_in_month
+    if normalized == f"{currency}/(KWH/D)/D":
+        return dec_val * Decimal(1000)
+    if currency == "GBP" and upper in {"P/KWH/D", "P/KWH/DAY", "PENCE/KWH/D", "P/KWH", "PENCE/KWH"}:
+        return dec_val * Decimal(10)
+    converted = route_per_mwh(value, unit, on=arrival_day, currency=currency)
+    return None if converted is None else Decimal(str(converted.value))
+
+
+def _tso_entry_tariff(
+    session,
+    terminal: _Terminal,
+    arrival_day: date,
+    currency: str,
+    product: str,
+) -> tuple[Valued, dict[str, Any]] | None:
+    """Resolve published ENTSOG TSO entry reserve price from ``tso_tariffs`` for a terminal."""
+
+    from sqlalchemy import func
+
+    from eurogas_nexus.db.models import TsoTariffRecord
+
+    if session is None:
+        return None
+    published = terminal.published
+    tid = terminal.terminal_id
+    candidates = (
+        session.query(TsoTariffRecord)
+        .filter(func.upper(TsoTariffRecord.direction) == "ENTRY")
+        .filter(TsoTariffRecord.tariff_status != "SIMULATOR_ONLY")
+        .filter(TsoTariffRecord.currency == currency)
+        .filter(TsoTariffRecord.tariff_value > 0)
+        .all()
+    )
+    if not candidates:
+        return None
+
+    point_ids = _LNG_TSO_POINT_IDS.get(tid, ())
+    tokens = list(_LNG_TSO_POINT_TOKENS.get(tid, ()))
+    if not point_ids and published is not None:
+        for alias in published.aliases:
+            if alias in _LNG_TSO_POINT_IDS:
+                point_ids = _LNG_TSO_POINT_IDS[alias]
+                break
+    country = published.country if published is not None else ""
+    if published is not None:
+        if published.entry_point:
+            tokens.append(published.entry_point.lower())
+        if published.name:
+            tokens.append(published.name.lower())
+    if not tokens and terminal.name:
+        tokens.append(terminal.name.lower())
+
+    def _matches(row) -> int | None:
+        if point_ids and row.point_id in point_ids:
+            return 0
+        if country and row.country and row.country.upper() != country.upper():
+            return None
+        point_name = (row.source_point_name or "").lower()
+        if not point_name:
+            return None
+        for token in tokens:
+            clean = token.replace(" lng entry", "").replace(" entry", "").strip()
+            if clean and len(clean) >= 4 and clean in point_name:
+                return 1
+        return None
+
+    matched: list[tuple[int, Any, Decimal]] = []
+    for row in candidates:
+        rank = _matches(row)
+        if rank is None:
+            continue
+        per_mwh = _convert_tso_tariff_to_per_mwh(
+            row.tariff_value, row.unit, arrival_day=arrival_day, currency=currency
+        )
+        if per_mwh is None or per_mwh <= 0:
+            continue
+        matched.append((rank, row, per_mwh))
+    if not matched:
+        return None
+
+    # Prefer point_id matches when any exist so token fallback does not pull an unrelated row.
+    min_match_rank = min(item[0] for item in matched)
+    matched = [item for item in matched if item[0] == min_match_rank]
+
+    def _date_only(dt: Any) -> date:
+        if isinstance(dt, datetime):
+            return dt.date()
+        return dt
+
+    def _in_window(row) -> bool:
+        eff_from = _date_only(row.effective_from)
+        eff_to = _date_only(row.effective_to) if row.effective_to is not None else None
+        return eff_from <= arrival_day and (eff_to is None or arrival_day <= eff_to)
+
+    in_window_rows = [(rank, row, val) for rank, row, val in matched if _in_window(row)]
+    in_window = bool(in_window_rows)
+    pool = in_window_rows if in_window else matched
+
+    if product in {"term", "annual"}:
+        product_order = {"ANNUAL": 0, "MONTHLY": 1, "QUARTERLY": 2, "DAILY": 3, "WITHIN_DAY": 4}
+    else:
+        product_order = {"MONTHLY": 0, "DAILY": 1, "ANNUAL": 2, "QUARTERLY": 3, "WITHIN_DAY": 4}
+    status_order = {"FINAL": 0, "INDICATIVE": 1, "PROVISIONAL": 2, "DRAFT": 3}
+
+    if not in_window:
+        # Outside published effective window: pick the latest effective gas year's rows.
+        latest_from = max(_date_only(row.effective_from) for _, row, _ in pool)
+        pool = [item for item in pool if _date_only(item[1].effective_from) == latest_from]
+
+    best_rank, best_row, best_per_mwh = min(
+        pool,
+        key=lambda item: (
+            status_order.get((item[1].tariff_status or "").upper(), 9),
+            product_order.get((item[1].capacity_product or "").upper(), 9),
+            0 if (item[1].firmness or "").upper() == "FIRM" else 1,
+            item[1].tariff_id,
+        ),
+    )
+    _ = best_rank
+    is_final = (best_row.tariff_status or "").upper() == "FINAL" and in_window
+    klass = InputClass.SOURCED if is_final else InputClass.INDICATIVE
+    source = (
+        f"ENTSOG: {best_row.tso}, {best_row.source_point_name} "
+        f"({best_row.capacity_product.lower()} {best_row.tariff_value:g} {best_row.unit})"
+    )
+    eff_from = _date_only(best_row.effective_from)
+    eff_to = _date_only(best_row.effective_to) if best_row.effective_to is not None else None
+    version = {
+        "charge_id": best_row.tariff_id,
+        "period": best_row.gas_year or f"{eff_from.isoformat()}",
+        "valid_from": eff_from.isoformat(),
+        "valid_to": eff_to.isoformat() if eff_to else None,
+        "status": "FINAL" if is_final else "INDICATIVE",
+        "published_on": (
+            _date_only(best_row.created_at_utc).isoformat() if best_row.created_at_utc else None
+        ),
+        "read_on": (
+            _date_only(best_row.created_at_utc).isoformat()
+            if best_row.created_at_utc
+            else arrival_day.isoformat()
+        ),
+        "source_title": f"ENTSOG TP ({best_row.tso} · {best_row.source_point_name})",
+        "source_url": "https://transparency.entsog.eu/",
+        "terms": "ENTSOG Transparency Platform public tariff data",
+        "published_unit": best_row.unit,
+        "published_value": float(best_row.tariff_value),
+        "carried_forward": not in_window,
+        "note": best_row.source_table or "",
+    }
+    return Valued(best_per_mwh, klass, source), version
+
+
 def _option(
     session,
     reader,
@@ -551,10 +764,15 @@ def _option(
                 f"published: {published.entry_tso}, {published.entry_point}",
             )
             meta["versions"]["entry"] = [use.version() for use in uses]
-        else:
-            # A published terminal is still compared; the entry it lacks is excluded and said.
-            entry = Valued(Decimal(0), InputClass.ASSUMPTION, "entry capacity not held: excluded")
-            meta["excluded"].append("entry")
+    if entry is None:
+        tso_entry = _tso_entry_tariff(session, terminal, arrival_day, currency, product)
+        if tso_entry is not None:
+            entry, entry_version = tso_entry
+            meta["versions"]["entry"] = [entry_version]
+    if entry is None and published is not None:
+        # A published terminal is still compared; the entry it lacks is excluded and said.
+        entry = Valued(Decimal(0), InputClass.ASSUMPTION, "entry capacity not held: excluded")
+        meta["excluded"].append("entry")
     if entry is None:
         entry = missing("entry tariff")
     gik = _entered(overrides.get("gas_in_kind_pct"), "gas in kind")
@@ -623,7 +841,88 @@ def _option(
     return option, meta
 
 
-def _offer(session, reader, cargo: dict[str, Any], pricing_month: str) -> CargoOffer:
+def _resolve_des_offer(
+    reader, cargo: dict[str, Any], pricing_month: str
+) -> tuple[Valued, str, dict[str, Any] | None]:
+    """Resolve fixed or index-linked DES price per MWh in ``des_currency``."""
+
+    from eurogas_nexus.application.lng_cargo_netback import des_per_mwh
+    from eurogas_nexus.domain.lng.cargo_economics import MMBTU_PER_MWH
+
+    is_index = cargo.get("des_pricing_mode") == "index" or (
+        bool(cargo.get("des_benchmark")) and cargo.get("des_pricing_mode") != "fixed"
+    )
+    if not is_index:
+        per_mwh, currency, how = des_per_mwh(cargo)
+        return _entered(per_mwh, "DES price") or missing("DES price"), currency, how
+
+    benchmark = str(cargo.get("des_benchmark") or "TTF").upper()
+    period = _month(pricing_month)
+    bench_item = reader.price(benchmark, period)
+    unit = cargo.get("des_price_unit") or "per_mwh"
+    des_currency = "GBP" if unit == "p_th" else (cargo.get("des_currency") or "EUR")
+    if not getattr(bench_item, "held", False):
+        return missing(f"DES benchmark {benchmark}"), des_currency, None
+
+    bench_currency = _hub_currency(benchmark)
+    bench_raw = Decimal(str(bench_item.value))
+    # Snapshot prices for gas hubs are normalised to <ccy>/MWh; LNG benchmarks (JKM) may be
+    # USD/MMBtu if unit is per MMBtu.
+    bench_unit = str(getattr(bench_item, "unit", "") or "")
+    if "MMBTU" in bench_unit.upper():
+        bench_per_mwh = bench_raw * MMBTU_PER_MWH
+    else:
+        bench_per_mwh = bench_raw
+
+    classes: list[InputClass] = [bench_item.input_class]
+    if bench_currency != des_currency:
+        fx = _cross(reader, bench_currency, des_currency, period)
+        if not fx.held:
+            return missing(f"FX {bench_currency}/{des_currency}"), des_currency, None
+        classes.append(fx.input_class)
+        bench_in_des = bench_per_mwh * fx.value
+    else:
+        bench_in_des = bench_per_mwh
+
+    per_mwh, currency, how = des_per_mwh(
+        cargo,
+        benchmark_price_per_mwh=bench_per_mwh,
+        benchmark_currency=bench_currency,
+        benchmark_in_des_ccy_per_mwh=bench_in_des,
+    )
+    if per_mwh is None:
+        return missing(f"DES benchmark {benchmark}"), des_currency, None
+
+    slope_val = Decimal("1") if cargo.get("des_slope") is None else Decimal(str(cargo["des_slope"]))
+    prem_raw = cargo.get("des_premium")
+    prem_val = Decimal("0") if prem_raw is None else Decimal(str(prem_raw))
+    unit_label = (
+        "p/th"
+        if unit == "p_th"
+        else (f"{currency}/MMBtu" if unit == "per_mmbtu" else f"{currency}/MWh")
+    )
+    slope_prefix = "" if slope_val == 1 else f"{slope_val:g} x "
+    if prem_val == 0:
+        diff_suffix = ""
+    elif prem_val > 0:
+        diff_suffix = f" + {prem_val:g} {unit_label}"
+    else:
+        diff_suffix = f" - {abs(prem_val):g} {unit_label}"
+    source = (
+        f"{slope_prefix}{benchmark} {pricing_month} ({bench_per_mwh:.2f} {bench_currency}/MWh)"
+        f"{diff_suffix}"
+    )
+    return Valued(Decimal(str(per_mwh)), weakest(classes), source), currency, how
+
+
+def _offer(
+    session,
+    reader,
+    cargo: dict[str, Any],
+    pricing_month: str,
+    *,
+    arrival_month: str | None = None,
+) -> CargoOffer:
     term = cargo["term"]
     q_load = _assumed(reader, cargo, "q_load_mmbtu")
     common = {
@@ -633,12 +932,11 @@ def _offer(session, reader, cargo: dict[str, Any], pricing_month: str) -> CargoO
         "q_load_mmbtu": q_load,
     }
     if term == "DES":
-        from eurogas_nexus.application.lng_cargo_netback import des_per_mwh
-
-        per_mwh, currency, _how = des_per_mwh(cargo)
+        des_month = cargo.get("pricing_month") or arrival_month or pricing_month
+        des_valued, currency, _how = _resolve_des_offer(reader, cargo, des_month)
         return CargoOffer(
             **common,
-            des_price=_entered(per_mwh, "DES price") or missing("DES price"),
+            des_price=des_valued,
             des_currency=currency,
         )
     voyage = route = None
@@ -753,7 +1051,18 @@ def _voyage_payload(offer: CargoOffer, cargo: dict[str, Any]) -> dict[str, Any] 
     }
 
 
-def _desk_reading(result, offer, options, evaluated, metas, reporting, cargo, request) -> None:
+def _desk_reading(
+    result,
+    offer,
+    options,
+    evaluated,
+    metas,
+    reporting,
+    cargo,
+    request,
+    *,
+    des_how: dict[str, Any] | None = None,
+) -> None:
     """Add the desk's reading to one serialised cargo: units, the cost stack, the reason per
     terminal, the verdict and two-sided sensitivities (``lng_cargo_netback``)."""
 
@@ -780,7 +1089,10 @@ def _desk_reading(result, offer, options, evaluated, metas, reporting, cargo, re
         row["versions"] = meta.get("versions", {})
     code = request.get("reporting_currency") or "EUR"
     result["verdict"] = desk.verdict(evaluated, offer, stacks, code, reporting is not None)
-    _per_mwh, _currency, how = desk.des_per_mwh(cargo) if offer.term == "DES" else (None, "", None)
+    if offer.term == "DES":
+        how = des_how if des_how is not None else desk.des_per_mwh(cargo)[2]
+    else:
+        how = None
     result["units"] = desk.units(evaluated, how)
     eua = next((meta["eua"] for meta in metas.values() if meta.get("eua")), None)
     result["eua"] = eua
@@ -795,7 +1107,10 @@ def _desk_reading(result, offer, options, evaluated, metas, reporting, cargo, re
 
 def _price_one(session, reader, request, terminals, cargo, arrival, *, full=False):
     pricing = cargo.get("pricing_month") or arrival
-    offer = _offer(session, reader, cargo, pricing)
+    offer = _offer(session, reader, cargo, pricing, arrival_month=arrival)
+    des_how = None
+    if offer.term == "DES":
+        _, _, des_how = _resolve_des_offer(reader, cargo, pricing)
     # The regas charge is on the energy unloaded: price the voyage first.
     cost_side = evaluate_cargo(offer, [])
     q_del_mwh = float(cost_side.q_del_mwh) if cost_side.q_del_mwh else 0.0
@@ -831,7 +1146,7 @@ def _price_one(session, reader, request, terminals, cargo, arrival, *, full=Fals
             reporting = (code, rate.value)
     evaluated = evaluate_cargo(offer, options, reporting=reporting)
     if full:
-        return offer, options, evaluated, metas, reporting
+        return offer, options, evaluated, metas, reporting, des_how
     return offer, options, evaluated
 
 
@@ -978,12 +1293,14 @@ def cargo_economics(session, request: dict[str, Any], *, caller) -> dict[str, An
     results = []
     series = history = None
     for cargo in request["cargoes"]:
-        offer, options, evaluated, metas, reporting = _price_one(
+        offer, options, evaluated, metas, reporting, des_how = _price_one(
             session, reader, request, terminals, cargo, arrival, full=True
         )
         result = serialise(evaluated)
         result["voyage"] = _voyage_payload(offer, cargo)
-        _desk_reading(result, offer, options, evaluated, metas, reporting, cargo, request)
+        _desk_reading(
+            result, offer, options, evaluated, metas, reporting, cargo, request, des_how=des_how
+        )
         results.append(result)
         history_days = int(request.get("history_days") or 0)
         if (

@@ -16,6 +16,7 @@ Worked out on your screen, with no data read and no AI.
 | `200 + 15%` · `15% of 200` | **230** · **30** |
 | `100 GWh to therm` | **3,412,141.63 th** |
 | `500 MW in GWh/d` | **12 GWh/d** |
+| `100 GWh to MW over 24 hours` | **4,166.667 MW** · *Duration used: 24 h* |
 | `40 EUR/MWh to p/th` | **97.8271 p/th** · *ECB 16 Nov: EURGBP 0.8345* |
 | `12 $/MMBtu in €/MWh` | the price, with the ECB EURUSD rate and its date |
 | `10 mcm/d to GWh/d` | **110 GWh/d** · *At 11 kWh/m³ (GCV, combustion 25 °C, volume 0 °C, 101.325 kPa): assumption* |
@@ -23,6 +24,8 @@ Worked out on your screen, with no data read and no AI.
 | `gas day` · `D+2` · `days to 1 Jan` · `front month` | the gas day and its UTC window, the day count, `Dec-26` |
 | `what is TTF` · `TTF 是什么` · `define UMM` | the glossary's short definition; **Enter** opens the entry |
 
+- Enter a target unit for a conversion. A total amount of energy and average power also need
+  the duration over which the energy was delivered.
 - The conversion factors are the product's own units authority, the same ones the server uses.
 - A volume becomes energy only with a calorific value on the line: the one you typed, or the
   desk's assumed value, which the line calls an assumption.
@@ -80,4 +83,4 @@ never to the AI.
 | Tab | take the answer into the field (a result to calculate on, a term, an instrument) |
 | Ctrl+C / ⌘C | copy the answer's number; with Shift, copy it with its unit |
 | Esc | leave an asked answer, then close the bar |
-| `=` / `?` in front | force the calculator / force Ask |
+| `=` / `?` in front | force the calculator / force Ask for questions outside the conversion parser |

@@ -1,7 +1,7 @@
 /**
  * Which tier answers a query: deterministic, cheapest and most certain first.
  *
- * 1. `?` in front asks (tier 3). `=` in front forces the calculator: a conversion, a gas-day
+ * 1. `?` in front asks (tier 3) unless the text is a recognised conversion. `=` in front forces the calculator: a conversion, a gas-day
  *    answer or an arithmetic result, or a "not a calculation" line, never anything else.
  * 2. Instant (tier 1, synchronous, no network): a unit or price conversion, arithmetic, a
  *    gas-day/date answer, or a definition question whose subject is a glossary term
@@ -22,12 +22,20 @@ import { definitionSubject, findTerm, glossaryAnswer, type GlossaryAnswer, type 
 import { lookupIntent, type LookupIntent } from "./intent.ts";
 import { splitTrailingPeriod } from "./period.ts";
 import { liveSpread, spreadStudy } from "./strategy.ts";
-import { convertQuery, priceConversionParts, type Conversion, type FxHeld } from "./units.ts";
+import {
+  convertQuery,
+  looksLikeConversionQuery,
+  looksLikePriceConversionQuery,
+  priceConversionParts,
+  type Conversion,
+  type FxHeld,
+} from "./units.ts";
 import type { UnitsReferenceDTO } from "../../api/client.ts";
 
 export type Route =
   | { tier: 1; kind: "calc"; calc: Calculation }
   | { tier: 1; kind: "convert"; conversion: Conversion }
+  | { tier: 1; kind: "convert-loading"; isPrice: boolean }
   | { tier: 1; kind: "gasday"; answer: GasDayAnswer }
   | { tier: 1; kind: "glossary"; answer: GlossaryAnswer }
   | { tier: 1; kind: "not-calc"; text: string }
@@ -39,6 +47,8 @@ export type Route =
 export interface RouteContext {
   units: UnitsReferenceDTO | null;
   fx: FxHeld | null;
+  unitsLoading?: boolean;
+  fxLoading?: boolean;
   glossary: readonly GlossaryEntry[];
   bookAllowed: boolean;
   zh: boolean;
@@ -61,20 +71,23 @@ export function looksLikeQuestion(text: string): boolean {
 export function routeQuery(raw: string, context: RouteContext): Route {
   const text = raw.trim();
   if (!text) return { tier: 0, kind: "none" };
-  if (text.startsWith("?") || text.startsWith("？")) {
-    const question = text.slice(1).trim();
-    return question.length >= 3 ? { tier: 3, kind: "ask", question, forced: true } : { tier: 0, kind: "none" };
-  }
+  const forceAsk = /^[?？]/.test(text);
   const forced = text.startsWith("=");
-  const body = forced ? text.slice(1).trim() : text;
+  const body = forceAsk || forced ? text.slice(1).trim() : text;
 
   // A price conversion for a delivery period ("78 p/th in eur/mwh jan27"): across currencies
   // and for a future period the server converts at the forward (a look-up); a prompt period or
   // one currency converts here at once, as without a period.
   const withPeriod = splitTrailingPeriod(body);
+  if (withPeriod && !context.units && context.unitsLoading && looksLikePriceConversionQuery(withPeriod.rest)) {
+    return { tier: 1, kind: "convert-loading", isPrice: true };
+  }
   const parts = withPeriod ? priceConversionParts(withPeriod.rest, context.units) : null;
   if (withPeriod && parts) {
     if (withPeriod.period.prompt || parts.from.currency === parts.to.currency) {
+      if (parts.from.currency !== parts.to.currency && !context.fx && context.fxLoading) {
+        return { tier: 1, kind: "convert-loading", isPrice: true };
+      }
       const spot = convertQuery(withPeriod.rest, context.units, context.fx);
       if (spot) return { tier: 1, kind: "convert", conversion: spot };
     } else {
@@ -85,8 +98,25 @@ export function routeQuery(raw: string, context: RouteContext): Route {
       };
     }
   }
+  if (!context.units && context.unitsLoading && looksLikeConversionQuery(body)) {
+    return { tier: 1, kind: "convert-loading", isPrice: looksLikePriceConversionQuery(body) };
+  }
   const conversion = convertQuery(body, context.units, context.fx);
-  if (conversion) return { tier: 1, kind: "convert", conversion };
+  if (conversion) {
+    if (
+      conversion.kind === "price" &&
+      conversion.value === null &&
+      conversion.notes[0]?.key === "answer.convert.no_fx" &&
+      !context.fx &&
+      context.fxLoading
+    ) {
+      return { tier: 1, kind: "convert-loading", isPrice: true };
+    }
+    return { tier: 1, kind: "convert", conversion };
+  }
+  if (forceAsk) {
+    return body.length >= 3 ? { tier: 3, kind: "ask", question: body, forced: true } : { tier: 0, kind: "none" };
+  }
   const calc = calculate(body, forced);
   if (calc) return { tier: 1, kind: "calc", calc };
   const day = gasDayAnswer(body, context.now);

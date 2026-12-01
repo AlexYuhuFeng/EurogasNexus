@@ -128,3 +128,34 @@ def test_a_grid_too_fine_or_too_many_periods_is_refused_with_the_bound() -> None
         optimize_storage_dispatch(_twh_facility(),
                                   [StoragePeriod(f"d{i}", 30.0) for i in range(30)],
                                   inventory_step_mwh=2_000.0)
+
+
+def test_grid_limit_counts_the_ceiling_and_off_step_inventories() -> None:
+    facility = StorageFacility(0.25, 0.0, 999.5, 2.0, 2.0, terminal_inventory_mwh=0.5)
+
+    with pytest.raises(ValueError, match="1,003 inventory levels; at most 1,000"):
+        optimize_storage_dispatch(facility, [StoragePeriod("d", 30.0)], inventory_step_mwh=1.0)
+
+
+def test_transition_limit_uses_the_generated_grid_size() -> None:
+    facility = StorageFacility(0.0, 0.0, 924.5, 2.0, 2.0)
+    periods = [StoragePeriod(f"d{i}", 30.0) for i in range(7)]
+
+    with pytest.raises(ValueError, match="7 periods on 926 inventory levels"):
+        optimize_storage_dispatch(facility, periods, inventory_step_mwh=1.0)
+
+
+def test_unrepresentably_small_step_has_a_coarser_step_error() -> None:
+    with pytest.raises(ValueError, match="inventory step is too small.*use a coarser step"):
+        optimize_storage_dispatch(
+            _twh_facility(), [StoragePeriod("d", 30.0)], inventory_step_mwh=5e-324
+        )
+
+
+def test_storage_dispatch_preserves_the_floor_for_a_sub_step_range() -> None:
+    facility = StorageFacility(5e-10, 0.0, 5e-10, 1.0, 1.0)
+
+    result = optimize_storage_dispatch(facility, [StoragePeriod("d", 30.0)], inventory_step_mwh=1.0)
+
+    assert result.terminal_inventory_mwh == 0.0
+    assert result.decisions[0].withdrawal_mwh == 5e-10

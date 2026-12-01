@@ -219,8 +219,9 @@ export function CommandPalette({
       answerBar?.runAsk();
       return;
     }
+    if (answerBar?.route.kind === "convert-loading") return;
     if (answer?.target) onAnswerOpen?.(answer.target);
-    else copyAnswer(false);
+    else if (answer?.copy) copyAnswer(false);
   }
 
   /** Tab accepts the answer into the field: the term, the instrument, or the result to go on with. */
@@ -333,7 +334,7 @@ export function CommandPalette({
         <div
           className="answer-busy"
           aria-hidden="true"
-          data-busy={!askOpen && !answer && answerBar?.lookup.status === "loading" ? "true" : undefined}
+          data-busy={!askOpen && ((!answer && answerBar?.lookup.status === "loading") || answerBar?.route.kind === "convert-loading") ? "true" : undefined}
         />
         <div className="answer-live" aria-live="polite" aria-atomic="true">{announcement}</div>
         {ask.status !== "idle" && answerBar ? (

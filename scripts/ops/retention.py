@@ -1,4 +1,4 @@
-"""Retention by data class: schedule, dry run, run, policy, archives and restore.
+r"""Retention by data class: schedule, dry run, run, policy, archives and restore.
 
 Replaces ``prune_runtime_data.py`` (which deleted quotes after 30 days and observations after
 90, archiving nothing). The scheduler runs the same pass once a day

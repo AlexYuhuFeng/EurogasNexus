@@ -216,6 +216,8 @@ def run_tracked_job(
         kind: Job kind (a :class:`~eurogas_nexus.domain.operations.jobs.JobKind`
             value).
         principal: Principal the run is attributed to.
+        owner_principal_id: Stable principal identifier owning the job record
+            for per-user visibility checks, or None.
         scope_refs: References the run is scoped to.
         snapshot_id: The Analysis Snapshot the run was computed against, when the
             caller cited one.

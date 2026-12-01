@@ -870,7 +870,7 @@ test("the route-state badges are rendered and measured in every language and vie
   );
   assert.match(overlay, /className=\{`resource-route-state-pill \$\{path\.routeState\}`\}/);
   const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
-  assert.match(css, /\.resource-route-state-pill\.candidate \{\s*background: var\(--eg-badge-candidate-bg\);/);
+  assert.match(css, /\.resource-route-state-pill\.candidate \{\s*background: var\(--ds-badge-candidate-bg\);/);
 
   // No axe exclusion, no disabled rule, no lowered threshold: the scoped run keeps the same
   // pinned axe-core, rule set and tag list as the whole-page sweep.

@@ -312,7 +312,10 @@ def process(
     deliveries are retried after :func:`backoff`, and are ``dead`` after :data:`MAX_ATTEMPTS`.
 
     Args:
+        session: Active SQLAlchemy session; caller manages commit/rollback.
+        name: Registered consumer name to deliver due events to.
         now_utc: The instant deliveries must be due by (default now).
+        limit: Maximum number of due deliveries to claim in this batch.
         clock: When processing completed (default the wall clock; tests fix it).
 
     Returns:
@@ -380,6 +383,9 @@ def drain(
     """Process every consumer, each batch in its own transaction, until nothing is due.
 
     Args:
+        session_factory: Zero-argument callable returning a SQLAlchemy session.
+        now_utc: Reference instant used to select due deliveries (default now).
+        limit: Maximum deliveries claimed per batch.
         max_batches: Batches per consumer at most (``None``: no count limit).
         max_seconds: Time one consumer may take at most (``None``: no time limit); what is
             left stays due for the caller's next pass.

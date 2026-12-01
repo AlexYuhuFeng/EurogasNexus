@@ -345,6 +345,10 @@ class CargoBody(BaseModel):
     fee: float | None = Field(default=None, ge=-5, le=10)
     fob_price: float | None = Field(default=None, gt=-10, le=100)
     des_price: float | None = Field(default=None, gt=-500, le=1000)
+    des_pricing_mode: str | None = Field(default=None, pattern="^(fixed|index)$")
+    des_benchmark: str | None = Field(default=None, max_length=16)
+    des_premium: float | None = Field(default=None, ge=-500, le=500)
+    des_slope: float | None = Field(default=None, ge=0, le=3)
     des_currency: str | None = Field(default=None, pattern="^(EUR|GBP|USD)$")
     # The unit the DES price is stated in: per MWh, per MMBtu, or pence per therm (GBP).
     des_price_unit: str | None = Field(default=None, pattern="^(per_mwh|per_mmbtu|p_th)$")
@@ -496,8 +500,17 @@ def record_freight_route(
 @router.post("/api/lng/cargo-economics")
 @states_manual_inputs(
     include=("cargoes", "terminal_inputs", "eua_eur_t"),
-    exclude=("term", "label", "standard", "ballast", "des_currency", "des_price_unit",
-             "pricing_month"),
+    exclude=(
+        "term",
+        "label",
+        "standard",
+        "ballast",
+        "des_pricing_mode",
+        "des_benchmark",
+        "des_currency",
+        "des_price_unit",
+        "pricing_month",
+    ),
     units={"eua_eur_t": "EUR/t"},
 )
 def post_cargo_economics(body: CargoEconomicsBody, request: Request) -> dict:

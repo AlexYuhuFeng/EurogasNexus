@@ -200,7 +200,10 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
               openTask("network");
               window.history.replaceState(window.history.state, "", `?${networkPanelToSearch(window.location.search, "outages")}`);
             }}
-            headInStrip={Boolean(api.marketContext)}
+            // MarketCockpit always renders TodayHeadline and TodayHeadActions inside
+            // MarketContextStrip when task === "overview" (even while marketContext is still
+            // loading or null), so TodayScreen must never draw a second `.today-head` strip.
+            headInStrip={true}
             rows={resolveComposition(api.currentUser).composition.todayRows}
             gasDayStrip={Boolean(resolveComposition(api.currentUser).composition.todayGasDayStrip)}
             canSeeBook={!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")}

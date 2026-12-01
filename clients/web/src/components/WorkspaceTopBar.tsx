@@ -34,6 +34,7 @@ import { requestFeedback, requestProblemReport } from "@/app/model/supportReport
 import { resolveComposition } from "@/app/experience/roleComposition";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { focusFigure } from "./TodayScreen";
+import { canAcknowledgeAlerts } from "@/app/model/tickerItems";
 import "./WorkspaceTopBar.css";
 import { Icon } from "@/components/ui/Icon";
 
@@ -330,6 +331,7 @@ export function WorkspaceTopBar({
             analysisByAlert={monitoring.monitoringAnalysisByAlert}
             busyAlertId={monitoring.monitoringBusyAlertId}
             language={language}
+            canAcknowledge={canAcknowledgeAlerts(currentUser)}
             t={t}
             onAcknowledge={monitoring.acknowledgeMonitoringAlert}
             onAnalyze={monitoring.analyzeMonitoringAlert}

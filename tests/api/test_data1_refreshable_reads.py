@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -34,8 +34,15 @@ from eurogas_nexus.db.repositories.identity import (
     create_identity_principal,
 )
 
-FIRST = datetime(2026, 11, 20, 18, 0, tzinfo=UTC)
-CORRECTED = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)
+TRADE = datetime.now(UTC).replace(hour=17, minute=30, second=0, microsecond=0) - timedelta(days=4)
+FIRST = TRADE + timedelta(minutes=30)
+CORRECTED = TRADE + timedelta(days=2, hours=15, minutes=30)
+BEFORE_CORRECTION_AS_OF = (
+    (TRADE + timedelta(hours=14, minutes=30)).isoformat().replace("+00:00", "Z")
+)
+FX_BEFORE_AS_OF = (
+    (TRADE + timedelta(days=1, hours=6, minutes=30)).isoformat().replace("+00:00", "Z")
+)
 
 
 def _settlement(price: float) -> MarketObservationRecord:
@@ -44,7 +51,7 @@ def _settlement(price: float) -> MarketObservationRecord:
         price=price, unit="MWh", currency="EUR",
         period_start_utc=datetime(2027, 1, 1, tzinfo=UTC),
         period_end_utc=datetime(2027, 2, 1, tzinfo=UTC),
-        observed_at_utc=datetime(2026, 11, 20, 17, 30, tzinfo=UTC), source_system="EEX",
+        observed_at_utc=TRADE, source_system="EEX",
         source_reference="operator-export:test.csv", source_record_id=None,
         freshness="current", quality_score=1.0, research_only=False,
         metadata_json={"hub": "TTF", "settlement": True},
@@ -54,8 +61,9 @@ def _settlement(price: float) -> MarketObservationRecord:
 def _fixing(rate: float) -> FxObservationRecord:
     return FxObservationRecord(
         observation_id="fx-ecb-eurgbp-20261120", pair="EURGBP", base_currency="EUR",
-        quote_currency="GBP", rate=rate, rate_type="reference", value_date="2026-11-20",
-        observed_at_utc=datetime(2026, 11, 20, 15, 0, tzinfo=UTC), source_system="ECB",
+        quote_currency="GBP", rate=rate, rate_type="reference",
+        value_date=TRADE.date().isoformat(),
+        observed_at_utc=TRADE - timedelta(hours=2, minutes=30), source_system="ECB",
         source_reference="ecb", source_record_id=None, freshness="current",
         research_only=False, metadata_json={},
     )
@@ -147,7 +155,7 @@ def test_the_price_strip_refreshes_as_flat_csv_with_a_fixed_header(store):
     assert response.headers["x-eurogas-licensed-sources"] == "EEX"
     assert response.headers["x-eurogas-report-rows"] == "3"
 
-    as_of = client().get("/api/market/prices", params={**params, "as_of": "2026-11-21T08:00Z"})
+    as_of = client().get("/api/market/prices", params={**params, "as_of": BEFORE_CORRECTION_AS_OF})
     header_then, then = _table(as_of)
     assert header_then == header
     assert float(then[0]["value"]) == pytest.approx(80.0) and then[0]["revision"] == "1"
@@ -213,7 +221,7 @@ def test_observations_and_fx_keep_their_header_with_or_without_rows_or_as_of(sto
         ("EURGBP", "0.8712", "")
     ]
     assert fx.headers["x-eurogas-export-decision"] == "allowed"
-    then = public.get("/api/market/fx", params={"format": "csv", "as_of": "2026-11-22T00:00Z"})
+    then = public.get("/api/market/fx", params={"format": "csv", "as_of": FX_BEFORE_AS_OF})
     header_then, rows = _table(then)
     assert header_then == header
     assert [(row["rate"], row["revision"], row["revision_basis"]) for row in rows] == [

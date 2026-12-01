@@ -1,4 +1,4 @@
-"""Pull a feed from the firm's central data platform into the runtime store.
+r"""Pull a feed from the firm's central data platform into the runtime store.
 
 Trading firms run one central data platform that every application subscribes to: market
 quotes, ETRM trades, nominations and fixings land there once, and each tool reads what it

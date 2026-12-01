@@ -219,12 +219,30 @@ def _refusal(status: int, code: str, message: str, headers: dict | None = None) 
     )
 
 
+#: Sensitive API paths returning session secrets, identities, or credentials that must
+#: never be cached by browsers or intermediaries (OWASP ASVS 5.0 V8.2 / V3.4, RFC 9111).
+_SENSITIVE_NO_STORE_PREFIXES: tuple[str, ...] = (
+    "/api/me",
+    "/api/auth",
+    "/api/credentials",
+    "/api/dev/auth",
+)
+
+
+def _is_sensitive_no_store_path(path: str) -> bool:
+    return any(
+        path == prefix or path.startswith(f"{prefix}/")
+        for prefix in _SENSITIVE_NO_STORE_PREFIXES
+    )
+
+
 class SecurityHeadersMiddleware:
     """Add browser hardening headers to every HTTP response that lacks them.
 
     Installed in every deployment (security review M5), not only where the API serves the web
     client: ``/api`` answers get the API set (no content may load, no framing, no sniffing,
-    no referrer), pages the client set, and HTTPS answers HSTS.
+    no referrer), pages the client set, sensitive identity/auth/credential API paths receive
+    ``Cache-Control: no-store`` when absent, and HTTPS answers HSTS.
     """
 
     def __init__(self, app: ASGIApp, *, serves_pages: bool = True) -> None:
@@ -239,15 +257,24 @@ class SecurityHeadersMiddleware:
             key == b"x-forwarded-proto" and value.strip().lower() == b"https"
             for key, value in scope.get("headers", [])
         )
+        path = str(scope.get("path", ""))
 
         async def send_with_headers(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 present = {key.lower() for key, _ in headers}
                 # ``/api`` itself is an API path too: only non-API paths can be a page.
-                page = self.serves_pages and not _is_api_path(str(scope.get("path", "")))
+                page = self.serves_pages and not _is_api_path(path)
                 base = SECURITY_HEADERS if page else API_SECURITY_HEADERS
-                extra = [*base, *((HSTS_HEADER,) if https else ())]
+                extra = [
+                    *base,
+                    *((HSTS_HEADER,) if https else ()),
+                    *(
+                        ((b"cache-control", b"no-store"),)
+                        if _is_sensitive_no_store_path(path)
+                        else ()
+                    ),
+                ]
                 headers.extend(item for item in extra if item[0] not in present)
                 message = {**message, "headers": headers}
             await send(message)

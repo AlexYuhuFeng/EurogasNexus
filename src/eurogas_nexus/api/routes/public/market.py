@@ -160,6 +160,13 @@ def list_observations(
         as_of: DATA-1, read as known at this instant (see ``application/as_of_reads``).
         format: DATA-1, ``csv`` for flat rows with a fixed header (Power Query); the
             continuation is in the ``X-Eurogas-Has-More``/``X-Eurogas-Next-Cursor`` headers.
+        limit: Maximum rows to return per keyset page.
+        cursor: Opaque continuation token from a previous ``meta.continuation.cursor``.
+        from_utc: Optional inclusive lower bound on ``observed_at_utc`` (ISO-8601 with offset).
+        to_utc: Optional inclusive upper bound on ``observed_at_utc`` (ISO-8601 with offset).
+        product: Optional product name or hub code filter (e.g. ``TTF``).
+        market_venue: Optional market venue filter.
+        source_system: Optional upstream source-system filter.
 
     Raises:
         HTTPException: 400 ``page_cursor_invalid``/``page_cursor_filter_mismatch``/

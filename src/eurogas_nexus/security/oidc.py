@@ -95,6 +95,8 @@ def validate_oidc_access_token(
             a fake; production uses the bounded httpx default).
         now_utc: Evaluation clock; defaults to now.
         leeway_seconds: Clock-skew tolerance.
+        expected_nonce: Optional expected OIDC ``nonce`` claim; when provided, tokens
+            without a matching string claim are rejected.
 
     Returns:
         OidcIdentity with subject, display name, mapped role, and scopes.

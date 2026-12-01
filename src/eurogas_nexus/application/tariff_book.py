@@ -562,7 +562,9 @@ def record_versions(
     """Record a new version for each spec whose content changed; commit is the caller's.
 
     Args:
+        session: Active SQLAlchemy session; caller manages commit/rollback.
         specs: Tariffs as their publishers state them now (later duplicates of a key win).
+        now_utc: Reference timestamp used for recorded/superseded timestamps (default now).
         withdraw_missing_for: Publishers whose specs are complete here: a current version of
             theirs with no spec is recorded as ``withdrawn``.
         publish: Publish one ``tariff.changed`` event per version written (default).

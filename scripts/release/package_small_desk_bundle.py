@@ -1,4 +1,4 @@
-"""Build the small-desk release folder that `nexus install` and `nexus update` read.
+r"""Build the small-desk release folder that `nexus install` and `nexus update` read.
 
     python scripts/release/package_small_desk_bundle.py --version 1.0.0-beta.2 \\
         --api-image ghcr.io/<owner>/eurogasnexus-api@sha256:<digest> \\

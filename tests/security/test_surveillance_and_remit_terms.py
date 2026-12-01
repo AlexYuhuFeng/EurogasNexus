@@ -105,8 +105,13 @@ def test_processing_register_reflects_configuration(monkeypatch):
     import scripts.ops.processing_register as register
 
     monkeypatch.setenv("EUROGAS_NEXUS_DEPLOYMENT_REGION", "china")
+    monkeypatch.setenv("EUROGAS_NEXUS_LOCAL_ACCOUNTS", "true")
     monkeypatch.delenv("EUROGAS_NEXUS_LLM_EXTERNAL_PROVIDER_ENABLED", raising=False)
     text = register.render("Example Ltd", "dpo@example.com")
     assert "| Controller | Example Ltd |" in text
     assert "stays in China" in text
     assert "no data leaves the installation for AI processing" in text
+    assert "local accounts with scrypt passwords and TOTP MFA" in text
+    assert "REMIT / REMIT II" in text
+    assert "hash-chained tamper-evident audit trail" in text
+    assert "MultiFernet server-side secrets" in text

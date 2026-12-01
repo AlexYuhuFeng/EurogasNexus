@@ -31,9 +31,18 @@ from eurogas_nexus.db.repositories.identity import (
     create_identity_principal,
 )
 
-TRADE = datetime(2026, 11, 20, 17, 30, tzinfo=UTC)  # Friday's close
-FIRST = datetime(2026, 11, 20, 18, 0, tzinfo=UTC)  # first received
-CORRECTED = datetime(2026, 11, 23, 9, 0, tzinfo=UTC)  # correction received on Monday
+_NOW_DAY = datetime.now(UTC).replace(hour=17, minute=30, second=0, microsecond=0)
+TRADE = _NOW_DAY - timedelta(days=4)  # initial close (within live lookback window)
+FIRST = TRADE + timedelta(minutes=30)  # first received
+CORRECTED = TRADE + timedelta(days=2, hours=15, minutes=30)  # correction received later
+FRIDAY_AS_OF = (TRADE + timedelta(hours=14, minutes=30)).isoformat().replace("+00:00", "Z")
+MONDAY_AS_OF = (CORRECTED + timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+EARLY_AS_OF = (TRADE + timedelta(minutes=15)).isoformat().replace("+00:00", "Z")
+FX_BEFORE_AS_OF = (
+    (TRADE + timedelta(days=1, hours=6, minutes=30)).isoformat().replace("+00:00", "Z")
+)
+FX_AFTER_AS_OF = (CORRECTED + timedelta(hours=3)).isoformat().replace("+00:00", "Z")
+MONDAY_HALF_AS_OF = (CORRECTED + timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
 
 
 def _settlement(price: float, *, source: str = "EEX") -> MarketObservationRecord:
@@ -65,8 +74,8 @@ def _fixing(rate: float) -> FxObservationRecord:
         quote_currency="GBP",
         rate=rate,
         rate_type="reference",
-        value_date="2026-11-20",
-        observed_at_utc=datetime(2026, 11, 20, 15, 0, tzinfo=UTC),
+        value_date=TRADE.date().isoformat(),
+        observed_at_utc=TRADE - timedelta(hours=2, minutes=30),
         source_system="ECB",
         source_reference="ecb",
         source_record_id=None,
@@ -128,29 +137,29 @@ def test_a_settlement_reads_as_known_before_and_after_its_correction(store):
     assert [row["price"] for row in current] == [81.5]
     assert "revision" not in current[0]  # without as_of nothing changes
 
-    friday = _data(api.get("/api/market/observations", params={"as_of": "2026-11-21T08:00:00Z"}))
+    friday = _data(api.get("/api/market/observations", params={"as_of": FRIDAY_AS_OF}))
     assert len(friday) == 1
     assert friday[0]["price"] == 80.0
     assert friday[0]["revision"] == 1
     assert friday[0]["revision_basis"] == "market_event"
     assert friday[0]["published_at_utc"] == TRADE.isoformat()
     assert friday[0]["known_from_utc"] == FIRST.isoformat()
-    assert friday[0]["as_of_utc"] == "2026-11-21T08:00:00+00:00"
+    assert friday[0]["as_of_utc"] == (TRADE + timedelta(hours=14, minutes=30)).isoformat()
 
-    monday = _data(api.get("/api/market/observations", params={"as_of": "2026-11-23T10:00:00Z"}))
+    monday = _data(api.get("/api/market/observations", params={"as_of": MONDAY_AS_OF}))
     assert monday[0]["price"] == 81.5 and monday[0]["revision"] == 2
     assert monday[0]["known_from_utc"] == CORRECTED.isoformat()
 
     # Before the store first held the close, it was not known, though its trade day is past.
-    early = _data(api.get("/api/market/observations", params={"as_of": "2026-11-20T17:45:00Z"}))
+    early = _data(api.get("/api/market/observations", params={"as_of": EARLY_AS_OF}))
     assert early == []
 
 
 def test_an_fx_fixing_reads_as_known_at_an_instant(store):
     _, client = store
     api = client()
-    before = _data(api.get("/api/market/fx", params={"as_of": "2026-11-22T00:00:00Z"}))
-    after = _data(api.get("/api/market/fx", params={"as_of": "2026-11-23T12:00:00Z"}))
+    before = _data(api.get("/api/market/fx", params={"as_of": FX_BEFORE_AS_OF}))
+    after = _data(api.get("/api/market/fx", params={"as_of": FX_AFTER_AS_OF}))
     assert before[0]["rate"] == pytest.approx(0.87) and before[0]["revision"] == 1
     assert after[0]["rate"] == pytest.approx(0.8712) and after[0]["revision"] == 2
     assert "revision" not in _data(api.get("/api/market/fx"))[0]
@@ -160,7 +169,7 @@ def test_the_price_strip_reads_the_curve_as_known_at_an_instant(store):
     _, client = store
     api = client()
     params = {"hub": "TTF", "start": "2027-01", "months": 2}
-    friday = _data(api.get("/api/market/prices", params={**params, "as_of": "2026-11-21T08:00Z"}))
+    friday = _data(api.get("/api/market/prices", params={**params, "as_of": FRIDAY_AS_OF}))
     assert [row["month"] for row in friday] == ["2027-01", "2027-02"]
     jan = friday[0]
     assert jan["value"] == pytest.approx(80.0) and jan["kind"] == "settlement"
@@ -170,7 +179,7 @@ def test_the_price_strip_reads_the_curve_as_known_at_an_instant(store):
     assert friday[1]["value"] is None and friday[1]["revision"] is None
     assert set(friday[1]) == set(jan)
 
-    monday = _data(api.get("/api/market/prices", params={**params, "as_of": "2026-11-23T09:30Z"}))
+    monday = _data(api.get("/api/market/prices", params={**params, "as_of": MONDAY_HALF_AS_OF}))
     assert monday[0]["value"] == pytest.approx(81.5) and monday[0]["revision"] == 2
 
     live = api.get("/api/market/prices", params=params).json()
@@ -195,7 +204,7 @@ def test_a_correction_not_yet_captured_is_reported_as_pending(store):
 
 def test_a_tick_is_known_from_its_receipt(store):
     engine, _ = store
-    observed = datetime(2026, 11, 23, 10, 0, tzinfo=UTC)
+    observed = CORRECTED + timedelta(hours=1)
     with Session(engine) as session:
         session.add(
             MarketQuoteRecord(
@@ -224,12 +233,12 @@ def test_a_tick_is_known_from_its_receipt(store):
 def test_entitlement_still_applies_to_as_of_reads(store):
     _, client = store
     public = client("public")
-    monday = {"as_of": "2026-11-23T10:00Z"}
+    monday = {"as_of": MONDAY_AS_OF}
     assert _data(public.get("/api/market/observations", params=monday)) == []
     strip = _data(
         public.get(
             "/api/market/prices",
-            params={"hub": "TTF", "start": "2027-01", "months": 1, "as_of": "2026-11-23T10:00Z"},
+            params={"hub": "TTF", "start": "2027-01", "months": 1, "as_of": MONDAY_AS_OF},
         )
     )
     assert strip[0]["value"] is None  # the EEX close is not this caller's to read
@@ -266,10 +275,11 @@ def test_an_unusable_strip_is_refused(store, params, code):
 
 def test_as_of_parsing():
     now = datetime(2026, 11, 24, 12, tzinfo=UTC)
+    expected = datetime(2026, 11, 20, 17, 30, tzinfo=UTC)
     assert parse_as_of(None) is None and parse_as_of("  ") is None
-    assert parse_as_of("2026-11-20T17:30:00Z", now=now) == TRADE
-    assert parse_as_of("2026-11-20T18:30:00+01:00", now=now) == TRADE
-    assert parse_as_of("2026-11-20T17:30:00", now=now) == TRADE  # naive is UTC
+    assert parse_as_of("2026-11-20T17:30:00Z", now=now) == expected
+    assert parse_as_of("2026-11-20T18:30:00+01:00", now=now) == expected
+    assert parse_as_of("2026-11-20T17:30:00", now=now) == expected  # naive is UTC
     assert parse_as_of("2026-11-20", now=now) == datetime(2026, 11, 20, tzinfo=UTC)
     with pytest.raises(AsOfError):
         parse_as_of("2026-11-24T12:06:00Z", now=now)

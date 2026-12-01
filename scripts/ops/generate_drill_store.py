@@ -1,4 +1,4 @@
-"""Fill a scratch drill database to a realistic size with synthetic observations and quotes.
+r"""Fill a scratch drill database to a realistic size with synthetic observations and quotes.
 
 For recovery drills only (``scripts/ops/ha_drill.py``): a restore time measured on a few hundred
 kilobytes says nothing about a store of tens of gigabytes. Every generated row is marked as

@@ -1,4 +1,4 @@
-"""Approve a public source for your firm so live ingestion may read it (headless installs).
+r"""Approve a public source for your firm so live ingestion may read it (headless installs).
 
 The same step as Admin -> Connectors -> "Approve this public source", for an installation
 without a browser at hand. ENTSOG and GIE are read only after an administrator approved

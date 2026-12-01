@@ -8,8 +8,8 @@ scope) are recomputed before they are served at all.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-from typing import Any
+from starlette.concurrency import run_in_threadpool
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from eurogas_nexus.application.warm_views import COMPUTE_ONLY_PATHS, scope_owner, views
 
@@ -17,10 +17,10 @@ _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class WarmViewWriteMiddleware:
-    def __init__(self, app: Callable[..., Awaitable[None]]) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = str(scope.get("path", ""))
         if (
             scope["type"] != "http"
@@ -30,19 +30,17 @@ class WarmViewWriteMiddleware:
         ):
             await self.app(scope, receive, send)
             return
-        status: list[int] = []
 
-        async def capture(message: dict[str, Any]) -> None:
-            if message.get("type") == "http.response.start":
-                status.append(int(message.get("status", 500)))
-            await send(message)
-
-        try:
-            await self.app(scope, receive, capture)
-        finally:
-            if status and status[0] < 400:
+        async def invalidate_before_response(message: Message) -> None:
+            if message["type"] == "http.response.start" and message["status"] < 400:
                 identity = (scope.get("state") or {}).get("identity")
-                views().note_write(
+                # A client can re-read as soon as it sees the response. Publish the
+                # write signal first, and keep shared cache I/O off the event loop.
+                await run_in_threadpool(
+                    views().note_write,
                     getattr(identity, "principal_id", None),
                     scope_owner(identity) if identity is not None else None,
                 )
+            await send(message)
+
+        await self.app(scope, receive, invalidate_before_response)

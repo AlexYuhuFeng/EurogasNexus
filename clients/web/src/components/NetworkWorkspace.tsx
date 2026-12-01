@@ -68,6 +68,8 @@ interface NetworkWorkspaceProps {
   activeLayers: string[];
   searchTerm: string;
   networkGeometryState: NetworkGeometryState;
+  /** True while the network's initial node/geometry read is still in flight with no error yet. */
+  loading?: boolean;
   onToggleLayer: (layer: string) => void;
   /** Back to the first view's layers (hubs, our positions and cargoes, outages on our book). */
   onDefaultLayers: () => void;
@@ -143,6 +145,7 @@ export function NetworkWorkspace({
   activeLayers,
   searchTerm,
   networkGeometryState,
+  loading = false,
   onToggleLayer,
   onDefaultLayers,
   capacity,
@@ -1124,7 +1127,7 @@ export function NetworkWorkspace({
             <strong>{tr("map.situation.stale_since", { time: readAt.toISOString().slice(11, 16) })}</strong>
           </p>
         )}
-        {!mapHasVisibleEvidence && (
+        {!loading && !mapHasVisibleEvidence && (
           <div className="map-empty-state" role="status">
             <strong>{t("map.empty_title")}</strong>
             <span>{t(geometryMessageKey(networkGeometryState))}</span>

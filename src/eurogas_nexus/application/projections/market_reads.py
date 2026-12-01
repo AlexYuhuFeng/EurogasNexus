@@ -62,6 +62,22 @@ def source_family_filter(principal: AuthenticatedPrincipal) -> Callable[[str], b
     return lambda source_system: principal_allows_source_family(principal, source_system)
 
 
+def _note_legacy_read(source_system: str | None) -> None:
+    """Record a licensed or consented family read for the legacy public token."""
+
+    if not isinstance(source_system, str):
+        return
+    from eurogas_nexus.governance.usage import note_licensed_read
+    from eurogas_nexus.security.identity import (
+        PUBLIC_BASELINE_SOURCE_FAMILIES,
+        source_family_for_entitlement,
+    )
+
+    family = source_family_for_entitlement(source_system)
+    if family and family not in PUBLIC_BASELINE_SOURCE_FAMILIES:
+        note_licensed_read(family)
+
+
 def row_allowed(principal: AuthenticatedPrincipal, source_system: str | None) -> bool:
     """Decide one row's commercial entitlement, fail-closed.
 
@@ -71,14 +87,18 @@ def row_allowed(principal: AuthenticatedPrincipal, source_system: str | None) ->
             a scoped principal).
 
     Returns:
-        ``True`` for the legacy public token (single trust domain) and for any
-        source family granted to the principal; ``False`` otherwise.
+        ``True`` for the legacy public token (single trust domain, excluding
+        consented families when anonymous) and for any source family granted to
+        the principal; ``False`` otherwise.
     """
 
     if principal.auth_method == "legacy_public_token":
         from eurogas_nexus.security.identity import consented_row_allowed
 
-        return consented_row_allowed(principal, source_system)
+        allowed = consented_row_allowed(principal, source_system)
+        if allowed:
+            _note_legacy_read(source_system)
+        return allowed
     return principal_allows_source_family(principal, source_system or "")
 
 
@@ -110,8 +130,14 @@ def filter_entitled_rows(
 
         # The deployment's own token keeps its single-trust-domain view; a caller that
         # presented nothing does not read data fetched under a publisher's consent.
-        return [row for row in materialized
-                if consented_row_allowed(principal, row.get(source_key))]
+        kept = [
+            row
+            for row in materialized
+            if consented_row_allowed(principal, row.get(source_key))
+        ]
+        for row in kept:
+            _note_legacy_read(row.get(source_key))
+        return kept
     return [
         row for row in materialized if row_allowed(principal, row.get(source_key))
     ]
@@ -127,7 +153,7 @@ def filter_entitled_opportunities(
     """
 
     materialized = list(rows)
-    if principal.auth_method == "legacy_public_token" or not materialized:
+    if not materialized:
         return materialized
     from eurogas_nexus.db.models import MarketQuoteRecord
 
@@ -139,6 +165,19 @@ def filter_entitled_opportunities(
         .filter(MarketQuoteRecord.quote_id.in_(sorted(quote_ids)))
         .all()
     )
+    if principal.auth_method == "legacy_public_token":
+        from eurogas_nexus.security.identity import consented_row_allowed
+
+        kept: list[dict[str, Any]] = []
+        for row in materialized:
+            pair_sources = [
+                sources.get(str(row.get(key))) for key in ("buy_quote_id", "sell_quote_id")
+            ]
+            if all(consented_row_allowed(principal, src) for src in pair_sources):
+                for src in pair_sources:
+                    _note_legacy_read(src)
+                kept.append(row)
+        return kept
     return [
         row
         for row in materialized

@@ -33,6 +33,7 @@ def _setup(tmp_path, monkeypatch):
     month_start = (now.replace(day=1) + timedelta(days=32)).replace(
         day=1, hour=5, minute=0, second=0, microsecond=0
     )
+    month_end = (month_start + timedelta(days=32)).replace(day=1)
     who = {}
     with Session(engine) as session:
         for name, role in (
@@ -125,7 +126,7 @@ def _setup(tmp_path, monkeypatch):
                     unit="GBP/MWh",
                     currency="GBP",
                     period_start_utc=month_start,
-                    period_end_utc=month_start + timedelta(days=30),
+                    period_end_utc=month_end,
                     observed_at_utc=now - timedelta(days=30 - day),
                     source_system="ICE_OCM",
                     source_reference=f"nbp:{day}",
@@ -169,18 +170,20 @@ def _quote_rest_of_gas_year(engine, price: float) -> None:
 
     now = datetime.now(UTC)
     today = now.replace(hour=5, minute=0, second=0, microsecond=0)
-    next_month = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+    current_month = today.replace(day=1)
+    next_month = (current_month + timedelta(days=32)).replace(day=1)
     after = (next_month + timedelta(days=32)).replace(day=1)
     end = datetime.combine(gas_year_end(now.date()) + timedelta(days=1), today.timetz())
+    observed_at = now - timedelta(days=1)
     with Session(engine) as session:
-        for key, first, last in (("bom", today, next_month), ("strip", after, end)):
+        for key, first, last in (("cur", current_month, next_month), ("strip", after, end)):
             if last <= first:
                 continue
             session.add(
                 MarketObservationRecord(
                     observation_id=f"nbp-{key}", market_venue="ICE", product=f"NBP {key}",
                     price=price, unit="GBP/MWh", currency="GBP", period_start_utc=first,
-                    period_end_utc=last, observed_at_utc=now - timedelta(hours=1),
+                    period_end_utc=last, observed_at_utc=observed_at,
                     source_system="ICE_OCM", source_reference=f"nbp:{key}",
                     freshness="end_of_day", quality_score=0.9, research_only=True,
                     metadata_json={"hub": "NBP", "tenor": key},

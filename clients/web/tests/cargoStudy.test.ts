@@ -233,6 +233,17 @@ test("the study says when every terminal loses, names the least-bad, and keeps z
   const en = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
   const zh = JSON.parse(readFileSync(new URL("../src/i18n/zh.json", import.meta.url), "utf8")) as Record<string, string>;
   for (const key of Object.keys(en).filter((k) => k.startsWith("cargo."))) assert.ok(zh[key] !== undefined, `zh lacks ${key}`);
+  assert.ok(en["cargo.form.des_mode"] && zh["cargo.form.des_mode"]);
+  assert.ok(en["cargo.des_mode.index"] && zh["cargo.des_mode.index"]);
+  assert.ok(en["cargo.des_mode.fixed"] && zh["cargo.des_mode.fixed"]);
+  assert.ok(en["cargo.form.des_benchmark"] && zh["cargo.form.des_benchmark"]);
+  assert.ok(en["cargo.form.des_premium"] && zh["cargo.form.des_premium"]);
+  assert.ok(en["cargo.form.des_slope"] && zh["cargo.form.des_slope"]);
+  assert.ok(en["cargo.units.des_index"] && zh["cargo.units.des_index"]);
+  assert.match(study, /DES_BENCHMARKS/);
+  assert.match(study, /cargo-des-premium/);
+  assert.match(study, /cargo-des-slope/);
+  assert.match(study, /cargo\.units\.des_index/);
   assert.match(en["cargo.verdict.all_negative_des"], /nets below your DES price; least bad is/);
   assert.equal(zh["cargo.form.cargo"], "船货"); // the English says "Cargo" (docs/engineering/zh-glossary-CN.md)
   assert.match(zh["cargo.stack.netback"], /净回值/);
@@ -243,3 +254,55 @@ test("the study says when every terminal loses, names the least-bad, and keeps z
   const cargoZh = Object.entries(zh).filter(([k]) => k.startsWith("cargo.")).map(([, v]) => v).join("\n");
   assert.doesNotMatch(cargoZh, /船舷成本|桌面标准|亨利港|亨利中心/); // Henry Hub stays in Latin script
 });
+
+test("DES pricing mode sends benchmark, differential and slope for index-linked offers, and fixed price for fixed offers", () => {
+  const base = exampleForm(TODAY);
+  const indexBody = cargoRequest({
+    ...base,
+    term: "DES",
+    desPricingMode: "index",
+    desBenchmark: "NBP",
+    desPremium: "-1.50",
+    desSlope: "1.02",
+    desPriceUnit: "p_th",
+    desCurrency: "EUR",
+  });
+  const [indexCargo] = indexBody.cargoes;
+  assert.equal(indexCargo.des_pricing_mode, "index");
+  assert.equal(indexCargo.des_benchmark, "NBP");
+  assert.equal(indexCargo.des_premium, -1.5);
+  assert.equal(indexCargo.des_slope, 1.02);
+  assert.equal(indexCargo.des_price_unit, "p_th");
+  assert.equal(indexCargo.des_currency, "GBP");
+  assert.equal("des_price" in indexCargo, false);
+
+  const defaultIndex = cargoRequest({
+    ...base,
+    term: "DES",
+    desPricingMode: "index",
+    desBenchmark: "TTF",
+    desPremium: "",
+    desSlope: "",
+  }).cargoes[0];
+  assert.equal(defaultIndex.des_pricing_mode, "index");
+  assert.equal(defaultIndex.des_benchmark, "TTF");
+  assert.equal(defaultIndex.des_premium, 0);
+  assert.equal("des_slope" in defaultIndex, false);
+
+  const fixedCargo = cargoRequest({
+    ...base,
+    term: "DES",
+    desPricingMode: "fixed",
+    desPrice: "42.50",
+    desCurrency: "EUR",
+    desPriceUnit: "per_mwh",
+  }).cargoes[0];
+  assert.equal(fixedCargo.des_pricing_mode, "fixed");
+  assert.equal(fixedCargo.des_price, 42.5);
+  assert.equal(fixedCargo.des_currency, "EUR");
+  assert.equal(fixedCargo.des_price_unit, "per_mwh");
+  assert.equal("des_benchmark" in fixedCargo, false);
+  assert.equal("des_premium" in fixedCargo, false);
+  assert.equal("des_slope" in fixedCargo, false);
+});
+

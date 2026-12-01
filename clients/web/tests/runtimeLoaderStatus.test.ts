@@ -129,7 +129,11 @@ test("the geometry message and the topology status route the pending state to it
   );
   assert.match(
     model,
-    /if \(runtimeStore === "unknown"\) blockers\.push\(t\("home\.blocker_runtime_unknown"\)\);[\s\S]{0,90}else if \(!runtimeDbReady\) blockers\.push\(t\("home\.blocker_runtime_db"\)\);/,
+    /const initialWorkspaceLoadPending = api\.workspaceLoading && api\.workspaceLoadsCommitted === 0;/,
+  );
+  assert.match(
+    model,
+    /if \(input\.runtimeStore === "unknown"\) \{\s*if \(!input\.initialWorkspaceLoadPending\) blockers\.push\(input\.t\("home\.blocker_runtime_unknown"\)\);\s*\} else if \(!input\.runtimeDbReady\) \{\s*blockers\.push\(input\.t\("home\.blocker_runtime_db"\)\);\s*\}/,
   );
 });
 
@@ -194,3 +198,53 @@ test("a panel's own pending read is named as that read, not as the workspace", (
     }
   }
 });
+
+test("cold-load initial workspace load suppresses home.blocker_runtime_unknown until a pass commits or loading stops", async () => {
+  const { loadApiStore, closeApiStoreHarness } = await import("./support/apiStoreHarness.ts");
+  try {
+    const { load } = await loadApiStore();
+    const { poolInputBlockersFor } = await load<typeof import("../src/app/model/usePortfolioDecisionModel.ts")>(
+      "/src/app/model/usePortfolioDecisionModel.ts",
+    );
+    const t = (key: string) => key;
+
+    // Cold load in progress (workspaceLoading && workspaceLoadsCommitted === 0): no red blocker.
+    assert.deepEqual(
+      poolInputBlockersFor({
+        runtimeStore: "unknown",
+        runtimeDbReady: false,
+        initialWorkspaceLoadPending: true,
+        hasOptimizationRequest: true,
+        t,
+      }),
+      [],
+    );
+
+    // Post-load (or not loading) with unknown store: blocker surfaces so the unknown state is named.
+    assert.deepEqual(
+      poolInputBlockersFor({
+        runtimeStore: "unknown",
+        runtimeDbReady: false,
+        initialWorkspaceLoadPending: false,
+        hasOptimizationRequest: true,
+        t,
+      }),
+      ["home.blocker_runtime_unknown"],
+    );
+
+    // Confirmed unavailable store always surfaces the disconnection blocker.
+    assert.deepEqual(
+      poolInputBlockersFor({
+        runtimeStore: "unavailable",
+        runtimeDbReady: false,
+        initialWorkspaceLoadPending: true,
+        hasOptimizationRequest: true,
+        t,
+      }),
+      ["home.blocker_runtime_db"],
+    );
+  } finally {
+    await closeApiStoreHarness();
+  }
+});
+

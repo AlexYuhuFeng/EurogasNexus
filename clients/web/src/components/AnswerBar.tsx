@@ -78,6 +78,10 @@ export function AnswerRow({ answer, active, onHover, onChoose }: AnswerRowProps)
   // A live figure pulses once when it changes (keyed on the value); still under reduced motion.
   const liveMark = answer.live ? <span key={answer.value ?? ""} className="answer-live-mark" aria-hidden="true" /> : undefined;
   const hint = answer.target ? t("answer.hint.open") : answer.copy ? t("answer.hint.copy") : null;
+  const loading =
+    typeof answer.sentence === "object" &&
+    answer.sentence !== null &&
+    (answer.sentence.key === "answer.convert.loading_units" || answer.sentence.key === "answer.convert.loading_fx");
   return (
     <li role="presentation">
       <div
@@ -88,6 +92,7 @@ export function AnswerRow({ answer, active, onHover, onChoose }: AnswerRowProps)
         data-answer-kind={answer.kind}
         data-answer-simulated={answer.simulated ? "true" : undefined}
         data-answer-live={answer.live ? "true" : undefined}
+        data-answer-loading={loading ? "true" : undefined}
         onMouseEnter={onHover}
         onClick={onChoose}
       >

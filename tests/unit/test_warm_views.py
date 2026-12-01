@@ -313,6 +313,43 @@ def test_a_successful_write_through_the_api_makes_views_due(monkeypatch):
     assert seen == ["p1"]
 
 
+def test_a_read_at_the_write_response_sees_the_new_owner_and_scope_views(store, monkeypatch):
+    import asyncio
+
+    from eurogas_nexus.api.middleware.warm_views import WarmViewWriteMiddleware
+
+    principal = Principal("p1")
+    scope_id = wv.scope_owner(principal)
+    monkeypatch.setattr(wv, "_VIEWS", store.views)
+    value = 1
+
+    def read():
+        return {"data": value, "meta": {}}
+
+    def read_views():
+        return [
+            store.views.serve(SPEC, owner, (owner,), read)["data"]
+            for owner in (principal.principal_id, scope_id)
+        ]
+
+    async def app(scope, receive, send):
+        nonlocal value
+        value = 2
+        await send({"type": "http.response.start", "status": 204, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    observed = []
+
+    async def send(message):
+        observed.append((message["type"], read_views()))
+
+    scope = {"type": "http", "method": "PATCH", "path": "/api/portfolio/books/b1",
+             "state": {"identity": principal}}
+    assert read_views() == [1, 1]
+    asyncio.run(WarmViewWriteMiddleware(app)(scope, None, send))
+    assert observed == [("http.response.start", [2, 2]), ("http.response.body", [2, 2])]
+
+
 def test_a_background_refresh_reads_as_the_reader_of_the_first_request(store):
     # Alert visibility and the book scope read the request principal from context variables:
     # a refresh must run in the first request's context, never in an empty one.

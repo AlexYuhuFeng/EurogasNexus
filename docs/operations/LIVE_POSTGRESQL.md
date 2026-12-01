@@ -153,20 +153,22 @@ licensed commercial provider has been live-called.
 
 ## The URL Names The Driver
 
-SQLAlchemy selects the DBAPI driver from the URL, and this project depends on
-**pg8000** only, so the scheme is part of the configuration rather than a detail:
+SQLAlchemy selects the DBAPI driver from the URL scheme, and this project depends on the
+pure-Python **pg8000** driver only (`pyproject.toml`), so the scheme is part of the
+configuration rather than a detail:
 
 ```text
 postgresql+pg8000://<user>:<password>@<host>:<port>/<database>
 ```
 
-A bare `postgresql://` URL selects psycopg2, which is not installed here. The
-result is not a schema problem: the driver import fails before any connection, so
-every live read and every store-gated test fails with `ModuleNotFoundError` while
-the database itself is healthy. `scripts/ops/validate_runtime_db.py` detects that
-case, names the driver the URL selected and the scheme this project uses, and
-reports the table check as **not performed** rather than listing the required
-tables as missing - the database has not been shown to be missing anything.
+A bare `postgresql://` URL does **not** select `pg8000` — SQLAlchemy 2.x defaults to
+`psycopg` (psycopg v3, or `psycopg2` on older 1.x/2.0 expectations depending on dialect
+version), neither of which is installed here. The result is not a schema problem: the driver
+import fails before any connection, so every live read and every store-gated test fails with
+`ModuleNotFoundError` while the database itself is healthy. `scripts/ops/validate_runtime_db.py`
+detects that case, names the driver the URL selected and the `postgresql+pg8000` scheme this
+project uses, and reports the table check as **not performed** rather than listing the required
+tables as missing — the database has not been shown to be missing anything.
 
 ## Standard Live Validation Command
 

@@ -1,4 +1,4 @@
-"""Check the watched public publications now, and show their state (Package G).
+r"""Check the watched public publications now, and show their state (Package G).
 
 The scheduler already runs this every 15 minutes (each publication on its own interval); use
 it by hand to see the state, or to read one publication again at once. Without ``--commit``

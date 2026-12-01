@@ -143,7 +143,7 @@ def _env(
 def get_delivery_performance(
     request: Request,
     days: int = Query(90, ge=7, le=730),
-    contract_id: str | None = Query(None, max_length=128),
+    contract_id: str | None = Query(None, max_length=128, pattern=r"^[A-Za-z0-9._-]+$"),
     format: str = Query("json", pattern="^(json|csv|xlsx|pdf)$"),
 ):
     """Bilateral supply delivered against nominations and DCQ, per contract.
@@ -353,7 +353,28 @@ async def post_contract_intake(
 
     from eurogas_nexus.application.contract_intake import MAX_PDF_BYTES
 
-    declared = int(request.headers.get("content-length") or 0)
+    raw_length = request.headers.get("content-length")
+    if raw_length is None or not raw_length.strip():
+        declared = 0
+    else:
+        try:
+            declared = int(raw_length)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "invalid_content_length",
+                    "message": "Content-Length header must be a non-negative integer.",
+                },
+            ) from exc
+    if declared < 0:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "invalid_content_length",
+                "message": "Content-Length header must be a non-negative integer.",
+            },
+        )
     if declared > MAX_PDF_BYTES:
         raise HTTPException(status_code=413, detail={"code": "pdf_too_large"})
     # A chunked body has no Content-Length: the limit is applied while reading (M7).

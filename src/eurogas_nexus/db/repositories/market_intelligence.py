@@ -71,10 +71,13 @@ def list_market_quotes(
         hub: Hub filter (case-insensitive), or None.
         product: Product filter (case-insensitive), or None.
         source_system: Source system filter, or None.
-        limit: Max rows.
+        limit: Max rows when ``page`` is omitted.
+        page: Optional ``core.keyset_paging.PageRequest`` to return a keyset page
+            and continuation metadata.
 
     Returns:
-        List of quote payload dicts.
+        List of quote payload dicts, or ``(rows, meta.continuation)`` when
+        ``page`` is provided.
     """
 
     query = session.query(MarketQuoteRecord)

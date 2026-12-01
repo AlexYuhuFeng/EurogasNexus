@@ -38,7 +38,7 @@ def dockerfile_text() -> str:
 
 
 def logical_instructions() -> list[str]:
-    """Dockerfile instructions with comments dropped and ``\\`` continuations joined."""
+    r"""Dockerfile instructions with comments dropped and ``\\`` continuations joined."""
 
     instructions: list[str] = []
     pending = ""

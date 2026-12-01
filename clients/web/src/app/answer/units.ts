@@ -18,7 +18,7 @@
  */
 
 import type { UnitsReferenceDTO } from "../../api/client.ts";
-import { normalizeTyped, readNumber } from "./numbers.ts";
+import { normalizeTyped, parseNumber, readNumber } from "./numbers.ts";
 
 /** The ECB reference rates the product holds: units of currency per EUR, with value date. */
 export interface FxHeld {
@@ -35,7 +35,7 @@ export interface ConversionLine {
 export interface Conversion {
   kind: "energy" | "volume-energy" | "price";
   input: { value: number; unit: string };
-  /** Null when the conversion could not be made (no FX rate held): `notes` says why. */
+  /** Null when the conversion needs another input or could not be made: `notes` says why. */
   value: number | null;
   unit: string;
   notes: ConversionLine[];
@@ -60,7 +60,7 @@ interface PriceUnit {
 const ENERGY_ALIASES: Record<string, string> = {
   kwh: "kWh", mwh: "MWh", gwh: "GWh", twh: "TWh", gj: "GJ", mj: "MJ",
   th: "th", therm: "th", therms: "th", mmbtu: "MMBtu",
-  千瓦时: "kWh", 兆瓦时: "MWh", 吉瓦时: "GWh", 太瓦时: "TWh", 吉焦: "GJ",
+  千瓦时: "kWh", 兆瓦时: "MWh", 吉瓦时: "GWh", 吉瓦十: "GWh", g瓦时: "GWh", g瓦十: "GWh", 太瓦时: "TWh", 吉焦: "GJ",
   撒姆: "th", 色姆: "th", 百万英热: "MMBtu", 百万英热单位: "MMBtu",
 };
 const VOLUME_ALIASES: Record<string, string> = {
@@ -103,8 +103,8 @@ function spelledOut(raw: string): string {
 
 function quantityUnit(raw: string, reference: UnitsReferenceDTO): Quantity | null {
   let text = spelledOut(raw.trim()).replace(/\s+per\s+/g, "/").replace(/\s+/g, "");
-  if (text === "mw") return { dimension: "energy", code: "MWh", per: 1, power: true };
-  if (text === "gw") return { dimension: "energy", code: "GWh", per: 1, power: true };
+  if (text === "mw" || text === "兆瓦") return { dimension: "energy", code: "MWh", per: 1, power: true };
+  if (text === "gw" || text === "吉瓦") return { dimension: "energy", code: "GWh", per: 1, power: true };
   let per: number | null = null;
   const slash = text.lastIndexOf("/");
   if (slash > 0) {
@@ -182,11 +182,13 @@ export function deskUnitLabel(code: string): string {
 
 function quantityLabel(quantity: Quantity): string {
   if (quantity.per === 1 && quantity.code === "MWh") return "MW";
+  if (quantity.power && quantity.code === "GWh") return "GW";
   const unit = deskUnitLabel(quantity.code);
   return quantity.per === null ? unit : `${unit}/${quantity.per === 1 ? "h" : "d"}`;
 }
 
-const CONNECTOR = /\s+(?:is\s+how\s+many|is\s+equivalent\s+to|is\s+equal\s+to|equivalent\s+to|equals?|to|in|into|as|in\s+terms\s+of|is)\s+|\s*(?:->|→|=>|=|等于多少|等于|是多少|相当于多少|相当于|换算成|换算为|换成|转换为|转换成|转为|折合|合)\s*/i;
+const CONNECTOR = /\s+(?:is\s+how\s+many|is\s+equivalent\s+to|is\s+equal\s+to|equivalent\s+to|equals?|to|in|into|as|in\s+terms\s+of|is)\s+|\s*(?:->|→|=>|=|等于多少|等于|是多少|相当于多少|相当于|换算成|换算为|换成|转换为|转换成|转成|转为|折合|合)\s*(?:多少\s*)?/i;
+const DURATION = /(?:\s+(?:over|for|across|in)\s+|(?:用时|耗时|历时|持续)\s*)(-?[\d,.]+)\s*(hours?|hrs?|h|days?|d|小时|天|日)\s*$/i;
 const GCV_CLAUSE = /\s*(?:at|@|按|热值|with\s+(?:a\s+)?gcv(?:\s+of)?|gcv(?:\s+of|\s*=)?)\s*(\d+(?:\.\d+)?)\s*(?:kwh\/m(?:3|³)|千瓦时\/立方米)?\s*/i;
 
 /**
@@ -196,12 +198,13 @@ const GCV_CLAUSE = /\s*(?:at|@|按|热值|with\s+(?:a\s+)?gcv(?:\s+of)?|gcv(?:\s
  */
 function canonicalConversion(text: string): string {
   let out = text
-    .replace(/^(?:convert|conversion(?:\s+of)?|换算|转换)\s*/i, "")
+    .replace(/^(?:(?:please\s+)?(?:convert|conversion(?:\s+of)?)\b|请问\s*(?:把|将)?|(?:请|能否|帮我)?\s*(?:把|将)|换算|转换)\s*/i, "")
     .replace(/\s*(?:\?|？)\s*/g, " ")
+    .replace(/[。！!]\s*$/, "")
     .replace(/\s+(?:what|how\s+many|how\s+much)\s+(?=\S)/gi, " ")
     .replace(/\s+多少\s*/g, " ")
     .trim();
-  const howMany = /^how\s+(?:many|much)\s+(.+?)\s+(?:is|are|in|for|=)\s+(.+)$/i.exec(out);
+  const howMany = /^how\s+(?:many|much)\s+(.+?)\s+(?:(?:is|are)\s+in|is|are|in|for|=)\s+(.+)$/i.exec(out);
   if (howMany) out = `${howMany[2]} to ${howMany[1]}`;
   // A currency sign before the number goes after it: "€40/MWh" is "40 €/MWh".
   const money = /^([€£$]|eur|gbp|usd)\s*(\d[\d,]*(?:\.\d+)?)\s*(\/.+)$/i.exec(out);
@@ -210,8 +213,108 @@ function canonicalConversion(text: string): string {
 }
 
 /**
+ * Whether `raw` looks like a unit/price conversion query even before the server's units reference
+ * has loaded, so the answer bar can show a loading state instead of falling through to Ask.
+ */
+export function looksLikeConversionQuery(raw: string): boolean {
+  let text = canonicalConversion(normalizeTyped(raw).trim());
+  const gcv = GCV_CLAUSE.exec(text);
+  const statedGcv = gcv ? Number(gcv[1]) : null;
+  if (gcv) {
+    text = (text.slice(0, gcv.index) + " " + text.slice(gcv.index + gcv[0].length)).trim();
+  }
+  const number = readNumber(text);
+  if (!number) return false;
+  const rest = text
+    .slice(number.length)
+    .trim()
+    .replace(/\s*(?:等于多少|是多少|相当于多少|(?:怎么|如何)?(?:换算|转换)(?:一下)?|换算|转换)$/, " to");
+  const targetDuration = DURATION.exec(rest);
+  const body = (targetDuration ? rest.slice(0, targetDuration.index) : rest).concat(" ");
+  const parts = body.split(CONNECTOR);
+  if (parts.length > 2) return false;
+  const [source, toText = ""] = parts.map((part) => part.trim());
+  const sourceDuration = DURATION.exec(source);
+  if (sourceDuration && targetDuration) return false;
+  const duration = sourceDuration ?? targetDuration;
+  const fromText = sourceDuration ? source.slice(0, sourceDuration.index).trim() : source;
+  const fromPrice = looksLikePriceUnit(fromText);
+  const toPrice = looksLikePriceUnit(toText);
+  const from = parseQuantityUnit(fromText);
+  if (!fromPrice && !from) return false;
+  if (!toText) return !duration && !gcv;
+  if (fromPrice && toPrice && !duration) return true;
+  if (fromPrice || toPrice) return false;
+  const typedTo = parseQuantityUnit(toText);
+  if (!from || !typedTo) return false;
+  const to = from.per !== null && !from.power && typedTo.per === null ? { ...typedTo, per: from.per } : typedTo;
+  const amountAndRate = (from.per === null) !== (to.per === null);
+  const amountAndPower = from.dimension === "energy" && to.dimension === "energy" && amountAndRate && (from.power || to.power);
+  if (amountAndPower && !duration) return true;
+  if (amountAndRate !== Boolean(duration) || (duration && !amountAndPower)) return false;
+  if (from.dimension !== to.dimension && statedGcv === null && gcv) return false;
+  return true;
+}
+
+/** Whether `raw` looks like a price conversion (`78 p/th in eur/mwh`) even without units loaded. */
+export function looksLikePriceConversionQuery(raw: string): boolean {
+  const text = canonicalConversion(normalizeTyped(raw).trim());
+  const number = readNumber(text);
+  if (!number) return false;
+  const parts = text.slice(number.length).trim().split(CONNECTOR);
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  return looksLikePriceUnit(parts[0]) && looksLikePriceUnit(parts[1]);
+}
+
+function parseQuantityUnit(raw: string): Quantity | null {
+  let text = spelledOut(raw.trim()).replace(/\s+per\s+/g, "/").replace(/\s+/g, "");
+  if (text === "mw" || text === "兆瓦") return { dimension: "energy", code: "MWh", per: 1, power: true };
+  if (text === "gw" || text === "吉瓦") return { dimension: "energy", code: "GWh", per: 1, power: true };
+  let per: number | null = null;
+  const slash = text.lastIndexOf("/");
+  if (slash > 0) {
+    const hours = PER_ALIASES[text.slice(slash + 1)];
+    if (hours === undefined) return null;
+    per = hours;
+    text = text.slice(0, slash);
+  } else {
+    const zh = /^(.+?)每(天|日|小时)$/.exec(text);
+    if (zh) {
+      per = PER_ALIASES[zh[2]];
+      text = zh[1];
+    }
+  }
+  const energy = ENERGY_ALIASES[text];
+  if (energy) return { dimension: "energy", code: energy, per };
+  const volume = VOLUME_ALIASES[text];
+  if (volume) return { dimension: "volume", code: volume, per };
+  return null;
+}
+
+function looksLikePriceUnit(raw: string): boolean {
+  const text = raw.trim().replace(/\s+/g, "");
+  const upper = text.toUpperCase();
+  if (
+    upper === "P/TH" ||
+    upper === "PENCE/THERM" ||
+    upper === "GBX/TH" ||
+    upper === "$/MMBTU" ||
+    upper === "€/MWH" ||
+    upper === "CAD/GJ"
+  ) {
+    return true;
+  }
+  const slash = text.indexOf("/");
+  if (slash <= 0) return false;
+  const money = MONEY_ALIASES[text.slice(0, slash).toLowerCase()];
+  const energy = ENERGY_ALIASES[text.slice(slash + 1).toLowerCase()];
+  return Boolean(money && energy);
+}
+
+/**
  * The conversion `raw` asks for, or null when it is not clearly one. `raw` reads
- * `<number> <unit> to <unit>`, optionally with `at <kWh/m³>` for a volume.
+ * `<number> <unit> to <unit>`, optionally with `at <kWh/m³>` for a volume or an explicit
+ * duration for energy ↔ power. A recognised conversion missing a target or duration gets guidance.
  */
 export function convertQuery(
   raw: string,
@@ -228,28 +331,58 @@ export function convertQuery(
   }
   const number = readNumber(text);
   if (!number) return null;
-  const rest = text.slice(number.length).trim();
-  const parts = rest.split(CONNECTOR);
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
-  const [fromText, toText] = parts;
+  const rest = text
+    .slice(number.length)
+    .trim()
+    .replace(/\s*(?:等于多少|是多少|相当于多少|(?:怎么|如何)?(?:换算|转换)(?:一下)?|换算|转换)$/, " to");
+  const targetDuration = DURATION.exec(rest);
+  const parts = (targetDuration ? rest.slice(0, targetDuration.index) : rest).concat(" ").split(CONNECTOR);
+  if (parts.length > 2) return null;
+  const [source, toText = ""] = parts.map((part) => part.trim());
+  const sourceDuration = DURATION.exec(source);
+  if (sourceDuration && targetDuration) return null;
+  const duration = sourceDuration ?? targetDuration;
+  const fromText = sourceDuration ? source.slice(0, sourceDuration.index).trim() : source;
   const value = number.value;
 
   const fromPrice = priceUnit(fromText, reference);
   const toPrice = priceUnit(toText, reference);
-  if (fromPrice && toPrice) return convertPrice(value, fromPrice, toPrice, reference, fx);
+  const from = quantityUnit(fromText, reference);
+  const input = { value, unit: fromPrice ? deskUnitLabel(fromPrice.label) : from ? quantityLabel(from) : "" };
+  if (!toText && input.unit && !duration && !gcv) {
+    return { kind: fromPrice ? "price" : "energy", input, value: null, unit: "", notes: [
+      { key: "answer.convert.target_required", values: {} },
+    ] };
+  }
+  if (fromPrice && toPrice && !duration) return convertPrice(value, fromPrice, toPrice, reference, fx);
   if (fromPrice || toPrice) return null;
 
-  const from = quantityUnit(fromText, reference);
   const typedTo = quantityUnit(toText, reference);
   if (!from || !typedTo) return null;
   // "800 GWh/d in MMBtu" asks for the same rate in MMBtu (MMBtu/d); an amount still converts
   // only to an amount ("800 GWh in MMBtu/d" gives no answer).
   const to = from.per !== null && !from.power && typedTo.per === null ? { ...typedTo, per: from.per } : typedTo;
-  if ((from.per === null) !== (to.per === null)) return null;
-  const rateFactor = from.per === null || to.per === null ? 1 : to.per / from.per;
+  const amountAndRate = (from.per === null) !== (to.per === null);
+  const amountAndPower = from.dimension === "energy" && to.dimension === "energy"
+    && amountAndRate && (from.power || to.power);
+  if (amountAndPower && !duration) {
+    return { kind: "energy", input, value: null, unit: quantityLabel(to), notes: [
+      { key: "answer.convert.duration_required", values: {} },
+    ] };
+  }
+  if (amountAndRate !== Boolean(duration) || (duration && !amountAndPower)) return null;
+  const durationValue = duration ? parseNumber(duration[1]) : null;
+  const hours = duration && durationValue !== null
+    ? durationValue * (/^(?:d|days?|天|日)$/i.test(duration[2]) ? 24 : 1) : null;
+  if (duration && (hours === null || !Number.isFinite(hours) || hours <= 0)) {
+    return { kind: "energy", input, value: null, unit: quantityLabel(to), notes: [
+      { key: "answer.convert.duration_positive", values: {} },
+    ] };
+  }
+  const rateFactor = hours !== null ? (from.per === null ? 1 / hours : hours)
+    : from.per === null || to.per === null ? 1 : to.per / from.per;
   const base = (quantity: Quantity) =>
     quantity.dimension === "energy" ? reference.energy_in_mwh[quantity.code] : reference.volume_in_m3[quantity.code];
-  const input = { value, unit: quantityLabel(from) };
   if (from.dimension === to.dimension) {
     const factor = (base(from) / base(to)) * rateFactor;
     return {
@@ -257,7 +390,10 @@ export function convertQuery(
       input,
       value: value * factor,
       unit: quantityLabel(to),
-      notes: [factorLine(input.unit, factor, quantityLabel(to))],
+      notes: [
+        ...(hours === null ? [] : [{ key: "answer.convert.duration_used", values: { hours } }]),
+        factorLine(input.unit, factor, quantityLabel(to)),
+      ],
     };
   }
   if (statedGcv === null && gcv) return null;

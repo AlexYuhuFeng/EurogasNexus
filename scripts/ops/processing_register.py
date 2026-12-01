@@ -41,6 +41,8 @@ def facts() -> dict[str, str]:
         )
     if _flag("EUROGAS_NEXUS_GATEWAY_AUTH_ENABLED"):
         identity.append("authenticating gateway in the firm's network (SAML/Kerberos/agent)")
+    if _flag("EUROGAS_NEXUS_LOCAL_ACCOUNTS"):
+        identity.append("local accounts with scrypt passwords and TOTP MFA")
     identity.append("identity keys issued by administrators")
     llm = (
         "Enabled: alert explanations are sent to the configured external model provider; "
@@ -70,7 +72,8 @@ def render(controller: str, contact: str) -> str:
         (
             "Purposes",
             "Access control and accountability for staff using a trading decision-support system; "
-            "record-keeping of decisions under REMIT, MAR and, where applicable, MiFID II",
+            "record-keeping of decisions under REMIT / REMIT II, MAR and, where applicable, "
+            "MiFID II",
         ),
         ("Data subjects", "Employees and contractors of the firm with access to the system"),
         (
@@ -106,10 +109,11 @@ def render(controller: str, contact: str) -> str:
         ),
         (
             "Security measures",
-            "Role-based access, per-route permissions, data and book scopes, four-eyes on "
-            "decisions, audit trail, TLS in transit, server-side secrets, signed releases with "
-            "SBOMs; encryption at "
-            "rest of database and backups provided by the deployment",
+            "Role-based access, per-route permissions, ORM book isolation and data scopes, "
+            "TOTP MFA, dual control, four-eyes on decisions, hash-chained tamper-evident audit "
+            "trail, Cache-Control: no-store on secret endpoints, TLS in transit, MultiFernet "
+            "server-side secrets, signed/attested releases with SBOMs; encryption at rest of "
+            "database and backups provided by the deployment",
         ),
         (
             "Lawful basis",

@@ -131,6 +131,19 @@ test("the Access Center uses the declared catalogue and key calls, not ad-hoc on
   assert.match(panel, /access\.key\.issued_once/);
   assert.equal(/localStorage/.test(panel), false);
   assert.equal(/sessionStorage/.test(panel), false);
+
+  // Scopes are grouped by declared family with the wildcard label, a clear toolbar, and DS Buttons.
+  assert.match(panel, /scopeFamilyRows\(scopeCatalogue\)/);
+  assert.match(panel, /access\.grant\.wildcard/);
+  assert.match(panel, /access-key-scope-toolbar/);
+  assert.match(panel, /<Button[\s\S]*?variant="primary"[\s\S]*?access\.key\.issue/);
+  assert.match(panel, /<Button[\s\S]*?variant="danger"[\s\S]*?access\.revoke/);
+
+  const css = readWebSource("styles/design-system.css");
+  assert.match(css, /\.access-key-create\s*\{/);
+  assert.match(css, /\.access-key-form\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(css, /\.access-key-scope-grid\s*\{/);
+  assert.match(css, /\.access-key-scope:has\(input:checked\)\s*\{/);
 });
 
 test("a governed refusal is rendered as an outcome, not as a transport failure", () => {

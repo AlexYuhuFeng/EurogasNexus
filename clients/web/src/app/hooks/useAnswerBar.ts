@@ -45,23 +45,57 @@ const LIVE_ANSWER_MIN_GAP_MS = 1_000;
 interface Reference {
   units: UnitsReferenceDTO | null;
   fx: FxHeld | null;
+  unitsLoading: boolean;
+  fxLoading: boolean;
 }
 
-let referencePromise: Promise<Reference> | null = null;
+let unitsPromise: Promise<UnitsReferenceDTO | null> | null = null;
+let fxPromise: Promise<FxHeld | null> | null = null;
+let cachedUnits: UnitsReferenceDTO | null = null;
+let cachedFx: FxHeld | null = null;
 
-/** The units authority's factors and the held ECB rates, read once per session. */
-function loadReference(): Promise<Reference> {
-  if (!referencePromise) {
-    referencePromise = Promise.all([
-      api.ontology().then((response) => response.data.units ?? null).catch(() => null),
-      api.priceConversion(1, "EUR/MWh", "ECB").then((response) => fxHeldFrom(response.data)).catch(() => null),
-    ]).then(([units, fx]) => {
-      // A failed read is tried again next time the bar opens, not remembered as empty.
-      if (!units) referencePromise = null;
-      return { units, fx };
-    });
+/** The units authority's factors, read once per session and retried on open if failed. */
+export function loadUnitsReference(): Promise<UnitsReferenceDTO | null> {
+  if (!unitsPromise) {
+    unitsPromise = api
+      .ontology()
+      .then((response) => response.data.units ?? null)
+      .catch(() => null)
+      .then((units) => {
+        if (units) cachedUnits = units;
+        else unitsPromise = null;
+        return units;
+      });
   }
-  return referencePromise;
+  return unitsPromise;
+}
+
+/** The held ECB rates, read once per session and retried on open if failed. */
+export function loadFxReference(): Promise<FxHeld | null> {
+  if (!fxPromise) {
+    fxPromise = api
+      .priceConversion(1, "EUR/MWh", "ECB")
+      .then((response) => fxHeldFrom(response.data))
+      .catch(() => null)
+      .then((fx) => {
+        if (fx) cachedFx = fx;
+        else fxPromise = null;
+        return fx;
+      });
+  }
+  return fxPromise;
+}
+
+/** Reset cached reference promises and values (for tests). */
+export function resetAnswerBarReferences(): void {
+  unitsPromise = null;
+  fxPromise = null;
+  cachedUnits = null;
+  cachedFx = null;
+}
+
+export function peekAnswerBarReferences(): { units: UnitsReferenceDTO | null; fx: FxHeld | null } {
+  return { units: cachedUnits, fx: cachedFx };
 }
 
 const readCache = new Map<string, { at: number; value: Promise<unknown>; settled: boolean }>();
@@ -199,7 +233,12 @@ export function useAnswerBar({
   open, query, glossary, permissions, language, liveStamp = null, streaming = false, liveQuotes,
 }: AnswerBarOptions): AnswerBarController {
   const aiOn = useAiAvailability().available;
-  const [reference, setReference] = useState<Reference>({ units: null, fx: null });
+  const [reference, setReference] = useState<Reference>(() => ({
+    units: cachedUnits,
+    fx: cachedFx,
+    unitsLoading: false,
+    fxLoading: false,
+  }));
   const [lookupState, setLookupState] = useState<LookupState>({ status: "idle" });
   const [askState, setAskState] = useState<AskState>({ status: "idle" });
   /** Bumped to read a live answer again; it belongs to the query it was bumped for. */
@@ -221,7 +260,18 @@ export function useAnswerBar({
   useEffect(() => {
     if (!marketAllowed || (!open && !signedIn)) return;
     let live = true;
-    void loadReference().then((loaded) => { if (live) setReference(loaded); });
+    if (!cachedUnits) {
+      setReference((current) => (current.units || current.unitsLoading ? current : { ...current, unitsLoading: true }));
+    }
+    if (!cachedFx) {
+      setReference((current) => (current.fx || current.fxLoading ? current : { ...current, fxLoading: true }));
+    }
+    void loadUnitsReference().then((units) => {
+      if (live) setReference((current) => ({ ...current, units, unitsLoading: false }));
+    });
+    void loadFxReference().then((fx) => {
+      if (live) setReference((current) => ({ ...current, fx, fxLoading: false }));
+    });
     // Warm the Today read when the bar opens: a hub, storage or Norway then answers as typed.
     if (open) void shared("today", () => api.deskToday().then((r) => r.data)).catch(() => undefined);
     return () => { live = false; };
@@ -233,8 +283,16 @@ export function useAnswerBar({
   const zh = language.toLowerCase().startsWith("zh");
 
   const route = useMemo(
-    () => routeQuery(query, { units: reference.units, fx: reference.fx, glossary, bookAllowed, zh }),
-    [query, reference, glossary, bookAllowed, zh],
+    () => routeQuery(query, {
+      units: reference.units,
+      fx: reference.fx,
+      unitsLoading: marketAllowed && reference.unitsLoading,
+      fxLoading: marketAllowed && reference.fxLoading,
+      glossary,
+      bookAllowed,
+      zh,
+    }),
+    [query, reference, marketAllowed, glossary, bookAllowed, zh],
   );
   const instant = useMemo(() => instantAnswer(route), [route]);
   const key = route.tier === 2 ? intentKey(route.intent) : null;

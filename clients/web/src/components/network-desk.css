@@ -267,9 +267,23 @@
   }
 
   .capacity-in-panel .capacity-command-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
-    gap: var(--ds-space-1);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .capacity-in-panel .capacity-command-bar input {
+    flex: 1 0 100%;
+    min-width: 0;
+    height: var(--ds-control);
+  }
+
+  .capacity-in-panel .capacity-command-bar select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: var(--ds-control);
   }
 
   .capacity-in-panel .capacity-kpi-strip {
@@ -422,11 +436,13 @@
     }
 
     .cockpit-app.workspace-network .workspace-page-header [role="tablist"] {
-      flex: 0 1 auto;
+      flex: 1 1 auto;
       min-width: 0;
       margin: 0;
       padding: 0;
       border-bottom: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
 
     .cockpit-app.workspace-network .workspace-page-header [role="tab"] {
@@ -448,21 +464,22 @@
       text-overflow: ellipsis;
     }
 
-    /* The context line shares the tab row: the gas day, short, and the one freshness button. */
+    /* Keep the context line in normal flow under the tab strip so it never covers the tabs on a
+       390px phone viewport. */
     .cockpit-app.workspace-network .market-context-strip {
-      position: absolute;
-      z-index: 5;
-      top: 0;
-      right: var(--ds-space-3);
+      position: static;
       display: flex;
       align-items: center;
-      gap: var(--ds-space-1);
+      justify-content: space-between;
+      gap: var(--ds-space-2);
       flex-wrap: nowrap;
-      height: var(--ds-control-touch);
-      max-width: 52%;
+      min-height: var(--ds-control);
+      width: 100%;
+      max-width: none;
       margin: 0;
-      padding: 0;
+      padding: var(--ds-space-1) var(--ds-space-3);
       border: 0;
+      border-bottom: 1px solid var(--ds-border-subtle);
       background: transparent;
     }
 
@@ -653,10 +670,6 @@
 
     .network-panel-body {
       padding: var(--ds-space-2);
-    }
-
-    .capacity-in-panel .capacity-command-bar {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
   }
   /* A period reads on two lines rather than being cut at the panel's edge. */

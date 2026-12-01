@@ -53,6 +53,28 @@ interface PortfolioDecisionModelParams {
   autoOptimize?: boolean;
 }
 
+export function poolInputBlockersFor(input: {
+  runtimeStore: ReturnType<typeof runtimeStoreStatus>;
+  runtimeDbReady: boolean;
+  initialWorkspaceLoadPending: boolean;
+  optionBlockers?: readonly string[] | null;
+  hasOptimizationRequest: boolean;
+  t: (key: string) => string;
+}): string[] {
+  const blockers: string[] = [];
+  if (input.runtimeStore === "unknown") {
+    if (!input.initialWorkspaceLoadPending) blockers.push(input.t("home.blocker_runtime_unknown"));
+  } else if (!input.runtimeDbReady) {
+    blockers.push(input.t("home.blocker_runtime_db"));
+  }
+  blockers.push(...(input.optionBlockers ?? []));
+  // One governed input is the draft's own financing-rate fallback: while neither the draft nor
+  // a saved contract records a rate, the optimiser has no request to send and says so here
+  // instead of calculating an early-cash term from a rate nobody entered.
+  if (!input.hasOptimizationRequest) blockers.push(input.t("scenario.financing_rate_unknown"));
+  return blockers;
+}
+
 export function usePortfolioDecisionModel({
   api,
   contract,
@@ -297,17 +319,18 @@ export function usePortfolioDecisionModel({
       selectedRouteId,
     ],
   );
-  const poolInputBlockers = useMemo(() => {
-    const blockers: string[] = [];
-    if (runtimeStore === "unknown") blockers.push(t("home.blocker_runtime_unknown"));
-    else if (!runtimeDbReady) blockers.push(t("home.blocker_runtime_db"));
-    blockers.push(...(api.resourcePoolOptions?.blockers ?? []));
-    // One governed input is the draft's own financing-rate fallback: while neither the draft nor
-    // a saved contract records a rate, the optimiser has no request to send and says so here
-    // instead of calculating an early-cash term from a rate nobody entered.
-    if (resourcePoolOptimizationRequest === null) blockers.push(t("scenario.financing_rate_unknown"));
-    return blockers;
-  }, [api.resourcePoolOptions, resourcePoolOptimizationRequest, runtimeDbReady, runtimeStore, t]);
+  const initialWorkspaceLoadPending = api.workspaceLoading && api.workspaceLoadsCommitted === 0;
+  const poolInputBlockers = useMemo(
+    () => poolInputBlockersFor({
+      runtimeStore,
+      runtimeDbReady,
+      initialWorkspaceLoadPending,
+      optionBlockers: api.resourcePoolOptions?.blockers,
+      hasOptimizationRequest: resourcePoolOptimizationRequest !== null,
+      t,
+    }),
+    [api.resourcePoolOptions, initialWorkspaceLoadPending, resourcePoolOptimizationRequest, runtimeDbReady, runtimeStore, t],
+  );
   const commercialDiagnostics = useMemo(
     () => buildCommercialDiagnostics({
       poolInputBlockers,

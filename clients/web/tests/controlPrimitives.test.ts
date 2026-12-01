@@ -494,4 +494,29 @@ test("Today: an all-simulated page says it once and drops the per-figure marker;
   assert.match(all, /today\.as_of\(gasDay=15 Nov,front=Dec-26\)/);
   // The outage says since when it is out; no news age on a standing limit state.
   assert.match(all, /today\.needs\.since\(when=/);
+
+  // When composed in MarketCockpit, even before marketContext answers (projection === null),
+  // MarketContextStrip + TodayScreen(headInStrip=true) renders exactly one headline and action row.
+  const { MarketContextStrip } = await load<typeof import("../src/components/MarketContextStrip.tsx")>("/src/components/MarketContextStrip.tsx");
+  const { TodayHeadline, TodayHeadActions } = await load<typeof import("../src/components/TodayScreen.tsx")>("/src/components/TodayScreen.tsx");
+  const composed = render(
+    h(
+      React.Fragment,
+      null,
+      h(
+        MarketContextStrip,
+        {
+          projection: null,
+          t,
+          variant: "line",
+          controls: h(TodayHeadline, { today: todayFixture(), language: "en", t }),
+        },
+        h(TodayHeadActions, { t, loading: false, onOpenBrief: () => undefined, onRefresh: () => undefined }),
+      ),
+      h(TodayScreen, { ...props, today: todayFixture(), headInStrip: true }),
+    ),
+  );
+  assert.equal((composed.match(/data-today-headline=/g) ?? []).length, 1);
+  assert.equal((composed.match(/class="today-head"/g) ?? []).length, 0);
+  assert.equal((composed.match(/class="today-head-actions"/g) ?? []).length, 1);
 });

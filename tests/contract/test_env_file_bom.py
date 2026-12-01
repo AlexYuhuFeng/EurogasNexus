@@ -1,4 +1,4 @@
-"""A byte-order mark must never make a configuration setting disappear.
+r"""A byte-order mark must never make a configuration setting disappear.
 
 Why this test exists
 --------------------
@@ -93,7 +93,7 @@ def test_the_resolved_environment_is_identical_with_and_without_a_bom(tmp_path, 
 
 
 def test_a_bom_inside_a_key_is_refused_rather_than_dropped(tmp_path, loader) -> None:
-    """Fail closed on a stray mark the file prefix rule cannot explain.
+    r"""Fail closed on a stray mark the file prefix rule cannot explain.
 
     The second line carries a real U+FEFF character, not the four characters
     backslash-u-f-e-f-f. Encoding an explicit ``"\\ufeff"`` escape in a source file is

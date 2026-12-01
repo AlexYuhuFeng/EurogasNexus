@@ -704,6 +704,8 @@ def check_publication(session, item: WatchedPublication, *, fetch: Fetcher, now:
 
 def _check_document(session, row, item: WatchedPublication, *, fetch: Fetcher,
                     now: datetime) -> CheckOutcome:
+    from urllib.parse import urlsplit
+
     from eurogas_nexus.db.repositories.raw_archive import store_payload_content
 
     parser = PARSERS[item.parser]
@@ -721,11 +723,19 @@ def _check_document(session, row, item: WatchedPublication, *, fetch: Fetcher,
         except parser.uncertain as exc:
             return _needs_person(session, row, item, now=now, digest=_sha(page.body),
                                  url=item.url, why=str(exc))
-        if document_url.split("/")[2] != item.url.split("/")[2]:
-            # The document is on another host: its own robots.txt is read first too.
-            allowed, why = robots_allows(fetch, document_url, user_agent=PUBLICATION_USER_AGENT)
-            if not allowed:
-                return _unreachable(session, row, item, why, now)
+        doc_parts = urlsplit(document_url)
+        item_parts = urlsplit(item.url)
+        if (
+            doc_parts.scheme.lower() != "https"
+            or doc_parts.username is not None
+            or doc_parts.password is not None
+            or not doc_parts.hostname
+            or doc_parts.hostname.lower() != (item_parts.hostname or "").lower()
+            or doc_parts.port != item_parts.port
+        ):
+            return _unreachable(
+                session, row, item, "document URL must stay on publisher HTTPS origin", now
+            )
     headers: dict[str, str] = {}
     if row.document_url == document_url:
         if row.etag:
@@ -1084,7 +1094,12 @@ def _consent_line(session, item: WatchedPublication) -> str | None:
     return f"consent withdrawn on {withdrawn:%Y-%m-%d}" if withdrawn else consent.line()
 
 
-def _venue_days(session, rows: dict[str, Any]) -> list[_VenueDays]:
+def _venue_days(
+    session,
+    rows: dict[str, Any],
+    *,
+    include_consented: bool = True,
+) -> list[_VenueDays]:
     """The hand file's venues with every fetched exchange calendar laid over them.
 
     For each year a fetched calendar covers, its closed days replace the hand file's; a day the
@@ -1107,6 +1122,8 @@ def _venue_days(session, rows: dict[str, Any]) -> list[_VenueDays]:
         out[venue.code] = days
     for item in WATCHED_PUBLICATIONS:
         if not item.calendar_venue or item.verdict not in FETCHED_VERDICTS:
+            continue
+        if item.verdict == CONSENTED and not include_consented:
             continue
         row = rows.get(item.publication_id)
         if row is None or not row.record or "closed" not in row.record:
@@ -1184,8 +1201,17 @@ def effective_trading_calendar(session=None):
                            source_path=hand.source_path, notes=list(hand.notes))
 
 
+def _consented_access_allowed(principal) -> bool:
+    if principal is None:
+        return True
+    from eurogas_nexus.security.identity import is_anonymous
+
+    return not is_anonymous(principal)
+
+
 def calendar_items(session, *, now: datetime, days: int = 60,
-                   allowed_publishers: set[str] | None = None) -> list[dict[str, Any]]:
+                   allowed_publishers: set[str] | None = None,
+                   principal=None) -> list[dict[str, Any]]:
     """The desk's calendar from now to ``days`` ahead (see the module text), soonest first."""
 
     from eurogas_nexus.application.tariff_book import list_notices
@@ -1194,8 +1220,9 @@ def calendar_items(session, *, now: datetime, days: int = 60,
     now = _aware(now)
     end = now + timedelta(days=days)
     items: list[dict[str, Any]] = []
+    include_consented = _consented_access_allowed(principal)
     rows = {row.publication_id: row for row in session.query(WatchedPublicationRecord).all()}
-    for venue in _venue_days(session, rows):
+    for venue in _venue_days(session, rows, include_consented=include_consented):
         for day, (what, source) in sorted(venue.closed.items()):
             at = datetime.combine(day, time(0), tzinfo=UTC)
             if now - timedelta(days=1) <= at <= end and day.weekday() < 5:
@@ -1286,32 +1313,39 @@ def calendar_items(session, *, now: datetime, days: int = 60,
                                       changed_at=_aware(entsog_row.last_changed_at_utc)),
                 })
     # Slot and auction offers an operator published, fetched under its consent (in force).
-    from eurogas_nexus.application.publisher_consents import withdrawn_on
+    if include_consented:
+        from eurogas_nexus.application.publisher_consents import withdrawn_on
 
-    for item in WATCHED_PUBLICATIONS:
-        if item.parser not in NOTICE_SOURCES:
-            continue
-        row = rows.get(item.publication_id)
-        if withdrawn_on(session, item.consent_publisher) is not None:
-            continue
-        for notice in list_notices(session, now_utc=now, days=days, kind="lng_slot",
-                                   publisher_id=item.publication_id):
-            if notice.get("state", "open") != "open":
+        for item in WATCHED_PUBLICATIONS:
+            if item.parser not in NOTICE_SOURCES:
                 continue
-            items.append({
-                "key": f"slot:{notice['notice_key']}",
-                "kind": "slot_offer",
-                "at": notice["opens_at_utc"],
-                "title": notice["title"],
-                "hubs": list(item.hubs),
-                "offers_from": notice.get("offers_from"),
-                "offers_to": notice.get("offers_to"),
-                "facility_id": notice.get("facility_id"),
-                "source": _source(item, basis="fetched", url=notice.get("source_url"),
-                                  fetched_at=_aware(row.last_fetched_at_utc) if row else None,
-                                  changed_at=_aware(row.last_changed_at_utc) if row else None,
-                                  consent=_consent_line(session, item)),
-            })
+            if (
+                allowed_publishers is not None
+                and item.tariff_publisher_id
+                and item.tariff_publisher_id not in allowed_publishers
+            ):
+                continue
+            row = rows.get(item.publication_id)
+            if withdrawn_on(session, item.consent_publisher) is not None:
+                continue
+            for notice in list_notices(session, now_utc=now, days=days, kind="lng_slot",
+                                       publisher_id=item.publication_id):
+                if notice.get("state", "open") != "open":
+                    continue
+                items.append({
+                    "key": f"slot:{notice['notice_key']}",
+                    "kind": "slot_offer",
+                    "at": notice["opens_at_utc"],
+                    "title": notice["title"],
+                    "hubs": list(item.hubs),
+                    "offers_from": notice.get("offers_from"),
+                    "offers_to": notice.get("offers_to"),
+                    "facility_id": notice.get("facility_id"),
+                    "source": _source(item, basis="fetched", url=notice.get("source_url"),
+                                      fetched_at=_aware(row.last_fetched_at_utc) if row else None,
+                                      changed_at=_aware(row.last_changed_at_utc) if row else None,
+                                      consent=_consent_line(session, item)),
+                })
     for item in WATCHED_PUBLICATIONS:
         row = rows.get(item.publication_id)
         if row is not None and row.state == "needs_confirmation":
@@ -1382,8 +1416,18 @@ def queue_deadline_notifications(session, *, now: datetime) -> int:
 # --------------------------------------------------------------------------- status
 
 
-def source_row(item: WatchedPublication, row, *, now: datetime, session=None) -> dict[str, Any]:
+def source_row(
+    item: WatchedPublication,
+    row,
+    *,
+    now: datetime,
+    session=None,
+    principal=None,
+) -> dict[str, Any]:
     state = row.state if row is not None else (unfetched_state(item) or "never_fetched")
+    hide_consented_summary = (
+        item.verdict == CONSENTED and not _consented_access_allowed(principal)
+    )
     out = item.to_json() | {
         "state": state,
         "detail": (row.detail if row is not None else "") or "",
@@ -1402,7 +1446,11 @@ def source_row(item: WatchedPublication, row, *, now: datetime, session=None) ->
         else None,
         "consent_line": _consent_line(session, item) if session is not None else (
             _consent_line(None, item)),
-        "record_summary": _summary(row.record) if row is not None and row.record else None,
+        "record_summary": (
+            None
+            if hide_consented_summary
+            else (_summary(row.record) if row is not None and row.record else None)
+        ),
     }
     if item.hand_venue:
         calendar = _hand_calendar()
@@ -1439,14 +1487,22 @@ def _summary(record: dict) -> dict[str, Any]:
     return {"kind": "other"}
 
 
-def source_status(session, *, now: datetime) -> list[dict[str, Any]]:
+def source_status(session, *, now: datetime, principal=None) -> list[dict[str, Any]]:
     """Every watched publication with its terms, state and times (the administrators' list)."""
 
     from eurogas_nexus.db.models import WatchedPublicationRecord
 
     rows = {row.publication_id: row for row in session.query(WatchedPublicationRecord).all()}
-    return [source_row(item, rows.get(item.publication_id), now=now, session=session)
-            for item in WATCHED_PUBLICATIONS]
+    return [
+        source_row(
+            item,
+            rows.get(item.publication_id),
+            now=now,
+            session=session,
+            principal=principal,
+        )
+        for item in WATCHED_PUBLICATIONS
+    ]
 
 
 __all__ = [

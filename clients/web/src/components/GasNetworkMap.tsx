@@ -38,7 +38,7 @@ import {
 import { lineMatters, NO_ROUTES_MATTER, type RoutesThatMatter } from "@/app/routeEmphasis";
 import { warmMapAssets } from "@/app/mapAssetWarmup";
 import { periodFraction, splitAtFraction, type DisruptionMark, type ProposalLine } from "@/app/mapBookRelevance";
-import { cameraMotion, drawInDuration, easeOut, prefersReducedMotion } from "@/app/mapMotion";
+import { cameraMotion, easeOut, prefersReducedMotion } from "@/app/mapMotion";
 import {
   type BookFlowLine,
   compactMwhPerDay,
@@ -81,6 +81,8 @@ import { plainDecimal } from "@/app/time/valueFormat";
 import { useInstantFormatter } from "@/app/time/useInstant";
 import { Icon } from "@/components/ui/Icon";
 import { useMapScene } from "@/components/mapScene/useMapScene";
+import { useBookOpportunityLayers } from "@/components/mapScene/useBookOpportunityLayers";
+import { upsertSource, type FeatureCollectionData } from "@/components/mapScene/mapGeoJsonSource";
 import {
   BORDER_FLOWS_BELOW_ZOOM,
   borderFlows,
@@ -320,31 +322,6 @@ function focusOn(map: MapLibreMap, center: [number, number], zoom: number): void
   if (prefersReducedMotion()) map.jumpTo(target);
   // The design system's map motion (--ds-duration-map, --ds-ease-out).
   else map.flyTo({ ...target, ...cameraMotion(), essential: false });
-}
-
-type FeatureCollectionData = Parameters<GeoJSONSource["setData"]>[0];
-
-/** What each source last drew, so an update that changes nothing sends nothing to the map. */
-const drawnSources = new WeakMap<MapLibreMap, Map<string, string>>();
-
-/**
- * Add a source, or update it in place: a diff applied to the existing source (no layer
- * teardown, so selection, camera and open cards stay). A source whose data did not change is
- * not touched: a revalidation that found nothing new redraws nothing.
- */
-function upsertSource(map: MapLibreMap, id: string, data: FeatureCollectionData): boolean {
-  const drawn = drawnSources.get(map) ?? new Map<string, string>();
-  drawnSources.set(map, drawn);
-  const text = typeof data === "string" ? data : JSON.stringify(data);
-  const source = map.getSource(id) as GeoJSONSource | undefined;
-  if (source) {
-    if (drawn.get(id) !== text) source.setData(data);
-    drawn.set(id, text);
-    return false;
-  }
-  map.addSource(id, { type: "geojson", data });
-  drawn.set(id, text);
-  return true;
 }
 
 function resolveEffectiveTheme(themeMode: GasNetworkMapProps["themeMode"]): "light" | "dark" {
@@ -1766,108 +1743,19 @@ export function GasNetworkMap({
   }, [activeLayers, bookFlows, effectiveTheme, mapReady, view]);
 
 
-  // Disruptions touching the book (book view only): a quiet mark each; the ones active and
-  // touching our contracts pulse slowly (the map's only loop; a still ring under reduced
-  // motion, in CSS). Selecting one opens its callout.
-  const selectDisruptionRef = useRef(onSelectDisruption);
-  selectDisruptionRef.current = onSelectDisruption;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || view !== "book") return;
-    const markers = bookDisruptions.map((mark) => {
-      const element = document.createElement("button");
-      element.type = "button";
-      element.className = `map-disruption${mark.pulse ? " is-pulse" : ""}${mark.active ? " is-active" : " is-scheduled"}`;
-      element.setAttribute("aria-label", t("map.book.disruption_mark"));
-      element.dataset.eventId = mark.id;
-      element.innerHTML = '<span class="map-disruption-ring" aria-hidden="true"></span><span class="map-disruption-dot" aria-hidden="true"></span>';
-      element.addEventListener("click", (event) => {
-        event.stopPropagation();
-        selectDisruptionRef.current?.(mark.id);
-      });
-      return new Marker({ element, anchor: "center" }).setLngLat(toMapCoordinates(mark.at[0], mark.at[1])).addTo(map);
-    });
-    return () => markers.forEach((marker) => marker.remove());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookDisruptions, mapReady, view]);
-
-  // Re-route and locational alternatives (book view): the current way dimmed, the proposed
-  // one highlighted, with its benefit on the line. The proposed line draws in once (at most
-  // 600 ms, the map's motion tokens) when it first shows or is selected; at once under
-  // reduced motion.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const colour = SITUATION_COLOURS[effectiveTheme].opportunity;
-    const muted = effectiveTheme === "dark" ? "#a1a1aa" : "#71717a";
-    const shown = view === "book" ? bookProposals : [];
-    const lineData = (share: number) => ({
-      type: "FeatureCollection" as const,
-      features: shown.flatMap((line) => {
-        const proposed = share >= 1 ? line.proposed : splitAtFraction(line.proposed, share).done;
-        return [
-          ...(line.current.length > 1
-            ? [{
-                type: "Feature" as const,
-                properties: { id: line.id, opportunity_id: line.opportunityId, part: "current" },
-                geometry: { type: "LineString" as const, coordinates: line.current.map(([lon, lat]) => toMapCoordinates(lon, lat)) },
-              }]
-            : []),
-          ...(proposed.length > 1
-            ? [{
-                type: "Feature" as const,
-                properties: { id: line.id, opportunity_id: line.opportunityId, part: "proposed" },
-                geometry: { type: "LineString" as const, coordinates: proposed.map(([lon, lat]) => toMapCoordinates(lon, lat)) },
-              }]
-            : []),
-        ];
-      }),
-    });
-    if (upsertSource(map, "book-proposals", lineData(1))) {
-      map.addLayer({
-        id: "book-proposal-current",
-        type: "line",
-        source: "book-proposals",
-        filter: ["==", ["get", "part"], "current"],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": muted, "line-width": 3, "line-opacity": 0.45 },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-      map.addLayer({
-        id: "book-proposal-lines",
-        type: "line",
-        source: "book-proposals",
-        filter: ["==", ["get", "part"], "proposed"],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": colour, "line-width": 4.5, "line-opacity": 0.95 },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-      map.on("click", "book-proposal-lines", (event) => {
-        const id = event.features?.[0]?.properties?.opportunity_id;
-        if (id) selectOpportunityRef.current?.(String(id));
-      });
-    }
-    map.setPaintProperty("book-proposal-current", "line-color", muted);
-    map.setPaintProperty("book-proposal-lines", "line-color", colour);
-    const source = map.getSource("book-proposals") as GeoJSONSource;
-    const duration = drawInDuration();
-    let frame = 0;
-    if (duration > 0 && shown.length) {
-      const started = performance.now();
-      const step = (time: number) => {
-        const share = Math.min(1, (time - started) / duration);
-        source.setData(lineData(easeOut(share)));
-        if (share < 1) frame = requestAnimationFrame(step);
-      };
-      source.setData(lineData(0));
-      frame = requestAnimationFrame(step);
-    } else {
-      source.setData(lineData(1));
-    }
-    // The benefit on the line is a label in the map's one label layer.
-    return () => {
-      cancelAnimationFrame(frame);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookProposals, drawInKey, effectiveTheme, mapReady, view]);
+  useBookOpportunityLayers({
+    mapRef,
+    mapReady,
+    view,
+    bookDisruptions,
+    bookProposals,
+    drawInKey,
+    effectiveTheme,
+    toMapCoordinates,
+    onSelectDisruption,
+    selectOpportunityRef,
+    t,
+  });
 
   // Callouts: what, until when, how much of ours, and a progress bar for a window or voyage.
   useEffect(() => {

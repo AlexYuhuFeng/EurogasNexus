@@ -1,30 +1,4 @@
 @layer legacy {
-:root {
-  --bg: #f5f7f8;
-  --surface: #ffffff;
-  --surface-strong: #edf2f4;
-  --text: #182026;
-  --muted: #5e6b75;
-  --border: #d7e0e5;
-  --accent: #0f766e;
-  --warning: #92400e;
-  --danger: #b42318;
-  --shadow: 0 12px 28px rgb(24 32 38 / 12%);
-}
-
-:root.dark {
-  --bg: #101820;
-  --surface: #16222b;
-  --surface-strong: #1e2d38;
-  --text: #edf5f7;
-  --muted: #a7b5be;
-  --border: #33444f;
-  --accent: #2dd4bf;
-  --warning: #f59e0b;
-  --danger: #f97066;
-  --shadow: 0 12px 28px rgb(0 0 0 / 30%);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -84,7 +58,7 @@ input {
 }
 
 .header-controls select {
-  height: 32px;
+  height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface);
@@ -128,7 +102,7 @@ input {
 }
 
 .nav-btn {
-  min-height: 40px;
+  min-height: var(--ds-control);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -182,7 +156,7 @@ input {
 .map-alert {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: var(--ds-shadow-pop);
   color: var(--ds-text-1);
   padding: 8px 10px;
@@ -205,20 +179,20 @@ input {
 
 .map-toolbar input {
   width: min(420px, 52vw);
-  min-height: 36px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: var(--ds-shadow-pop);
   color: var(--ds-text-1);
   padding: 0 12px;
 }
 
 .chip {
-  min-height: 34px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: var(--ds-shadow-pop);
   color: var(--ds-text-1);
   cursor: pointer;
@@ -230,7 +204,7 @@ input {
 .chip.active {
   border-color: var(--ds-accent);
   background: var(--ds-accent);
-  color: #ffffff;
+  color: var(--ds-on-accent);
 }
 
 .gas-map {
@@ -257,25 +231,25 @@ input {
 }
 
 .fallback-landmass {
-  fill: rgba(15, 118, 110, 0.2);
-  stroke: rgba(15, 118, 110, 0.65);
+  fill: color-mix(in srgb, var(--ds-map-hub) 20%, transparent);
+  stroke: color-mix(in srgb, var(--ds-map-hub) 65%, transparent);
   stroke-width: 4;
 }
 
 .fallback-grid {
-  stroke: rgba(94, 107, 117, 0.45);
+  stroke: color-mix(in srgb, var(--ds-text-3) 45%, transparent);
   stroke-width: 1.5;
 }
 
 .fallback-edge {
-  stroke: #2563eb;
+  stroke: var(--ds-series-1);
   stroke-linecap: round;
   stroke-width: 2.25;
   stroke-opacity: 0.7;
 }
 
 .fallback-edge.route {
-  stroke: #b45309;
+  stroke: var(--ds-series-3);
   stroke-width: 4;
   stroke-opacity: 0.88;
 }
@@ -293,13 +267,13 @@ input {
 }
 
 .fallback-flow-shadow {
-  stroke: rgb(24 32 38 / 30%);
+  stroke: color-mix(in srgb, var(--ds-ink) 30%, transparent);
   stroke-width: 12;
 }
 
 .fallback-flow-path {
   animation: route-dash 2.2s linear infinite;
-  stroke: #f97316;
+  stroke: var(--ds-map-interconnector);
   stroke-dasharray: 14 12;
   stroke-width: 6;
 }
@@ -308,7 +282,7 @@ input {
 .fallback-flow-segment {
   animation: route-dash 2.2s linear infinite;
   fill: none;
-  stroke: #f97316;
+  stroke: var(--ds-map-interconnector);
   stroke-dasharray: 12 8;
   stroke-linecap: round;
   stroke-width: 6;
@@ -334,18 +308,18 @@ input {
 }
 
 .fallback-flow-pulse {
-  fill: #ffffff;
-  stroke: #f97316;
+  fill: var(--ds-surface);
+  stroke: var(--ds-map-interconnector);
   stroke-width: 4;
 }
 
 .fallback-flow-label,
 .fallback-flow-value {
-  fill: #182026;
+  fill: var(--ds-text-1);
   font-size: var(--ds-text-md);
   font-weight: 600;
   paint-order: stroke;
-  stroke: #ffffff;
+  stroke: var(--ds-surface);
   stroke-width: 5;
 }
 
@@ -355,8 +329,8 @@ input {
 }
 
 .fallback-node circle {
-  fill: #2563eb;
-  stroke: #ffffff;
+  fill: var(--ds-series-1);
+  stroke: var(--ds-surface);
   stroke-width: 2;
 }
 
@@ -365,11 +339,11 @@ input {
 }
 
 .fallback-node.lng circle {
-  fill: #7c3aed;
+  fill: var(--ds-map-lng);
 }
 
 .fallback-node.interconnection circle {
-  fill: #b45309;
+  fill: var(--ds-series-3);
 }
 
 .fallback-node-label,
@@ -507,7 +481,7 @@ input {
 .live-mark-row input,
 .glossary-panel input,
 .settings-panel select {
-  min-height: 34px;
+  min-height: var(--ds-control);
   width: 100%;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
@@ -536,7 +510,7 @@ input {
 }
 
 .context-shortcuts button {
-  min-height: 30px;
+  min-height: var(--ds-control-sm);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-pill);
   background: var(--ds-surface-2);
@@ -548,11 +522,11 @@ input {
 }
 
 .action-row button {
-  min-height: 34px;
+  min-height: var(--ds-control);
   border: 0;
   border-radius: var(--ds-radius-sm);
   background: var(--ds-accent);
-  color: #ffffff;
+  color: var(--ds-on-accent);
   cursor: pointer;
   font-weight: 600;
   padding: 0 10px;
@@ -571,7 +545,7 @@ input {
 }
 
 .positioning-panel .option-row.live {
-  border-left: 3px solid #f97316;
+  border-left: 3px solid var(--ds-map-interconnector);
   padding-left: 8px;
 }
 
@@ -673,7 +647,7 @@ input {
 
 .glossary-row button,
 .analysis-panel button {
-  min-height: 30px;
+  min-height: var(--ds-control-sm);
   width: fit-content;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
@@ -721,7 +695,7 @@ input {
 
 .settings-overview-panel {
   background:
-    linear-gradient(135deg, rgb(15 118 110 / 9%), transparent 40%),
+    linear-gradient(135deg, color-mix(in srgb, var(--ds-accent) 9%, transparent), transparent 40%),
     var(--ds-surface);
 }
 
@@ -768,11 +742,11 @@ input {
 .settings-backend-form input {
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: var(--ds-control);
 }
 
 .settings-backend-form button {
-  min-height: 38px;
+  min-height: var(--ds-control);
   white-space: nowrap;
 }
 
@@ -811,7 +785,7 @@ input {
 }
 
 .settings-service-panel .panel-title-row button {
-  min-height: 32px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-ink);
   border-radius: var(--ds-radius-pill);
   background: var(--ds-ink);
@@ -1093,7 +1067,7 @@ input {
 
 .source-category-chip {
   display: inline-flex;
-  min-height: 30px;
+  min-height: var(--ds-control-sm);
   align-items: center;
   gap: 7px;
   border: 1px solid var(--ds-border);
@@ -1224,7 +1198,7 @@ input {
 .runtime-view-tabs button {
   position: relative;
   min-width: 130px;
-  min-height: 42px;
+  min-height: var(--ds-control);
   flex: 1 0 auto;
   border: 0;
   border-right: 1px solid var(--ds-border);
@@ -1271,7 +1245,7 @@ input {
 }
 
 :root.dark .source-operations-table tr.active td {
-  background: rgb(45 212 191 / 8%);
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
 }
 
 @media (min-width: 1800px) {
@@ -1328,7 +1302,7 @@ input {
 
 .credential-form select,
 .credential-form input {
-  min-height: 34px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface);
@@ -1337,11 +1311,11 @@ input {
 }
 
 .credential-form button {
-  min-height: 34px;
+  min-height: var(--ds-control);
   border: 0;
   border-radius: var(--ds-radius-sm);
   background: var(--ds-accent);
-  color: #ffffff;
+  color: var(--ds-on-accent);
   cursor: pointer;
   font-weight: 600;
 }
@@ -1422,72 +1396,6 @@ input {
   }
 }
 
-/* Vercel reference cockpit redesign */
-:root {
-  --text-meta: 11px;
-  --text-body: 12px;
-  --text-control: 13px;
-  --text-panel-title: 14px;
-  --text-workspace-title: 18px;
-  --text-page-title: 20px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --eg-ink: #171717;
-  --eg-on-ink: #ffffff;
-  --eg-body: #4d4d4d;
-  --eg-muted: #6f6f6f;
-  --eg-hairline: #ebebeb;
-  --eg-hairline-strong: #a1a1a1;
-  --eg-canvas: #ffffff;
-  --eg-canvas-soft: #fafafa;
-  --eg-canvas-soft-2: #f5f5f5;
-  --eg-link: #0070f3;
-  --eg-positive: #176e3e;
-  --eg-positive-soft: rgb(23 110 62 / 14%);
-  --eg-warn: #8a5a00;
-  --eg-warn-soft: rgb(138 90 0 / 14%);
-  --eg-negative: #9b2c22;
-  --eg-negative-soft: rgb(155 44 34 / 12%);
-  --eg-warning: #f5a623;
-  --eg-danger: #ee0000;
-  --eg-map-blue: #007cf0;
-  --eg-map-cyan: #50e3c2;
-  --eg-map-violet: #7928ca;
-  --eg-map-amber: #f5a623;
-  --eg-radius-sm: 6px;
-  --eg-radius-md: 8px;
-  --eg-pill: 100px;
-  --eg-shadow-1: inset 0 0 0 1px rgb(0 0 0 / 8%);
-  --eg-shadow-2: 0 1px 1px rgb(0 0 0 / 3%), 0 2px 2px rgb(0 0 0 / 4%), inset 0 0 0 1px rgb(0 0 0 / 8%);
-  --eg-shadow-3: 0 2px 2px rgb(0 0 0 / 4%), 0 8px 16px -8px rgb(0 0 0 / 10%), inset 0 0 0 1px rgb(0 0 0 / 8%);
-}
-
-:root.dark {
-  --eg-ink: #fafafa;
-  --eg-positive: #4ade80;
-  --eg-positive-soft: rgb(74 222 128 / 14%);
-  --eg-warn: #fbbf24;
-  --eg-warn-soft: rgb(251 191 36 / 14%);
-  --eg-negative: #fca5a5;
-  --eg-negative-soft: rgb(252 165 165 / 14%);
-  --eg-on-ink: #171717;
-  --eg-body: #d4d4d4;
-  --eg-muted: #a1a1a1;
-  --eg-hairline: #333333;
-  --eg-hairline-strong: #737373;
-  --eg-canvas: #111111;
-  --eg-canvas-soft: #0a0a0a;
-  --eg-canvas-soft-2: #171717;
-  --eg-link: #3291ff;
-  --eg-shadow-1: inset 0 0 0 1px rgb(255 255 255 / 10%);
-  --eg-shadow-2: 0 1px 1px rgb(0 0 0 / 16%), 0 2px 2px rgb(0 0 0 / 18%), inset 0 0 0 1px rgb(255 255 255 / 10%);
-  --eg-shadow-3: 0 2px 2px rgb(0 0 0 / 18%), 0 8px 16px -8px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 10%);
-}
-
 body {
   background: var(--ds-bg);
   color: var(--ds-text-1);
@@ -1559,7 +1467,7 @@ body {
 .topbar-search {
   min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-1);
 }
@@ -1568,7 +1476,7 @@ body {
 .cockpit-app .status-badge {
   min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-1);
 }
@@ -1577,7 +1485,7 @@ body {
 :root.dark .topbar-search,
 :root.dark .cockpit-app .header-controls select,
 :root.dark .cockpit-app .status-badge {
-  background: rgb(17 17 17 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   color: var(--ds-text-1);
 }
 
@@ -1589,7 +1497,7 @@ body {
   place-items: center;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 72%);
+  background: color-mix(in srgb, var(--ds-surface) 72%, transparent);
 }
 
 .topbar-menu-glyph::before {
@@ -1717,7 +1625,7 @@ body {
 .cockpit-app .panel {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-1);
 }
@@ -1725,7 +1633,7 @@ body {
 :root.dark .cockpit-app .map-price-strip div,
 :root.dark .cockpit-app .map-alert,
 :root.dark .cockpit-app .panel {
-  background: rgb(17 17 17 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
 }
 
 .cockpit-app .map-price-strip span,
@@ -1798,7 +1706,7 @@ body {
 .analysis-panel button,
 .cockpit-app .action-row button,
 .credential-form button {
-  min-height: 34px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-pill);
   background: var(--ds-surface);
@@ -1928,13 +1836,13 @@ body {
 }
 
 .cockpit-app .fallback-landmass {
-  fill: rgb(250 250 250 / 72%);
-  stroke: rgb(161 161 161 / 46%);
+  fill: color-mix(in srgb, var(--ds-surface) 72%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 46%, transparent);
   stroke-width: 3;
 }
 
 .cockpit-app .fallback-grid {
-  stroke: rgb(161 161 161 / 32%);
+  stroke: color-mix(in srgb, var(--ds-text-3) 32%, transparent);
   stroke-width: 1;
 }
 
@@ -1951,23 +1859,23 @@ body {
 }
 
 .cockpit-app .fallback-flow-shadow {
-  stroke: rgb(0 0 0 / 12%);
+  stroke: color-mix(in srgb, var(--ds-ink) 12%, transparent);
 }
 
 .cockpit-app .fallback-node circle {
-  fill: var(--eg-map-blue);
+  fill: var(--ds-series-1);
 }
 
 .cockpit-app .fallback-node.hub circle {
-  fill: var(--eg-map-cyan);
+  fill: var(--ds-series-2);
 }
 
 .cockpit-app .fallback-node.lng circle {
-  fill: var(--eg-map-violet);
+  fill: var(--ds-series-4);
 }
 
 .cockpit-app .fallback-node.interconnection circle {
-  fill: var(--eg-map-amber);
+  fill: var(--ds-series-3);
 }
 
 .cockpit-app .fallback-node-label,
@@ -2026,43 +1934,43 @@ body {
 
 /* Light/dark map and cockpit state alignment */
 :root.dark .cockpit-app .fallback-landmass {
-  fill: rgb(23 23 23 / 76%);
-  stroke: rgb(115 115 115 / 42%);
+  fill: color-mix(in srgb, var(--ds-surface-2) 76%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 42%, transparent);
 }
 
 :root.dark .cockpit-app .fallback-grid {
-  stroke: rgb(115 115 115 / 24%);
+  stroke: color-mix(in srgb, var(--ds-text-3) 24%, transparent);
 }
 
 :root.dark .cockpit-app .fallback-edge {
-  stroke: rgb(115 115 115 / 92%);
+  stroke: color-mix(in srgb, var(--ds-text-3) 92%, transparent);
 }
 
 :root.dark .cockpit-app .fallback-edge.route,
 :root.dark .cockpit-app .fallback-flow-path,
 :root.dark .cockpit-app .fallback-flow-segment {
-  stroke: var(--eg-map-cyan);
+  stroke: var(--ds-series-2);
 }
 
 :root.dark .cockpit-app .fallback-flow-shadow {
-  stroke: rgb(80 227 194 / 14%);
+  stroke: color-mix(in srgb, var(--ds-series-2) 14%, transparent);
 }
 
 :root.dark .cockpit-app .fallback-flow-pulse {
-  fill: #0a0a0a;
-  stroke: var(--eg-map-cyan);
+  fill: var(--ds-bg);
+  stroke: var(--ds-series-2);
 }
 
 :root.dark .cockpit-app .fallback-node-label,
 :root.dark .cockpit-app .fallback-empty,
 :root.dark .cockpit-app .fallback-flow-label,
 :root.dark .cockpit-app .fallback-flow-value {
-  stroke: #0a0a0a;
+  stroke: var(--ds-bg);
 }
 
 :root.dark .cockpit-app .maplibregl-ctrl-group {
   border: 1px solid var(--ds-border);
-  background: rgb(17 17 17 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
 }
 
@@ -2085,11 +1993,11 @@ body {
 
 :root.dark .cockpit-app .net-pnl-card,
 :root.dark .cockpit-app .route-alpha-card {
-  background: linear-gradient(180deg, #111111 0%, #0a0a0a 100%);
+  background: linear-gradient(180deg, var(--ds-surface) 0%, var(--ds-bg) 100%);
 }
 
 :root.dark .cockpit-app .two-column div {
-  background: #111111;
+  background: var(--ds-surface);
 }
 
 /* Multi-page workspace refactor */
@@ -2216,7 +2124,7 @@ body {
 .access-view-tabs button,
 .agents-task-tabs button {
   flex: 0 0 auto;
-  min-height: 32px;
+  min-height: var(--ds-control);
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -2401,7 +2309,7 @@ body {
 .beach-delivery-strip {
   border-color: color-mix(in srgb, var(--ds-accent) 22%, transparent);
   background:
-    linear-gradient(180deg, rgb(0 112 243 / 7%), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--ds-accent) 7%, transparent), transparent 70%),
     var(--ds-bg);
 }
 
@@ -2567,7 +2475,7 @@ body {
 }
 
 .contract-command-actions button {
-  min-height: 36px;
+  min-height: var(--ds-control);
   white-space: nowrap;
 }
 
@@ -2575,7 +2483,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
+  min-height: var(--ds-control);
   border-bottom: 1px solid var(--ds-border);
   background: var(--ds-bg);
   padding: 6px 16px;
@@ -2591,14 +2499,14 @@ body {
   display: flex;
   align-items: end;
   gap: 22px;
-  min-height: 46px;
+  min-height: var(--ds-control);
   border-bottom: 1px solid var(--ds-border);
   padding: 0 16px;
   overflow-x: auto;
 }
 
 .contract-task-tabs button {
-  min-height: 46px;
+  min-height: var(--ds-control);
   border: 0;
   border-bottom: 2px solid transparent;
   border-radius: 0;
@@ -2703,7 +2611,7 @@ body {
 .contract-field-grid select {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--ds-control);
 }
 
 .contract-model-boundary {
@@ -3113,7 +3021,7 @@ body {
   grid-template-columns: 1.1fr 1.4fr 1fr 0.9fr;
   gap: 12px;
   align-items: center;
-  min-height: 42px;
+  min-height: var(--ds-row);
   border-top: 1px solid var(--ds-border);
   padding: 0 12px;
   color: var(--ds-text-2);
@@ -3125,7 +3033,7 @@ body {
 }
 
 .data-table-row.header {
-  min-height: 36px;
+  min-height: var(--ds-row-header);
   background: var(--ds-surface-2);
   color: var(--ds-text-3);
   font-family: var(--ds-font-ui);
@@ -3138,7 +3046,7 @@ body {
 
 .market-terminal-hero {
   background:
-    linear-gradient(135deg, rgb(15 118 110 / 10%), transparent 38%),
+    linear-gradient(135deg, color-mix(in srgb, var(--ds-accent) 10%, transparent), transparent 38%),
     var(--ds-surface);
 }
 
@@ -3256,7 +3164,7 @@ body {
   grid-template-columns: 0.9fr 1fr 1fr 1fr;
   gap: 10px;
   align-items: center;
-  min-height: 36px;
+  min-height: var(--ds-row);
   border-top: 1px solid var(--ds-border);
   color: var(--ds-text-2);
   font-size: var(--ds-text-sm);
@@ -3294,7 +3202,7 @@ body {
 }
 
 .market-source-matrix-row.header {
-  min-height: 32px;
+  min-height: var(--ds-row-header);
   background: var(--ds-surface-2);
   color: var(--ds-text-3);
   font-family: var(--ds-font-ui);
@@ -3361,7 +3269,7 @@ body {
   grid-template-columns: 0.55fr 1.5fr 1fr 0.85fr 0.8fr;
   gap: 12px;
   align-items: center;
-  min-height: 46px;
+  min-height: var(--ds-row);
   border-top: 1px solid var(--ds-border);
   color: var(--ds-text-2);
   font-size: var(--ds-text-base);
@@ -3380,7 +3288,7 @@ body {
 }
 
 .market-terminal-row.header {
-  min-height: 36px;
+  min-height: var(--ds-row-header);
   background: var(--ds-surface-2);
   color: var(--ds-text-3);
   font-size: var(--ds-text-xs);
@@ -3388,7 +3296,7 @@ body {
 
 .market-sparkline {
   width: 100%;
-  height: 32px;
+  height: var(--ds-space-8);
 }
 
 .market-sparkline polyline {
@@ -3698,7 +3606,7 @@ body {
 }
 
 .runtime-readiness-state.blocked {
-  background: rgba(192, 57, 43, 0.13);
+  background: var(--ds-status-breach-soft);
   color: var(--ds-negative);
 }
 
@@ -3712,7 +3620,7 @@ body {
 .runtime-blocker-list button,
 .source-open-access {
   width: fit-content;
-  min-height: 32px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-ink);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-ink);
@@ -3991,7 +3899,7 @@ body {
 .source-posture-row.active {
   border-color: var(--ds-accent);
   background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
-  box-shadow: inset 0 0 0 1px rgb(15 118 110 / 18%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-accent) 18%, transparent);
 }
 
 .source-posture-row.active span,
@@ -4039,7 +3947,7 @@ body {
   border-color: var(--ds-accent);
   background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
   color: var(--ds-text-1);
-  box-shadow: inset 0 0 0 1px rgb(15 118 110 / 18%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ds-accent) 18%, transparent);
 }
 
 .source-category.active > span > span,
@@ -4247,7 +4155,7 @@ body {
 .glossary-list.compact button {
   display: grid;
   gap: 2px;
-  min-height: 48px;
+  min-height: var(--ds-control-touch);
   justify-items: start;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
@@ -4289,7 +4197,7 @@ body {
 }
 
 .glossary-left-rail input {
-  min-height: 36px;
+  min-height: var(--ds-control);
   width: 100%;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
@@ -4329,7 +4237,7 @@ body {
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 32px;
+  min-height: var(--ds-control);
   gap: 6px;
   padding: 0 10px;
 }
@@ -4908,7 +4816,7 @@ button.glossary-related-chip {
 
 .data-table-row.four {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.75fr) minmax(0, 1fr);
-  min-height: 34px;
+  min-height: var(--ds-row);
   gap: 8px;
   font-size: var(--ds-text-sm);
 }
@@ -4922,7 +4830,7 @@ button.glossary-related-chip {
 
 .data-table-row.three {
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.65fr) minmax(0, 0.85fr);
-  min-height: 34px;
+  min-height: var(--ds-row);
   gap: 8px;
   font-size: var(--ds-text-sm);
 }
@@ -4973,9 +4881,9 @@ button.glossary-related-chip {
 
 .data-warning {
   margin: 0 0 10px;
-  border: 1px solid rgb(245 166 35 / 38%);
+  border: 1px solid color-mix(in srgb, var(--ds-status-watch) 38%, transparent);
   border-radius: var(--ds-radius-sm);
-  background: rgb(245 166 35 / 10%);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
   color: var(--ds-text-2);
   line-height: 18px;
   padding: 8px 10px;
@@ -5001,13 +4909,13 @@ button.glossary-related-chip {
 }
 
 .cockpit-app .fallback-edge.warm {
-  stroke: #737373;
+  stroke: var(--ds-text-3);
   stroke-width: 2.6;
   stroke-opacity: 0.9;
 }
 
 .cockpit-app .fallback-edge.hot {
-  stroke: #171717;
+  stroke: var(--ds-ink);
   stroke-width: 3.4;
   stroke-opacity: 0.96;
 }
@@ -5018,17 +4926,17 @@ button.glossary-related-chip {
 }
 
 :root.dark .cockpit-app .fallback-edge.hot {
-  stroke: #fafafa;
+  stroke: var(--ds-ink);
 }
 
 :root.dark .cockpit-app .fallback-edge.warm {
-  stroke: #d4d4d4;
+  stroke: var(--ds-text-2);
 }
 
 /* Clean Network cockpit chrome: Tools menu owns page navigation on the map. */
 .workspace-pill {
   border: 1px solid var(--ds-border);
-  background: rgb(255 255 255 / 92%);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
   cursor: pointer;
   text-align: left;
 }
@@ -5045,7 +4953,7 @@ button.glossary-related-chip {
   overflow-y: auto;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 94%);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
   box-shadow: var(--ds-shadow-pop);
   padding: var(--ds-space-2);
 }
@@ -5082,11 +4990,11 @@ button.glossary-related-chip {
 
 :root.dark .workspace-pill,
 :root.dark .workspace-menu {
-  background: rgb(17 17 17 / 94%);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
 }
 
 :root.dark .topbar-menu-glyph {
-  background: rgb(10 10 10 / 72%);
+  background: color-mix(in srgb, var(--ds-bg) 72%, transparent);
 }
 
 .map-layer-chip {
@@ -5103,28 +5011,28 @@ button.glossary-related-chip {
   height: 10px;
   flex: 0 0 10px;
   border-radius: var(--ds-radius-pill);
-  border: 1px solid rgb(0 0 0 / 18%);
+  border: 1px solid color-mix(in srgb, var(--ds-ink) 18%, transparent);
   content: "";
 }
 
 .map-layer-chip.layer-network::before,
 .node-swatch.network {
-  background: var(--eg-map-blue);
+  background: var(--ds-series-1);
 }
 
 .map-layer-chip.layer-lng::before,
 .node-swatch.lng {
-  background: var(--eg-map-violet);
+  background: var(--ds-series-4);
 }
 
 .map-layer-chip.layer-ips::before,
 .node-swatch.ips {
-  background: var(--eg-map-amber);
+  background: var(--ds-series-3);
 }
 
 .map-layer-chip.layer-hubs::before,
 .node-swatch.hubs {
-  background: var(--eg-map-cyan);
+  background: var(--ds-series-2);
 }
 
 /* Routes: a short line, not a dot. */
@@ -5134,36 +5042,36 @@ button.glossary-related-chip {
   height: 3px;
   border: 0;
   border-radius: 0;
-  background: var(--eg-map-pipeline);
+  background: var(--ds-map-pipeline);
 }
 
 .map-layer-chip.active.layer-routes {
-  border-color: var(--eg-map-pipeline);
-  background: color-mix(in srgb, var(--eg-map-pipeline) 18%, transparent);
+  border-color: var(--ds-map-pipeline);
+  background: color-mix(in srgb, var(--ds-map-pipeline) 18%, transparent);
   color: var(--ds-text-1);
 }
 
 .map-layer-chip.active.layer-network {
-  border-color: rgb(0 124 240 / 48%);
-  background: rgb(0 124 240 / 16%);
+  border-color: color-mix(in srgb, var(--ds-map-standard) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-standard) 16%, transparent);
   color: var(--ds-text-1);
 }
 
 .map-layer-chip.active.layer-lng {
-  border-color: rgb(121 40 202 / 42%);
-  background: rgb(121 40 202 / 14%);
+  border-color: color-mix(in srgb, var(--ds-map-lng) 42%, transparent);
+  background: color-mix(in srgb, var(--ds-map-lng) 14%, transparent);
   color: var(--ds-text-1);
 }
 
 .map-layer-chip.active.layer-ips {
-  border-color: rgb(245 166 35 / 48%);
-  background: rgb(245 166 35 / 16%);
+  border-color: color-mix(in srgb, var(--ds-map-interconnector) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-interconnector) 16%, transparent);
   color: var(--ds-text-1);
 }
 
 .map-layer-chip.active.layer-hubs {
-  border-color: rgb(80 227 194 / 48%);
-  background: rgb(80 227 194 / 18%);
+  border-color: color-mix(in srgb, var(--ds-map-hub) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-hub) 18%, transparent);
   color: var(--ds-text-1);
 }
 
@@ -5186,9 +5094,9 @@ button.glossary-related-chip {
 .map-network-state {
   display: grid;
   gap: 4px;
-  border: 1px solid rgb(245 166 35 / 42%);
+  border: 1px solid color-mix(in srgb, var(--ds-status-watch) 42%, transparent);
   border-radius: var(--ds-radius-sm);
-  background: rgb(245 166 35 / 12%);
+  background: color-mix(in srgb, var(--ds-status-watch) 12%, transparent);
   color: var(--ds-text-2);
   padding: 9px 10px;
 }
@@ -5257,7 +5165,7 @@ button.glossary-related-chip {
   padding: 14px 16px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 94%);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-2);
   text-align: left;
@@ -5278,7 +5186,7 @@ button.glossary-related-chip {
 }
 
 :root.dark .map-empty-state {
-  background: rgb(19 27 39 / 94%);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
 }
 
 .map-visual-legend {
@@ -5297,7 +5205,7 @@ button.glossary-related-chip {
 .resource-path-geometry-notice {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
 }
 
@@ -5323,17 +5231,17 @@ button.glossary-related-chip {
   display: inline-block;
   width: 18px;
   height: 0;
-  border-top: 3px solid var(--eg-map-pipeline);
+  border-top: 3px solid var(--ds-map-pipeline);
   border-radius: var(--ds-radius-pill);
 }
 
 .line-swatch.verified {
-  border-top-color: var(--eg-map-pipeline);
+  border-top-color: var(--ds-map-pipeline);
 }
 
 .line-swatch.indicative {
   border-top-style: dashed;
-  border-top-color: var(--eg-map-route);
+  border-top-color: var(--ds-map-route);
   opacity: 0.72;
 }
 
@@ -5397,10 +5305,10 @@ button.glossary-related-chip {
 .map-node-label {
   max-width: 116px;
   overflow: hidden;
-  border: 1px solid rgb(17 24 39 / 24%);
+  border: 1px solid color-mix(in srgb, var(--ds-ink) 24%, transparent);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 90%);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 18%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: var(--ds-shadow-pop);
   color: var(--ds-text-1);
   font-size: var(--ds-text-xs);
   font-weight: 600;
@@ -5413,20 +5321,20 @@ button.glossary-related-chip {
 
 .map-node-label.highlighted {
   border-color: color-mix(in srgb, var(--ds-accent) 72%, transparent);
-  background: rgb(236 253 245 / 94%);
-  color: #065f46;
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-status-ok);
 }
 
 :root.dark .map-node-label {
-  border-color: rgb(248 250 252 / 24%);
-  background: rgb(17 24 39 / 90%);
-  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--ds-ink) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-surface-raised) 90%, transparent);
+  color: var(--ds-text-1);
 }
 
 :root.dark .map-node-label.highlighted {
-  border-color: rgb(45 212 191 / 72%);
-  background: rgb(6 78 59 / 92%);
-  color: #ccfbf1;
+  border-color: color-mix(in srgb, var(--ds-status-ok) 72%, transparent);
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-status-ok);
 }
 
 @media (max-width: 719px) {
@@ -5458,7 +5366,7 @@ button.glossary-related-chip {
 .workspace-network .map-price-strip div {
   min-height: 56px;
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 88%);
+  background: color-mix(in srgb, var(--ds-surface) 88%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
 }
 
@@ -5469,8 +5377,8 @@ button.glossary-related-chip {
 }
 
 .workspace-network .network-quality-stack .map-alert {
-  border-color: rgb(245 166 35 / 34%);
-  background: rgb(255 255 255 / 90%);
+  border-color: color-mix(in srgb, var(--ds-status-watch) 34%, transparent);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
 }
 
 .workspace-network .maplibregl-ctrl-bottom-left {
@@ -5480,7 +5388,7 @@ button.glossary-related-chip {
 
 :root.dark .workspace-network .map-price-strip div,
 :root.dark .workspace-network .network-quality-stack .map-alert {
-  background: rgb(17 17 17 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
 }
 
 @media (max-width: 1200px) {
@@ -5533,7 +5441,7 @@ button.glossary-related-chip {
   gap: 8px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-pill);
-  background: rgb(255 255 255 / 88%);
+  background: color-mix(in srgb, var(--ds-surface) 88%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-3);
   font-family: var(--ds-font-ui);
@@ -5584,7 +5492,7 @@ button.glossary-related-chip {
   gap: 2px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
-  background: rgb(255 255 255 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   padding: 7px 8px;
 }
@@ -5625,7 +5533,7 @@ button.glossary-related-chip {
   gap: 6px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-pill);
-  background: rgb(255 255 255 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   padding: 5px 8px;
 }
@@ -5639,11 +5547,11 @@ button.glossary-related-chip {
 }
 
 .route-state-item.allocated i {
-  background: var(--eg-map-hub);
+  background: var(--ds-map-hub);
 }
 
 .route-state-item.candidate i {
-  background: var(--eg-map-standard);
+  background: var(--ds-map-standard);
 }
 
 .route-state-item.blocked i {
@@ -5654,15 +5562,15 @@ button.glossary-related-chip {
    badge palette below, because the 10px white label needs a background that reaches 4.5:1 -
    white on `--eg-map-standard` measured 2.77 on CI 36428725740. */
 .resource-route-state-pill.allocated {
-  background: var(--eg-badge-allocated-bg);
+  background: var(--ds-badge-allocated-bg);
 }
 
 .resource-route-state-pill.candidate {
-  background: var(--eg-badge-candidate-bg);
+  background: var(--ds-badge-candidate-bg);
 }
 
 .resource-route-state-pill.blocked {
-  background: var(--eg-badge-blocked-bg);
+  background: var(--ds-badge-blocked-bg);
 }
 
 .route-state-item strong {
@@ -5685,7 +5593,7 @@ button.glossary-related-chip {
   gap: 7px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
-  background: rgb(255 255 255 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
   box-shadow: inset 0 0 0 1px var(--ds-border);
   color: var(--ds-text-2);
   padding: 9px 10px;
@@ -5768,7 +5676,7 @@ button.glossary-related-chip {
 
 .resource-route-state-pill {
   border-radius: var(--ds-radius-pill);
-  color: var(--eg-badge-ink);
+  color: var(--ds-badge-ink);
   font-size: var(--ds-text-xs);
   font-style: normal;
   font-weight: 600;
@@ -5863,7 +5771,7 @@ button.glossary-related-chip {
 :root.dark .resource-path-empty,
 :root.dark .map-visual-legend span,
 :root.dark .resource-path-geometry-notice {
-  background: rgb(17 17 17 / 90%);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
 }
 
 :root.dark .resource-path-allocation-evidence {
@@ -5955,58 +5863,26 @@ button.glossary-related-chip {
 }
 
 .cockpit-app .fallback-landmass {
-  fill: rgb(235 235 235 / 60%);
-  stroke: rgb(115 115 115 / 72%);
+  fill: color-mix(in srgb, var(--ds-surface-3) 60%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 72%, transparent);
 }
 
 :root.dark .cockpit-app .fallback-landmass {
-  fill: rgb(23 23 23 / 72%);
-  stroke: rgb(161 161 161 / 55%);
+  fill: color-mix(in srgb, var(--ds-surface-2) 72%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 55%, transparent);
 }
 
 .cockpit-app .fallback-grid {
-  stroke: rgb(115 115 115 / 35%);
+  stroke: color-mix(in srgb, var(--ds-text-3) 35%, transparent);
 }
 
 .cockpit-app .fallback-edge {
-  stroke: #737373;
+  stroke: var(--ds-text-3);
 }
 
 /* release-cockpit-override
-   Final chrome pass for the map-first trader cockpit. This block intentionally
-   sits at the end of the stylesheet so older bootstrap/layout rules cannot
-   reintroduce overlapping rails or uncolored map controls. */
-.cockpit-app {
-  --eg-map-pipeline: #4b5563;
-  --eg-map-route: #111827;
-  --eg-map-hub: #0f766e;
-  --eg-map-lng: #7c3aed;
-  --eg-map-interconnector: #f97316;
-  --eg-map-standard: #0ea5e9;
-  /* Route-state badge palette only: the map tokens above are lines, dots and chips. Each badge
-     background keeps its state hue but is dark enough for the pill's white 10px label
-     (allocated 5.47, candidate 5.93, blocked 7.09 against #ffffff). */
-  --eg-badge-ink: #ffffff;
-  --eg-badge-allocated-bg: #0f766e;
-  --eg-badge-candidate-bg: #0369a1;
-  --eg-badge-blocked-bg: #92400e;
-}
-
-:root.dark .cockpit-app {
-  --eg-map-pipeline: #9ca3af;
-  --eg-map-route: #f8fafc;
-  --eg-map-hub: #2dd4bf;
-  --eg-map-lng: #a78bfa;
-  --eg-map-interconnector: #fb923c;
-  --eg-map-standard: #38bdf8;
-  /* The dark map hues fail as badge backgrounds (1.86/2.14/2.15 against white), so the badges
-     darken instead: allocated 7.58, candidate 7.56, blocked 5.02 against #ffffff. */
-  --eg-badge-ink: #ffffff;
-  --eg-badge-allocated-bg: #115e59;
-  --eg-badge-candidate-bg: #075985;
-  --eg-badge-blocked-bg: #b45309;
-}
-
+   Final chrome pass for the map-first trader cockpit. Map & route-state badge
+   tokens live in src/styles/tokens.css (--ds-map-*, --ds-badge-*). */
 .workspace-topbar-only {
   isolation: isolate;
 }
@@ -6049,53 +5925,53 @@ button.glossary-related-chip {
 .map-layer-chip.layer-network::before,
 .node-swatch.network,
 .cockpit-app .fallback-node.node circle {
-  background: var(--eg-map-standard);
-  fill: var(--eg-map-standard);
+  background: var(--ds-map-standard);
+  fill: var(--ds-map-standard);
 }
 
 .map-layer-chip.layer-lng::before,
 .node-swatch.lng,
 .cockpit-app .fallback-node.lng circle {
-  background: var(--eg-map-lng);
-  fill: var(--eg-map-lng);
+  background: var(--ds-map-lng);
+  fill: var(--ds-map-lng);
 }
 
 .map-layer-chip.layer-ips::before,
 .node-swatch.ips,
 .cockpit-app .fallback-node.interconnection circle {
-  background: var(--eg-map-interconnector);
-  fill: var(--eg-map-interconnector);
+  background: var(--ds-map-interconnector);
+  fill: var(--ds-map-interconnector);
 }
 
 .map-layer-chip.layer-hubs::before,
 .node-swatch.hubs,
 .cockpit-app .fallback-node.hub circle {
-  background: var(--eg-map-hub);
-  fill: var(--eg-map-hub);
+  background: var(--ds-map-hub);
+  fill: var(--ds-map-hub);
 }
 
 .cockpit-app .fallback-edge {
-  stroke: var(--eg-map-pipeline);
+  stroke: var(--ds-map-pipeline);
   stroke-width: 2.1;
   stroke-opacity: 0.86;
 }
 
 .cockpit-app .fallback-edge.verified {
-  stroke: var(--eg-map-pipeline);
+  stroke: var(--ds-map-pipeline);
   stroke-width: 2.1;
   stroke-opacity: 0.94;
 }
 
 .cockpit-app .fallback-edge.route.indicative-route,
 .cockpit-app .fallback-edge.indicative-route {
-  stroke: var(--eg-map-route);
+  stroke: var(--ds-map-route);
   stroke-dasharray: 7 9;
   stroke-opacity: 0.58;
   stroke-width: 3;
 }
 
 .cockpit-app .fallback-edge.warm {
-  stroke: var(--eg-map-interconnector);
+  stroke: var(--ds-map-interconnector);
 }
 
 .cockpit-app .fallback-edge.hot {
@@ -6338,7 +6214,7 @@ button.glossary-related-chip {
 }
 
 .capacity-view-control button {
-  min-height: 36px;
+  min-height: var(--ds-control);
   white-space: nowrap;
 }
 
@@ -6352,7 +6228,7 @@ button.glossary-related-chip {
 .capacity-command-bar input,
 .capacity-command-bar select {
   min-width: 0;
-  height: 38px;
+  height: var(--ds-control);
 }
 
 .capacity-posture-control {
@@ -6363,7 +6239,7 @@ button.glossary-related-chip {
 }
 
 .capacity-posture-control button {
-  min-height: 36px;
+  min-height: var(--ds-control);
   white-space: nowrap;
 }
 
@@ -6523,7 +6399,7 @@ button.glossary-related-chip {
   grid-template-columns: minmax(180px, 1.6fr) 64px repeat(2, 78px) 104px repeat(2, 78px) 94px;
   width: 100%;
   min-width: 820px;
-  min-height: 48px;
+  min-height: var(--ds-row);
   align-items: center;
   gap: 10px;
   border: 0;
@@ -6544,7 +6420,7 @@ button.glossary-related-chip {
   position: sticky;
   z-index: 1;
   top: 0;
-  min-height: 36px;
+  min-height: var(--ds-row-header);
   background: var(--ds-surface);
   color: var(--ds-text-3);
   font-size: var(--ds-text-xs);
@@ -6593,7 +6469,7 @@ button.glossary-related-chip {
 
 .capacity-pagination {
   display: flex;
-  min-height: 44px;
+  min-height: var(--ds-control-touch);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -6609,7 +6485,7 @@ button.glossary-related-chip {
 }
 
 .capacity-pagination button {
-  min-height: 30px;
+  min-height: var(--ds-control-sm);
   border: 1px solid var(--ds-border-strong);
   border-radius: var(--ds-radius-sm);
   background: transparent;
@@ -6649,14 +6525,14 @@ button.glossary-related-chip {
 }
 
 .capacity-readiness-available {
-  border-color: rgb(5 150 105 / 28%);
-  background: rgb(5 150 105 / 8%);
+  border-color: color-mix(in srgb, var(--ds-positive) 28%, transparent);
+  background: var(--ds-status-ok-soft);
   color: var(--ds-positive);
 }
 
 .capacity-readiness-constrained {
-  border-color: rgb(220 38 38 / 28%);
-  background: rgb(220 38 38 / 8%);
+  border-color: color-mix(in srgb, var(--ds-negative) 28%, transparent);
+  background: var(--ds-status-breach-soft);
   color: var(--ds-negative);
 }
 
@@ -6910,11 +6786,11 @@ button.glossary-related-chip {
 .settings-auth-field input {
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: var(--ds-control);
 }
 
 .settings-auth-save {
-  min-height: 38px;
+  min-height: var(--ds-control);
   white-space: nowrap;
 }
 
@@ -7088,8 +6964,6 @@ button.glossary-related-chip {
 
 
 
-/* The rail scrolls, so it is a keyboard stop of its own (`tabIndex={0}` in
-
 .workspace-network .network-warning-panel {
   display: grid;
   gap: 10px;
@@ -7229,7 +7103,7 @@ button.glossary-related-chip {
 
   .cockpit-app .topbar-context-disclosure > summary {
     display: grid;
-    min-height: 40px;
+    min-height: var(--ds-control);
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: var(--ds-space-2);
@@ -7399,7 +7273,7 @@ button.glossary-related-chip {
 }
 
 .contract-library-handoff {
-  min-height: 32px;
+  min-height: var(--ds-control);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface);
@@ -7426,7 +7300,7 @@ button.glossary-related-chip {
   align-items: center;
   justify-content: center;
   padding: 40px;
-  background: var(--eg-bg, #0b1016);
+  background: var(--ds-bg);
 }
 
 .release-compatibility-card {
@@ -7434,7 +7308,7 @@ button.glossary-related-chip {
   padding: 36px;
   border: 1px solid var(--ds-status-watch);
   border-radius: var(--ds-radius-md);
-  background: var(--eg-panel, #111820);
+  background: var(--ds-surface);
 }
 
 .release-compatibility-facts {
@@ -8200,7 +8074,7 @@ button.glossary-related-chip {
 }
 
 .reference-index-pagination button {
-  min-height: 30px;
+  min-height: var(--ds-control-sm);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
@@ -8284,25 +8158,6 @@ button.glossary-related-chip {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   padding: 6px 10px;
-}
-
-/* Profit and loss colours follow the user's convention (green-up or red-up), see
-   app/model/pnlColor.ts. Text colours meet WCAG AA on the canvas in both themes. */
-:root {
-  --pnl-up: #1d6b3a;
-  --pnl-down: #b42318;
-  --pnl-profit: var(--pnl-up);
-  --pnl-loss: var(--pnl-down);
-}
-
-:root.dark {
-  --pnl-up: #4cc38a;
-  --pnl-down: #ff8a80;
-}
-
-:root[data-pnl="red_up"] {
-  --pnl-profit: var(--pnl-down);
-  --pnl-loss: var(--pnl-up);
 }
 
 .pnl-profit {

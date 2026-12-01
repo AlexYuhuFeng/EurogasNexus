@@ -432,6 +432,8 @@ def _prices(
             resolved = _live_day_ahead(price_book, hub, now, against=shown, against_day=days[-1])
         if resolved is not None:
             one = resolved["resolved"]
+            if tenor == "month-ahead":
+                product = f"{one.period_start:%b-%y}"
             shown, unit = resolved["value"], resolved["unit"]
             change = resolved["change"]
             change_basis = resolved["change_vs"].isoformat() if resolved["change_vs"] else None
@@ -1419,6 +1421,8 @@ def _market(
             resolved = _live_day_ahead(price_book, hub, now, against=shown, against_day=days[-1])
         if resolved is not None:
             one = resolved["resolved"]
+            if tenor == "month-ahead":
+                product = f"{one.period_start:%b-%y}"
             shown, unit, change = resolved["value"], resolved["unit"], resolved["change"]
             as_of = _iso(one.as_of_utc) or as_of
             state, simulated = one.state, one.simulated

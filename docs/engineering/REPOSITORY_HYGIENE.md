@@ -32,3 +32,16 @@ the index and the role guides.
 
 Each split is a refactor with no behaviour change: the existing tests must pass unchanged,
 and source-pin tests that name a file move with it.
+
+## Removed on 2026-11-30
+
+Four zero-reference, superseded documents were removed (all remain in git history):
+
+- `docs/release/acceptance/10_TARGET_ENGINE2_RECHECK.md` (2026-10-08 worker recheck for the removed Strategy Laboratory backtest)
+- `docs/release/acceptance/DOCKER_COLLATION_CODE_REVIEW.md` (2026-10-09 inspection of removed `db/repositories/backtest.py` and strategy registry)
+- `docs/engineering/SESSION_HANDOFF.md` (2026-11-26 cloud-session handoff superseded once branch housekeeping completed)
+- `docs/engineering/tab-load-times.md` (one-off 2026-11-26 timing dump against Alembic 0076/0086)
+
+`docs/engineering/ARCHITECTURE_V2_EXECUTION_STATE.md` (1,748 lines) was rotated again: entries from
+2026-10-31 to 2026-11-25 moved to
+[history/ARCHITECTURE_V2_EXECUTION_LOG_2026-10-31_TO_2026-11-25.md](history/ARCHITECTURE_V2_EXECUTION_LOG_2026-10-31_TO_2026-11-25.md).

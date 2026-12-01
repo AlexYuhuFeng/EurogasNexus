@@ -98,6 +98,8 @@ class PhaseTwoOptimizer:
             required_capacity_mwh: Volume to cover, MWh.
             expected_throughput_mwh: Expected throughput, or None.
             allow_interruptible: Whether interruptible products may be used.
+            held_capacity_mwh: Existing held capacity already covering demand first, MWh.
+            held_cost_gbp: Contracted cost of the already-held capacity in GBP, or None.
 
         Returns:
             A CapacityBookingResult with selected products and cost.

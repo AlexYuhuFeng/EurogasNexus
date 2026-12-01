@@ -198,7 +198,7 @@ def recipient_refusal(session, addresses: list[str], categories: list[str],
         for address in addresses:
             row = (
                 session.query(IdentityPrincipalRecord)
-                .filter(IdentityPrincipalRecord.email == address, 
+                .filter(IdentityPrincipalRecord.email == address,
                         IdentityPrincipalRecord.status == "ACTIVE")
                 .first()
             )

@@ -12,10 +12,7 @@ CJK = re.compile(r"[一-鿿]")
 #: Dated records keep their original language (with an English abstract on top).
 RECORDS = re.compile(r"^docs/release/acceptance/")
 #: Must shrink, never grow; mirrors the backlog table in DOCUMENTATION_POLICY.md.
-TRANSLATION_BACKLOG = {
-    "docs/engineering/CODING_STANDARDS.md",
-    "docs/ontology/europe-natural-gas.md",
-}
+TRANSLATION_BACKLOG: set[str] = set()
 #: Terminology tables whose English/Chinese pairs are the content (policy exception 4).
 TERMINOLOGY_TABLES = {
     "docs/engineering/zh-glossary.md",

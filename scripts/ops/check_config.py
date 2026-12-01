@@ -29,7 +29,7 @@ from eurogas_nexus.core.preflight import check_environment  # noqa: E402
 
 
 def load_env_file(path: Path) -> dict[str, str]:
-    """Read a ``KEY=VALUE`` environment file without executing it.
+    r"""Read a ``KEY=VALUE`` environment file without executing it.
 
     Deliberately not a dotenv implementation: only a plain assignment is honoured,
     ``export`` prefixes and surrounding quotes are stripped, ``#`` starts a comment

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Load test of the desk against a running API: N signed-in users, each with several tabs.
+r"""Load test of the desk against a running API: N signed-in users, each with several tabs.
 
 Each user signs in through the API (``POST /api/auth/login``, a local account) and opens
 ``--tabs`` tabs. A tab holds one live-update stream (``GET /api/stream/live``) for the whole run,
