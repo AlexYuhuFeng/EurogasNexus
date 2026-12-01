@@ -507,3 +507,195 @@ def test_cargo_economics_api_applies_hedging_financing_costs_and_des_benchmark_n
     assert "cargoes[fob-hedged].hedge_slippage_per_mwh" in manual_names
     assert "cargoes[fob-hedged].financing_rate_pct" in manual_names
     assert "cargoes[fob-hedged].working_capital_days" in manual_names
+
+
+def test_tso_entry_tariff_sql_filtering_and_series_cache(store):
+    """SQL filtering in _tso_entry_tariff matches both point_id and token-based ENTSOG rows,
+    returns None without scanning when no identifier/token is usable, and tso_cache prevents
+    repeat tso_tariffs queries across series_months."""
+
+    from sqlalchemy import event
+
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+    from eurogas_nexus.db.models import TsoTariffRecord
+
+    engine, bearers, arrival = store
+    now = datetime.now(UTC)
+    start_year = int(arrival[:4])
+    eff_from = datetime(start_year - 1, 10, 1, tzinfo=UTC)
+    eff_to = datetime(start_year + 3, 9, 30, tzinfo=UTC)
+
+    def _tariff_row(
+        tariff_id: str,
+        *,
+        country: str,
+        tso: str,
+        point_id: str,
+        point_name: str,
+        value: float,
+        currency: str = "EUR",
+        unit: str = "EUR/MWh",
+        product: str = "MONTHLY",
+        status: str = "FINAL",
+    ) -> TsoTariffRecord:
+        return TsoTariffRecord(
+            tariff_id=tariff_id,
+            document_id="entsog-perf-doc",
+            country=country,
+            tso=tso,
+            market_area="THE",
+            gas_year=f"{start_year}/{str(start_year + 1)[-2:]}",
+            point_id=point_id,
+            source_point_name=point_name,
+            direction="ENTRY",
+            capacity_product=product,
+            firmness="FIRM",
+            tariff_value=value,
+            currency=currency,
+            unit=unit,
+            effective_from=eff_from,
+            effective_to=eff_to,
+            tariff_status=status,
+            source_table="ENTSOG TP tariffsfulls",
+            source_page=None,
+            source_refs=[],
+            manual_review_required=status != "FINAL",
+            created_at_utc=now,
+        )
+
+    with Session(engine) as db:
+        # Mark THE forward price for Wilhelmshaven / Brunsbüttel / Lubmin terminals.
+        put_firm_marks(
+            db,
+            [validate_firm_mark("THE", arrival, "32.00", "EUR/MWh")],
+            actor="trader",
+            now_utc=now - timedelta(hours=1),
+        )
+        # Seed:
+        # 1. point_id-matched row for wilhelmshaven:fsru-1 (LNG-00083)
+        # 2. token-matched row for lubmin/mukran-like point without matching point_id
+        # 3. unrelated European rows that SQL filtering must exclude
+        db.add_all(
+            [
+                _tariff_row(
+                    "entsog-whv-point",
+                    country="DE",
+                    tso="Open Grid Europe",
+                    point_id="LNG-00083",
+                    point_name="Unrelated Label",
+                    value=0.42,
+                ),
+                _tariff_row(
+                    "entsog-lubmin-token",
+                    country="DE",
+                    tso="GASCADE",
+                    point_id="LNG-OTHER-999",
+                    point_name="Lubmin LNG Entry",
+                    value=0.31,
+                ),
+                _tariff_row(
+                    "entsog-unrelated-es",
+                    country="ES",
+                    tso="Enagas",
+                    point_id="LNG-ES-001",
+                    point_name="Barcelona LNG",
+                    value=1.25,
+                ),
+                _tariff_row(
+                    "entsog-wrong-country-lubmin",
+                    country="FR",
+                    tso="GRTgaz",
+                    point_id="LNG-FR-999",
+                    point_name="Lubmin Mirror",
+                    value=9.99,
+                ),
+            ]
+        )
+        db.commit()
+
+        # Verify direct SQL filtering for point_id, token-based match, and short-circuiting.
+        terms = {t.terminal_id: t for t in app_cargo._terminals(db, [], study=True)}
+        whv = terms["wilhelmshaven:fsru-1"]
+        res_whv = app_cargo._tso_entry_tariff(db, whv, date(start_year, 1, 1), "EUR", "spot")
+        assert res_whv is not None
+        assert float(res_whv[0].value) == pytest.approx(0.42)
+        assert res_whv[1]["charge_id"] == "entsog-whv-point"
+
+        token_only_term = app_cargo._Terminal(
+            terminal_id="lubmin-custom",
+            name="Lubmin",
+            hub="THE",
+            gas_in_kind_pct=None,
+            entry_per_mwh=None,
+            excludes=(),
+            published=None,
+        )
+        res_tok = app_cargo._tso_entry_tariff(
+            db, token_only_term, date(start_year, 1, 1), "EUR", "spot"
+        )
+        assert res_tok is not None
+        assert float(res_tok[0].value) == pytest.approx(0.31)
+        assert res_tok[1]["charge_id"] == "entsog-lubmin-token"
+
+        short_term = app_cargo._Terminal(
+            terminal_id="short-id",
+            name="ab",
+            hub="TTF",
+            gas_in_kind_pct=None,
+            entry_per_mwh=None,
+            excludes=(),
+            published=None,
+        )
+        tso_sql: list[str] = []
+
+        def _capture_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+            if "tso_tariffs" in statement:
+                tso_sql.append(statement)
+
+        event.listen(engine, "before_cursor_execute", _capture_sql)
+        try:
+            assert (
+                app_cargo._tso_entry_tariff(db, short_term, date(start_year, 1, 1), "EUR", "spot")
+                is None
+            )
+            assert tso_sql == []
+        finally:
+            event.remove(engine, "before_cursor_execute", _capture_sql)
+
+    client = TestClient(create_app(Settings(api_profile="release")))
+    body = {
+        "arrival_month": arrival,
+        "series_months": 12,
+        "series_terminal_id": "wilhelmshaven:fsru-1",
+        "terminal_ids": ["wilhelmshaven:fsru-1"],
+        "cargoes": [
+            {"cargo_id": "us", "term": "FOB", "distance_nm": 4900, "speed_kn": 17},
+            {"cargo_id": "us-2", "term": "FOB", "distance_nm": 5100, "speed_kn": 17},
+        ],
+    }
+
+    from sqlalchemy.engine import Engine
+
+    tso_queries: list[str] = []
+
+    def _count_tso_queries(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if "tso_tariffs" in statement:
+            tso_queries.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", _count_tso_queries)
+    try:
+        response = client.post(
+            "/api/lng/cargo-economics", json=body, headers=_h(bearers["c-viewer"])
+        )
+    finally:
+        event.remove(Engine, "before_cursor_execute", _count_tso_queries)
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert len(data["delivered_spread_series"]["points"]) == 12
+    # 2 cargoes + 12 series_months = 14 evaluations of wilhelmshaven:fsru-1,
+    # but tso_cache ensures only 1 SQL query hits tso_tariffs for ("wilhelmshaven:fsru-1", "EUR").
+    assert len(tso_queries) == 1
+    whv_row = data["cargoes"][0]["terminals"][0]
+    assert whv_row["versions"]["entry"][0]["charge_id"] == "entsog-whv-point"
+

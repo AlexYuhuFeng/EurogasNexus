@@ -113,3 +113,24 @@ export function indexOptions(hub: string | null): string[] {
     "Oil-indexed",
   ];
 }
+
+/**
+ * Price index bases for an LNG cargo confirmation (`LNG_CARGO`), where a DES cargo
+ * discharging at one hub (e.g. Montoir / PEG, Isle of Grain / NBP) may still be priced off
+ * another European benchmark (routinely TTF ± differential). Offers the discharge hub's
+ * indices first, followed by every hub in `GAS_HUBS` in desk order, deduplicated.
+ */
+export function cargoIndexOptions(primaryHub: string | null): string[] {
+  const excluded = new Set(["Fixed price", "Oil-indexed"]);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const hubs: (string | null)[] = [primaryHub?.trim() || null, ...GAS_HUBS];
+  for (const hub of hubs) {
+    for (const option of indexOptions(hub)) {
+      if (excluded.has(option) || seen.has(option)) continue;
+      seen.add(option);
+      out.push(option);
+    }
+  }
+  return out;
+}

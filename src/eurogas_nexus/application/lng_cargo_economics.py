@@ -518,10 +518,12 @@ def _tso_entry_tariff(
     arrival_day: date,
     currency: str,
     product: str,
+    *,
+    tso_cache: dict[tuple[str, str], list[Any]] | None = None,
 ) -> tuple[Valued, dict[str, Any]] | None:
     """Resolve published ENTSOG TSO entry reserve price from ``tso_tariffs`` for a terminal."""
 
-    from sqlalchemy import func
+    from sqlalchemy import and_, func, or_
 
     from eurogas_nexus.db.models import TsoTariffRecord
 
@@ -529,16 +531,6 @@ def _tso_entry_tariff(
         return None
     published = terminal.published
     tid = terminal.terminal_id
-    candidates = (
-        session.query(TsoTariffRecord)
-        .filter(func.upper(TsoTariffRecord.direction) == "ENTRY")
-        .filter(TsoTariffRecord.tariff_status != "SIMULATOR_ONLY")
-        .filter(TsoTariffRecord.currency == currency)
-        .filter(TsoTariffRecord.tariff_value > 0)
-        .all()
-    )
-    if not candidates:
-        return None
 
     point_ids = _LNG_TSO_POINT_IDS.get(tid, ())
     tokens = list(_LNG_TSO_POINT_TOKENS.get(tid, ()))
@@ -556,6 +548,55 @@ def _tso_entry_tariff(
     if not tokens and terminal.name:
         tokens.append(terminal.name.lower())
 
+    clean_tokens: list[str] = []
+    seen_tokens: set[str] = set()
+    for token in tokens:
+        clean = token.replace(" lng entry", "").replace(" entry", "").strip()
+        if clean and len(clean) >= 4 and clean not in seen_tokens:
+            seen_tokens.add(clean)
+            clean_tokens.append(clean)
+
+    if not point_ids and not clean_tokens:
+        return None
+
+    cache_key = (tid, currency)
+    if tso_cache is not None and cache_key in tso_cache:
+        candidates = tso_cache[cache_key]
+    else:
+        match_clauses = []
+        if point_ids:
+            match_clauses.append(TsoTariffRecord.point_id.in_(list(point_ids)))
+        if clean_tokens:
+            token_clause = or_(
+                *(TsoTariffRecord.source_point_name.ilike(f"%{tok}%") for tok in clean_tokens)
+            )
+            if country:
+                match_clauses.append(
+                    and_(
+                        or_(
+                            TsoTariffRecord.country.is_(None),
+                            TsoTariffRecord.country == "",
+                            func.upper(TsoTariffRecord.country) == country.upper(),
+                        ),
+                        token_clause,
+                    )
+                )
+            else:
+                match_clauses.append(token_clause)
+        candidates = (
+            session.query(TsoTariffRecord)
+            .filter(func.upper(TsoTariffRecord.direction) == "ENTRY")
+            .filter(TsoTariffRecord.tariff_status != "SIMULATOR_ONLY")
+            .filter(TsoTariffRecord.currency == currency)
+            .filter(TsoTariffRecord.tariff_value > 0)
+            .filter(or_(*match_clauses))
+            .all()
+        )
+        if tso_cache is not None:
+            tso_cache[cache_key] = candidates
+    if not candidates:
+        return None
+
     def _matches(row) -> int | None:
         if point_ids and row.point_id in point_ids:
             return 0
@@ -564,9 +605,8 @@ def _tso_entry_tariff(
         point_name = (row.source_point_name or "").lower()
         if not point_name:
             return None
-        for token in tokens:
-            clean = token.replace(" lng entry", "").replace(" entry", "").strip()
-            if clean and len(clean) >= 4 and clean in point_name:
+        for clean in clean_tokens:
+            if clean in point_name:
                 return 1
         return None
 
@@ -666,6 +706,7 @@ def _option(
     offer: CargoOffer | None = None,
     cost_side=None,
     cargo: dict[str, Any] | None = None,
+    tso_cache: dict[tuple[str, str], list[Any]] | None = None,
 ):
     """One terminal for the arrival month, and what the result says about where each figure
     came from (the regas version, the entry tariff, the hub price's date, what is excluded)."""
@@ -765,7 +806,9 @@ def _option(
             )
             meta["versions"]["entry"] = [use.version() for use in uses]
     if entry is None:
-        tso_entry = _tso_entry_tariff(session, terminal, arrival_day, currency, product)
+        tso_entry = _tso_entry_tariff(
+            session, terminal, arrival_day, currency, product, tso_cache=tso_cache
+        )
         if tso_entry is not None:
             entry, entry_version = tso_entry
             meta["versions"]["entry"] = [entry_version]
@@ -1107,7 +1150,17 @@ def _desk_reading(
     )
 
 
-def _price_one(session, reader, request, terminals, cargo, arrival, *, full=False):
+def _price_one(
+    session,
+    reader,
+    request,
+    terminals,
+    cargo,
+    arrival,
+    *,
+    full=False,
+    tso_cache: dict[tuple[str, str], list[Any]] | None = None,
+):
     pricing = cargo.get("pricing_month") or arrival
     offer = _offer(session, reader, cargo, pricing, arrival_month=arrival)
     des_how = None
@@ -1127,6 +1180,7 @@ def _price_one(session, reader, request, terminals, cargo, arrival, *, full=Fals
                 offer=offer,
                 cost_side=cost_side,
                 cargo=cargo,
+                tso_cache=tso_cache,
             )
             for terminal in terminals
         ]
@@ -1152,7 +1206,17 @@ def _price_one(session, reader, request, terminals, cargo, arrival, *, full=Fals
     return offer, options, evaluated
 
 
-def _series(session, reader, request, terminals, cargo, terminal_id, months):
+def _series(
+    session,
+    reader,
+    request,
+    terminals,
+    cargo,
+    terminal_id,
+    months,
+    *,
+    tso_cache: dict[tuple[str, str], list[Any]] | None = None,
+):
     """Design C.4 as a line: the delivered spread by arrival month, the same chain each month,
     freight and fees held at the request's figures; the pricing month keeps its lag."""
 
@@ -1163,7 +1227,9 @@ def _series(session, reader, request, terminals, cargo, terminal_id, months):
     for step in range(months):
         month = _shift(arrival, step)
         moved = {**cargo, "pricing_month": _shift(month, -lag)}
-        _offer_, _options, result = _price_one(session, reader, request, wanted, moved, month)
+        _offer_, _options, result = _price_one(
+            session, reader, request, wanted, moved, month, tso_cache=tso_cache
+        )
         row = result.terminals[0] if result.terminals else None
         hh = next((leg for leg in result.legs if leg.key == "hh"), None)
         priced = row is not None and row.reason is None and row.arb_per_mwh is not None
@@ -1292,11 +1358,12 @@ def cargo_economics(session, request: dict[str, Any], *, caller) -> dict[str, An
         assumption_set_id=request.get("assumption_set_id") or None,
     )
     terminals = _terminals(session, list(request.get("terminal_ids") or []), study=True)
+    tso_cache: dict[tuple[str, str], list[Any]] = {}
     results = []
     series = history = None
     for cargo in request["cargoes"]:
         offer, options, evaluated, metas, reporting, des_how = _price_one(
-            session, reader, request, terminals, cargo, arrival, full=True
+            session, reader, request, terminals, cargo, arrival, full=True, tso_cache=tso_cache
         )
         result = serialise(evaluated)
         result["voyage"] = _voyage_payload(offer, cargo)
@@ -1320,7 +1387,16 @@ def cargo_economics(session, request: dict[str, Any], *, caller) -> dict[str, An
         if series is None and months and offer.term == "FOB" and evaluated.blocked is None:
             wanted = request.get("series_terminal_id") or evaluated.best_terminal_id
             if wanted:
-                series = _series(session, reader, request, terminals, cargo, wanted, months)
+                series = _series(
+                    session,
+                    reader,
+                    request,
+                    terminals,
+                    cargo,
+                    wanted,
+                    months,
+                    tso_cache=tso_cache,
+                )
     table = []
     for result in results:
         best = next(
