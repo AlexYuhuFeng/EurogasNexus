@@ -805,6 +805,7 @@ def _option(
     des_fx = None
     if offer is not None and offer.term == "DES" and offer.des_currency != currency:
         des_fx = _cross(reader, offer.des_currency, currency, period)
+    hub_price_valued = _valued(price_item)
     others = desk.other_costs(
         reader,
         request=request,
@@ -819,6 +820,7 @@ def _option(
         fx_usd_per_unit=fx_value,
         des_fx=des_fx,
         meta=meta,
+        hub_price=hub_price_valued,
     )
     option = TerminalOption(
         terminal_id=terminal.terminal_id,
@@ -826,7 +828,7 @@ def _option(
         hub=terminal.hub,
         currency=currency,
         arrival_month=month,
-        hub_price=_valued(price_item),
+        hub_price=hub_price_valued,
         entry=entry,
         gas_in_kind_pct=gik,
         regas_total=regas,
@@ -846,7 +848,7 @@ def _resolve_des_offer(
 ) -> tuple[Valued, str, dict[str, Any] | None]:
     """Resolve fixed or index-linked DES price per MWh in ``des_currency``."""
 
-    from eurogas_nexus.application.lng_cargo_netback import des_per_mwh
+    from eurogas_nexus.application.lng_cargo_netback import des_per_mwh, normalize_des_benchmark
     from eurogas_nexus.domain.lng.cargo_economics import MMBTU_PER_MWH
 
     is_index = cargo.get("des_pricing_mode") == "index" or (
@@ -856,7 +858,7 @@ def _resolve_des_offer(
         per_mwh, currency, how = des_per_mwh(cargo)
         return _entered(per_mwh, "DES price") or missing("DES price"), currency, how
 
-    benchmark = str(cargo.get("des_benchmark") or "TTF").upper()
+    benchmark = normalize_des_benchmark(cargo.get("des_benchmark"))
     period = _month(pricing_month)
     bench_item = reader.price(benchmark, period)
     unit = cargo.get("des_price_unit") or "per_mwh"

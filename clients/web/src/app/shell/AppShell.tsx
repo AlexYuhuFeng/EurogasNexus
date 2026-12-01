@@ -204,9 +204,21 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
   // Personal preferences follow the principal across clients and offices: load the server
   // copy once per signed-in identity. A failed read keeps the browser's local copy.
   const principalId = api.currentUser?.principal_id ?? null;
+  const hasCsrf = Boolean(api.currentUser?.csrf_token);
+  const prefsLoadRef = useRef<{ principalId: string | null; canWrite: boolean }>({
+    principalId: null,
+    canWrite: false,
+  });
   useEffect(() => {
-    if (principalId) void loadRemotePreferences(principalId);
-  }, [principalId]);
+    if (!principalId) {
+      prefsLoadRef.current = { principalId: null, canWrite: false };
+      return;
+    }
+    const prev = prefsLoadRef.current;
+    if (prev.principalId === principalId && (prev.canWrite || !hasCsrf)) return;
+    prefsLoadRef.current = { principalId, canWrite: hasCsrf };
+    void loadRemotePreferences(principalId, { canWrite: hasCsrf });
+  }, [principalId, hasCsrf]);
   // Back on a page or task, the reader is where they left it.
   useScrollMemory(scrollMemoryKey(typeof window === "undefined" ? "" : window.location.search));
   // Floating surfaces (Popover, Dialog, Sheet) close when the place changes (navigationKey.ts).

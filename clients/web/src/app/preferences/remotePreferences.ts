@@ -115,13 +115,24 @@ function locallyChosen(principalId: string): Partial<Record<PreferenceKey, strin
   return chosen;
 }
 
+export interface LoadRemotePreferencesOptions {
+  /**
+   * Whether the caller holds a CSRF token / writable session. Provisional sign-in before `/api/me`
+   * returns `csrf_token` may read preferences, but must not issue `PUT /api/me/preferences`.
+   */
+  canWrite?: boolean;
+}
+
 /** Load and apply once per signed-in principal; a failed read keeps the local copy. */
-export async function loadRemotePreferences(principalId: string): Promise<PreferencesDTO | null> {
+export async function loadRemotePreferences(
+  principalId: string,
+  { canWrite = true }: LoadRemotePreferencesOptions = {},
+): Promise<PreferencesDTO | null> {
   try {
     const response = await api.myPreferences();
     const { effective, seed } = resolveSignInPreferences(response.data, locallyChosen(principalId));
     await applyEffectivePreferences(effective, principalId);
-    if (Object.keys(seed).length > 0) void api.saveMyPreferences(seed).catch(() => undefined);
+    if (canWrite && Object.keys(seed).length > 0) void api.saveMyPreferences(seed).catch(() => undefined);
     return response.data;
   } catch {
     return null;

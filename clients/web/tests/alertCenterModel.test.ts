@@ -177,7 +177,8 @@ test("the drawer offers dismiss, mark all read and a retry that says why it fail
   assert.match(source, /t\("alerts\.action\.retry"\)/);
   assert.match(source, /event\.key !== "Escape"/);
   // The badge counts the drawer's own unread rows, not a separately loaded summary.
-  assert.match(source, /\{counts\.unread > 0 && <strong>\{counts\.unread\}<\/strong>\}/);
+  assert.match(source, /const unreadBadge = marksLoaded \? counts\.unread : 0;/);
+  assert.match(source, /\{unreadBadge > 0 && <strong>\{unreadBadge\}<\/strong>\}/);
   assert.equal(source.includes("summary.open_count"), false);
 });
 
@@ -195,5 +196,33 @@ test("summary strip filters, click-outside dismissal, permission-gated acknowled
   assert.match(alertCenter, /\{canAcknowledge && anyOpen && \(/);
   assert.match(alertCenter, /explain\(caught, "acknowledge", openIds\)/);
   assert.match(topBar, /canAcknowledge=\{canAcknowledgeAlerts\(currentUser\)\}/);
+});
+
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { closeApiStoreHarness, loadApiStore } from "./support/apiStoreHarness.ts";
+
+test("AlertCenter hides the top-bar badge until alert-state marks have loaded", async () => {
+  try {
+    const harness = await loadApiStore();
+    const { AlertCenter } = await harness.load<typeof import("../src/components/AlertCenter.tsx")>(
+      "/src/components/AlertCenter.tsx",
+    );
+    const html = renderToStaticMarkup(
+      React.createElement(AlertCenter, {
+        alerts: [alert({ alert_id: "dismissed-before", severity: "critical" })],
+        analysisByAlert: {},
+        busyAlertId: null,
+        language: "en",
+        t: (key: string) => key,
+        onAcknowledge: async () => undefined,
+        onAnalyze: async () => undefined,
+      }),
+    );
+    assert.doesNotMatch(html, /<strong>1<\/strong>/);
+    assert.doesNotMatch(html, /alert-trigger active/);
+  } finally {
+    await closeApiStoreHarness();
+  }
 });
 

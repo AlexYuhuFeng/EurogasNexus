@@ -148,6 +148,8 @@ class UpstreamContractUpsertRequest(BaseModel):
     unmodelled_terms: str | None = Field(default=None, max_length=20_000)
     #: A confirmation's master agreement (an LNG cargo's MSPA), picked from the library.
     master_contract_id: str | None = Field(default=None, max_length=128)
+    #: Trading book the contract is held in; omitted inherits/auto-assigns for scoped traders.
+    book_id: str | None = Field(default=None, max_length=128)
     expected_edit_token: str | None = None
 
 
@@ -413,19 +415,95 @@ def upsert_upstream_contract(body: UpstreamContractUpsertRequest, request: Reque
             from eurogas_nexus.security.portfolio_scope import visible_book_ids
 
             allowed = visible_book_ids(session)
-            if allowed is not None:
-                stored = session.get(UpstreamResourceContractRecord, body.contract_id)
-                if stored is not None and (stored.book_id or "") not in allowed:
-                    # A regional office cannot overwrite another office's contract.
-                    raise HTTPException(
-                        status_code=403,
-                        detail={
-                            "code": "contract_outside_book_scope",
-                            "message": "This contract is held in a book you cannot see.",
-                        },
-                    )
+            stored = session.get(UpstreamResourceContractRecord, body.contract_id)
+            if allowed is not None and stored is not None and (stored.book_id or "") not in allowed:
+                # A regional office cannot overwrite another office's contract.
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "code": "contract_outside_book_scope",
+                        "message": "This contract is held in a book you cannot see.",
+                    },
+                )
             try:
                 data = body.model_dump(mode="json")
+                if stored is not None:
+                    if "book_id" not in body.model_fields_set or body.book_id is None:
+                        data["book_id"] = stored.book_id
+                    elif allowed is not None and body.book_id not in allowed:
+                        raise HTTPException(
+                            status_code=403,
+                            detail={
+                                "code": "book_outside_scope",
+                                "message": "This book is outside your scope.",
+                            },
+                        )
+                else:
+                    if body.book_id:
+                        if allowed is not None and body.book_id not in allowed:
+                            raise HTTPException(
+                                status_code=403,
+                                detail={
+                                    "code": "book_outside_scope",
+                                    "message": "This book is outside your scope.",
+                                },
+                            )
+                    elif body.master_contract_id:
+                        master = session.get(
+                            UpstreamResourceContractRecord, body.master_contract_id
+                        )
+                        if master is not None and master.book_id:
+                            if allowed is not None and master.book_id not in allowed:
+                                raise HTTPException(
+                                    status_code=403,
+                                    detail={
+                                        "code": "book_outside_scope",
+                                        "message": "This book is outside your scope.",
+                                    },
+                                )
+                            data["book_id"] = master.book_id
+                        elif allowed is not None:
+                            if len(allowed) == 1:
+                                data["book_id"] = next(iter(allowed))
+                            elif len(allowed) > 1:
+                                raise HTTPException(
+                                    status_code=422,
+                                    detail={
+                                        "code": "book_required",
+                                        "message": "Choose which trading book holds this contract.",
+                                    },
+                                )
+                            else:
+                                raise HTTPException(
+                                    status_code=403,
+                                    detail={
+                                        "code": "book_outside_scope",
+                                        "message": (
+                                            "You have no trading book in scope to hold a contract."
+                                        ),
+                                    },
+                                )
+                    elif allowed is not None:
+                        if len(allowed) == 1:
+                            data["book_id"] = next(iter(allowed))
+                        elif len(allowed) > 1:
+                            raise HTTPException(
+                                status_code=422,
+                                detail={
+                                    "code": "book_required",
+                                    "message": "Choose which trading book holds this contract.",
+                                },
+                            )
+                        else:
+                            raise HTTPException(
+                                status_code=403,
+                                detail={
+                                    "code": "book_outside_scope",
+                                    "message": (
+                                        "You have no trading book in scope to hold a contract."
+                                    ),
+                                },
+                            )
                 # Omission preserves the stored declaration; only this field
                 # inspects presence, and no global exclude_unset is applied, so
                 # every other field keeps its existing replacement semantics.
@@ -541,7 +619,6 @@ def _apply_contract_kind(session, body: UpstreamContractUpsertRequest, data: dic
     shape). Raises a 422 with a stable code and the problem in words, or 409 when a master
     with confirmations would change kind.
     """
-
 
     from eurogas_nexus.db.models import UpstreamResourceContractRecord
     from eurogas_nexus.domain.contracts import kinds
@@ -1609,9 +1686,7 @@ def withdraw_tariff_entry(
     try:
         with _entry_session() as session:
             try:
-                payload = entries.withdraw_entry(
-                    session, entry_id, actor=actor, reason=body.reason
-                )
+                payload = entries.withdraw_entry(session, entry_id, actor=actor, reason=body.reason)
             except entries.TariffEntryError as exc:
                 session.rollback()
                 raise _entry_error(exc) from exc

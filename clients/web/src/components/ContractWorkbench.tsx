@@ -322,6 +322,7 @@ export function ContractWorkbench({
   // stored typed one opens in its kind's form; a supply agreement keeps the editor below.
   const [kindChoice, setKindChoice] = useState<AuthorableKind | null>(null);
   const [typedEditing, setTypedEditing] = useState<UpstreamContractDTO | null>(null);
+  const [typedSaveFailed, setTypedSaveFailed] = useState(false);
   const persistedKind = persistedTerm?.contract_kind ?? "SUPPLY_GSA";
   const typedStored = typedEditing ?? (persistedTerm && TYPED_KINDS.has(persistedKind) ? persistedTerm : null);
   const termsMode: "typed" | "legacy" | "choose" = typedStored || (kindChoice && TYPED_KINDS.has(kindChoice) && !persistedTerm)
@@ -337,6 +338,7 @@ export function ContractWorkbench({
     // A PDF intake proposes the kind; the reviewer sees that kind's form with the terms read.
     if (!contractIntake) return;
     setTypedEditing(null);
+    setTypedSaveFailed(false);
     setKindChoice(proposedKind && TYPED_KINDS.has(proposedKind) ? (proposedKind as AuthorableKind) : "SUPPLY_GSA");
   }, [contractIntake, proposedKind]);
   function inspect(saved: UpstreamContractDTO) {
@@ -353,6 +355,7 @@ export function ContractWorkbench({
     if (draftDirty && taskView === "terms" && !window.confirm(t("contracts.edit_confirm"))) return;
     setKindChoice(null);
     setTypedEditing(null);
+    setTypedSaveFailed(false);
     onCloseDetail?.();
     onTaskViewChange("library");
   }
@@ -360,6 +363,7 @@ export function ContractWorkbench({
   function startNewDraft() {
     setKindChoice(null);
     setTypedEditing(null);
+    setTypedSaveFailed(false);
     resetContractDraft();
     onTaskViewChange("terms");
   }
@@ -368,6 +372,7 @@ export function ContractWorkbench({
     if (draftDirty && !window.confirm(t("contracts.edit_confirm"))) return;
     const savedKind = saved.contract_kind ?? "SUPPLY_GSA";
     setTypedEditing(TYPED_KINDS.has(savedKind) ? saved : null);
+    setTypedSaveFailed(false);
     setKindChoice(savedKind as AuthorableKind);
     loadPersistedContract(saved);
     onTaskViewChange("terms");
@@ -590,9 +595,28 @@ export function ContractWorkbench({
           upstreamContracts={upstreamContracts}
           routeCandidates={routeCandidates}
           intake={contractIntake}
-          save={async (body) => (saveTypedContract ? saveTypedContract(body as unknown as TypedContractInputDTO) : null)}
-          onSaved={(saved) => setTypedEditing(saved)}
-          onChangeKind={() => setKindChoice(null)}
+          saveError={
+            contractSaveConflict
+              ? t("contracts.edit_conflict_title")
+              : typedSaveFailed
+                ? contractSaveMessage
+                : null
+          }
+          save={async (body) => {
+            setTypedSaveFailed(false);
+            if (!saveTypedContract) return null;
+            const saved = await saveTypedContract(body as unknown as TypedContractInputDTO);
+            if (!saved) setTypedSaveFailed(true);
+            return saved;
+          }}
+          onSaved={(saved) => {
+            setTypedSaveFailed(false);
+            setTypedEditing(saved);
+          }}
+          onChangeKind={() => {
+            setTypedSaveFailed(false);
+            setKindChoice(null);
+          }}
           t={t}
         />
       )}

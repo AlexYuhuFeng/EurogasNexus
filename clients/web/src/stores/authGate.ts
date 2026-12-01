@@ -56,8 +56,8 @@ export function authStatusSnapshot(data: unknown): AuthStatusSnapshot {
 
 /**
  * The user-name-and-password form is shown when the deployment offers local accounts or the
- * development/tester sign-in. One form serves both: the tester sign-in is tried first (when
- * offered), then the local account.
+ * development/tester sign-in. One form serves both: local accounts are tried first (when
+ * offered), then the tester sign-in.
  */
 export function passwordFormOffered(status: AuthStatusSnapshot): boolean {
   return status.devLoginAvailable || status.localLoginAvailable;
@@ -67,6 +67,12 @@ export function passwordFormOffered(status: AuthStatusSnapshot): boolean {
 export function shouldTryLocalAfterDevFailure(status: AuthStatusSnapshot, message: string): boolean {
   if (!status.localLoginAvailable) return false;
   return /^API 40[13]\b/.test(message) || message.includes("invalid_credentials") || message.includes("identity_not_provisioned");
+}
+
+/** Whether a failed local sign-in should fall back to the tester sign-in. */
+export function shouldTryDevAfterLocalFailure(status: AuthStatusSnapshot, message: string): boolean {
+  if (!status.devLoginAvailable) return false;
+  return /^API 401\b/.test(message) || message.includes("invalid_credentials");
 }
 
 /**

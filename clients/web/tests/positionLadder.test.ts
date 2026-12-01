@@ -29,6 +29,10 @@ test("hedge ratio and bar widths", () => {
   assert.equal(barShare(-62_000, rows), 0.2);
 });
 
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { closeApiStoreHarness, loadApiStore } from "./support/apiStoreHarness.ts";
+
 test("a row names the cargoes behind it by cargo id", () => {
   const t = (key: string, options?: Record<string, unknown>) =>
     `${key}:${options?.cargo}:${options?.physical}:${options?.financial}`;
@@ -48,4 +52,22 @@ test("a row names the cargoes behind it by cargo id", () => {
     ),
     "position.cargo_line:SAB-0420:744000:-500000\nposition.cargo_line:CAM-0301:0:-1000000",
   );
+});
+
+test("PositionLadderPanel displays NBP mark unit as p/th rather than GBp/th", async () => {
+  const t = (key: string) => key;
+  try {
+    const harness = await loadApiStore();
+    const { PositionLadderPanel } = await harness.load<typeof import("../src/components/PositionLadderPanel.tsx")>(
+      "/src/components/PositionLadderPanel.tsx",
+    );
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../src/components/PositionLadderPanel.tsx", import.meta.url), "utf8");
+    assert.match(source, /unitLabel\(row\.mark_quote_unit!\)/);
+
+    const html = renderToStaticMarkup(React.createElement(PositionLadderPanel, { t }));
+    assert.equal(html.includes("GBp/th"), false);
+  } finally {
+    await closeApiStoreHarness();
+  }
 });

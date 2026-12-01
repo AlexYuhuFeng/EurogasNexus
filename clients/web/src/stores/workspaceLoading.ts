@@ -328,7 +328,10 @@ export const WORKSPACE_READ_CONCURRENCY = 6;
 
 export async function loadWorkspaceEndpoints<T>(
   loaders: ReadonlyArray<readonly [string, WorkspaceLoader<T>]>,
-  options: WorkspaceLoadOptions & { concurrency?: number } = {},
+  options: WorkspaceLoadOptions & {
+    concurrency?: number;
+    onSettled?: (result: { key: string; outcome: WorkspaceLoaderOutcome<T> }) => void;
+  } = {},
 ): Promise<Array<{ key: string; outcome: WorkspaceLoaderOutcome<T> }>> {
   const results: Array<{ key: string; outcome: WorkspaceLoaderOutcome<T> }> = new Array(loaders.length);
   let next = 0;
@@ -338,7 +341,9 @@ export async function loadWorkspaceEndpoints<T>(
       const index = next;
       next += 1;
       const [key, loader] = loaders[index]!;
-      results[index] = { key, outcome: await loadWorkspaceEndpoint(loader, options) };
+      const result = { key, outcome: await loadWorkspaceEndpoint(loader, options) };
+      results[index] = result;
+      options.onSettled?.(result);
     }
   };
   await Promise.all(Array.from({ length: width }, worker));

@@ -50,6 +50,14 @@ export interface CargoForm {
   dischargePortCost: string;
   /** EUA, EUR/t, for the carbon items (empty = the snapshot's, else the desk standard). */
   eua: string;
+  /** Exchange & clearing fee (hub currency per MWh delivered). */
+  exchangeClearingFee: string;
+  /** Hedge bid-ask slippage (hub currency per MWh delivered). */
+  hedgeSlippage: string;
+  /** Working-capital financing rate (% p.a.). */
+  financingRatePct: string;
+  /** Working-capital carry duration (days). */
+  workingCapitalDays: string;
   /** The firm's assumption set chosen ("" = the organisation's approved set, if any). */
   assumptionSetId: string;
   /** Terminals to compare (empty = every terminal with terms or a tariff). */
@@ -114,6 +122,10 @@ export function exampleForm(today: Date, routes: readonly FreightRouteDTO[] = []
     desPriceUnit: "per_mwh",
     dischargePortCost: "",
     eua: "",
+    exchangeClearingFee: "",
+    hedgeSlippage: "",
+    financingRatePct: "",
+    workingCapitalDays: "",
     assumptionSetId: "",
     terminalIds: [],
   };
@@ -151,7 +163,16 @@ export function cargoRequest(form: CargoForm, seriesMonths = 12): {
   eua_eur_t?: number;
 } {
   // `standard`: what neither the form nor the firm's records hold is the desk standard (labelled).
-  const cargo: CargoInput = { cargo_id: "study", term: form.term, q_load_mmbtu: num(form.cargoSize), standard: true };
+  const cargo: CargoInput = {
+    cargo_id: "study",
+    term: form.term,
+    q_load_mmbtu: num(form.cargoSize),
+    standard: true,
+    exchange_clearing_fee_per_mwh: num(form.exchangeClearingFee),
+    hedge_slippage_per_mwh: num(form.hedgeSlippage),
+    financing_rate_pct: num(form.financingRatePct),
+    working_capital_days: num(form.workingCapitalDays),
+  };
   if (form.term === "DES") {
     const fixedPrice = num(form.desPrice);
     const mode: DesPricingMode =
@@ -361,13 +382,47 @@ export function monthLabel(month: string): string {
   return formatDeliveryMonth(month);
 }
 
+function normalizeDesBenchmark(hubIndex: string): string {
+  const upper = hubIndex.trim().toUpperCase();
+  for (const benchmark of DES_BENCHMARKS) {
+    if (upper === benchmark || upper.startsWith(`${benchmark} `) || upper.startsWith(`${benchmark}-`) || upper.startsWith(`${benchmark}_`)) {
+      return benchmark;
+    }
+  }
+  const firstToken = upper.split(/[\s_-]+/)[0];
+  if (firstToken && (DES_BENCHMARKS as readonly string[]).includes(firstToken)) {
+    return firstToken;
+  }
+  return upper;
+}
+
+function desCurrencyAndUnit(priceUnit: string): { desCurrency: "EUR" | "GBP" | "USD"; desPriceUnit: DesPriceUnit } | null {
+  switch (priceUnit.trim()) {
+    case "EUR/MWh":
+      return { desCurrency: "EUR", desPriceUnit: "per_mwh" };
+    case "GBP/MWh":
+      return { desCurrency: "GBP", desPriceUnit: "per_mwh" };
+    case "USD/MMBtu":
+      return { desCurrency: "USD", desPriceUnit: "per_mmbtu" };
+    case "GBp/th":
+    case "p/th":
+      return { desCurrency: "GBP", desPriceUnit: "p_th" };
+    default:
+      return null;
+  }
+}
+
 /**
  * A confirmed cargo (an LNG cargo confirmation under an MSPA, CONTRACT_TYPES.md) as the study's
  * inputs: term, size, arrival and pricing months and, for a Henry Hub formula, its slope and
  * constant. A Brent, hub or fixed formula fills what it can and leaves the HH terms as they
  * were, so nothing is priced on a formula the cargo does not have.
  */
-export function formFromConfirmation(form: CargoForm, terms: Record<string, unknown>): CargoForm {
+export function formFromConfirmation(
+  form: CargoForm,
+  terms: Record<string, unknown>,
+  masterTerms?: Record<string, unknown> | null,
+): CargoForm {
   const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
   const window = text(terms.narrowed_start) || text(terms.window_start);
   const next: CargoForm = {
@@ -378,6 +433,20 @@ export function formFromConfirmation(form: CargoForm, terms: Record<string, unkn
     pricingMonth: text(terms.pricing_month) || form.pricingMonth,
     boilOff: text(terms.boil_off_pct_per_day) || form.boilOff,
   };
+  if (next.term === "DES" && text(terms.price_unit)) {
+    const mapped = desCurrencyAndUnit(text(terms.price_unit));
+    if (mapped) {
+      next.desCurrency = mapped.desCurrency;
+      next.desPriceUnit = mapped.desPriceUnit;
+    }
+  }
+  if (
+    masterTerms &&
+    typeof masterTerms.payment_lag_days === "number" &&
+    Number.isFinite(masterTerms.payment_lag_days)
+  ) {
+    next.workingCapitalDays = String(masterTerms.payment_lag_days);
+  }
   if (terms.price_formula === "hh") {
     next.slope = text(terms.slope);
     next.fee = text(terms.constant);
@@ -386,7 +455,8 @@ export function formFromConfirmation(form: CargoForm, terms: Record<string, unkn
     next.desPrice = text(terms.fixed_price);
   } else if (terms.price_formula === "hub" && text(terms.hub_index)) {
     next.desPricingMode = "index";
-    next.desBenchmark = text(terms.hub_index).toUpperCase();
+    next.desPrice = "";
+    next.desBenchmark = normalizeDesBenchmark(text(terms.hub_index));
     next.desPremium = text(terms.constant) || "0";
   }
   return next;

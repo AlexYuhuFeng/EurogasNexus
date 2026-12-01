@@ -64,9 +64,11 @@ MAX_ENTRIES = 512
 #: How often the outbox's newest event is read, at most.
 WATERMARK_POLL_SECONDS = 2.0
 #: How often the keeper looks for entries to refresh.
-KEEPER_INTERVAL_SECONDS = 5.0
+KEEPER_INTERVAL_SECONDS = 15.0
+#: Minimum seconds between keeper-initiated refreshes for watermark-only staleness.
+MIN_KEEPER_REFRESH_SECONDS = 30.0
 #: Background computations at once (each holds a database connection).
-REFRESH_WORKERS = 2
+REFRESH_WORKERS = 1
 
 FRESH = "fresh"
 REFRESHING = "refreshing"
@@ -256,6 +258,7 @@ class WarmViews:
         executor: Any | None = None,
         max_entries: int = MAX_ENTRIES,
         watermark_poll_seconds: float = WATERMARK_POLL_SECONDS,
+        min_keeper_refresh_seconds: float = MIN_KEEPER_REFRESH_SECONDS,
         generations: Generations | None = None,
     ) -> None:
         self._watermark_reader = watermark
@@ -264,6 +267,7 @@ class WarmViews:
         self._executor = executor
         self._max_entries = max_entries
         self._poll = watermark_poll_seconds
+        self._min_keeper_refresh_seconds = min_keeper_refresh_seconds
         self._lock = threading.RLock()
         self._key_locks: dict[Hashable, threading.Lock] = {}
         self._entries: OrderedDict[Hashable, _Entry] = OrderedDict()
@@ -515,6 +519,22 @@ class WarmViews:
                 if self._fresh(entry, watermark, now, signals):
                     continue
                 if entry.refreshing is not None and not entry.refreshing.done():
+                    continue
+                write_changed = (
+                    entry.generation != signals[0]
+                    or entry.owner_generation != signals[1].get(entry.owner)
+                    or (
+                        entry.spec.follows_deals
+                        and entry.deals_generation
+                        != signals[1].get(DEALS_OWNER, entry.deals_generation)
+                    )
+                )
+                if (
+                    not write_changed
+                    and entry.watermark != watermark
+                    and now - entry.computed_mono
+                    < min(entry.spec.max_age_seconds, self._min_keeper_refresh_seconds)
+                ):
                     continue
                 self._schedule(full_key, entry)
                 started += 1

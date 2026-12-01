@@ -504,3 +504,152 @@ def test_entsog_tso_entry_tariff_autofetch_conversions_simulator_filter_and_excl
         assert "entry" not in meta_bruns_real["excluded"]
         assert meta_bruns_real["versions"]["entry"][0]["charge_id"] == "entsog-bruns-real"
 
+
+def test_forward_hedging_and_financing_execution_costs_flow_into_netback_and_cost_stack():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    import eurogas_nexus.db.models  # noqa: F401
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+    from eurogas_nexus.db.base import Base
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    reader = _StubReader(
+        prices={
+            "TTF": (D("40.00"), InputClass.SOURCED, "EUR/MWh", "ICE TTF Jan-27"),
+        },
+        fx_usd={"EUR": D("1.10")},
+    )
+    term = app_cargo._Terminal(
+        terminal_id="gate",
+        name="Gate",
+        hub="TTF",
+        gas_in_kind_pct=0.5,
+        entry_per_mwh=0.45,
+        excludes=(),
+        gik_from="firm",
+    )
+    base_cargo = {
+        "cargo_id": "fob-hedge-base",
+        "term": "FOB",
+        "q_load_mmbtu": 3_800_000,
+        "hh": 3.50,
+        "slope": 1.15,
+        "fee": 2.50,
+        "distance_nm": 4900,
+        "speed_kn": 17,
+        "hire_per_day": 45_000,
+        "boil_off_pct_per_day": 0.10,
+        "ballast_fuel_mmbtu_per_day": 2_000,
+        "port_cost": 150_000,
+        "insurance_pct": 0.05,
+    }
+    hedge_cargo = {
+        **base_cargo,
+        "cargo_id": "fob-hedge-with-costs",
+        "exchange_clearing_fee_per_mwh": 0.05,
+        "hedge_slippage_per_mwh": 0.15,
+        "financing_rate_pct": 6.0,
+        "working_capital_days": 30,
+    }
+
+    with Session(engine) as session:
+
+        def _run(cargo):
+            offer, options, evaluated, metas, reporting, des_how = app_cargo._price_one(
+                session,
+                reader,
+                {
+                    "arrival_month": "2027-01",
+                    "product": "spot",
+                    "terminal_inputs": {"gate": {"regas_per_mwh": 0.95}},
+                },
+                [term],
+                cargo,
+                "2027-01",
+                full=True,
+            )
+            serialised = app_cargo.serialise(evaluated)
+            app_cargo._desk_reading(
+                serialised,
+                offer,
+                options,
+                evaluated,
+                metas,
+                reporting,
+                cargo,
+                {"arrival_month": "2027-01"},
+                des_how=des_how,
+            )
+            return evaluated, serialised
+
+        base_eval, base_ser = _run(base_cargo)
+        hedge_eval, hedge_ser = _run(hedge_cargo)
+
+    base_row = base_ser["terminals"][0]
+    hedge_row = hedge_ser["terminals"][0]
+    keep = D("0.995")
+    expected_clearing_per_del = D("0.05") * keep
+    expected_slip_per_del = D("0.15") * keep
+    expected_carry_per_del = D("40.00") * keep * D("0.06") * (D(30) / D(365))
+    expected_total_extra_per_del = (
+        expected_clearing_per_del + expected_slip_per_del + expected_carry_per_del
+    )
+
+    assert hedge_row["netback_per_mwh"] == pytest.approx(
+        base_row["netback_per_mwh"] - float(expected_total_extra_per_del), abs=1e-3
+    )
+    assert hedge_row["margin_per_mwh"] == pytest.approx(
+        base_row["margin_per_mwh"] - float(expected_total_extra_per_del), abs=1e-3
+    )
+    assert hedge_row["margin_total"] < base_row["margin_total"]
+
+    value_items = {item["key"]: item for item in hedge_row["cost_stack"]["value"]}
+    assert "exchange_clearing" in value_items
+    assert "hedge_slippage" in value_items
+    assert "financing_carry" in value_items
+    assert value_items["exchange_clearing"]["per_mwh"] == pytest.approx(
+        -float(expected_clearing_per_del), abs=1e-4
+    )
+    assert value_items["hedge_slippage"]["per_mwh"] == pytest.approx(
+        -float(expected_slip_per_del), abs=1e-4
+    )
+    assert value_items["financing_carry"]["per_mwh"] == pytest.approx(
+        -float(expected_carry_per_del), abs=1e-4
+    )
+    step_keys = [step["key"] for step in hedge_row["steps"]]
+    assert {"exchange_clearing", "hedge_slippage", "financing_carry"} <= set(step_keys)
+    # Sensitivity and reasons still run without KeyError when extra items exist.
+    assert hedge_ser["verdict"]["margin_per_mwh"] == hedge_row["margin_per_mwh"]
+    assert hedge_ser["sensitivity"]
+
+
+def test_des_benchmark_normalization_extracts_leading_hub_code():
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+
+    assert desk.normalize_des_benchmark("TTF day-ahead") == "TTF"
+    assert desk.normalize_des_benchmark("peg front-month") == "PEG"
+    assert desk.normalize_des_benchmark("NBP:Q1") == "NBP"
+    assert desk.normalize_des_benchmark("THE") == "THE"
+
+    reader = _StubReader(
+        prices={"TTF": (D("42.50"), InputClass.SOURCED, "EUR/MWh", "ICE TTF Jan-27")},
+        fx_usd={"EUR": D("1.10")},
+    )
+    cargo = {
+        "cargo_id": "des-ttf-da",
+        "term": "DES",
+        "q_load_mmbtu": 3_600_000,
+        "des_pricing_mode": "index",
+        "des_benchmark": "TTF day-ahead",
+        "des_premium": 0.5,
+        "des_price_unit": "per_mwh",
+        "des_currency": "EUR",
+    }
+    offer = app_cargo._offer(None, reader, cargo, "2027-01", arrival_month="2027-01")
+    _, _, how = app_cargo._resolve_des_offer(reader, cargo, "2027-01")
+    assert offer.des_price.held
+    assert offer.des_price.value == pytest.approx(D("43.00"), abs=D("1e-6"))
+    assert how["benchmark"] == "TTF"

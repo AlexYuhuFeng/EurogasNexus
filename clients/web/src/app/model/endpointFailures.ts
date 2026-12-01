@@ -66,6 +66,8 @@ export const ENDPOINT_FAILURE_LABEL_KEYS: Record<string, string> = {
    * generic "unknown endpoint" row.
    */
   nominationWindows: "workspace.endpoint.nomination_windows",
+  marketContext: "workspace.endpoint.market_context",
+  reviewContext: "workspace.endpoint.review_context",
 };
 
 /** Fallback label for a loader key this client does not know: never the raw key. */

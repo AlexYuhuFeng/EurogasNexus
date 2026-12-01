@@ -291,16 +291,19 @@ export function typedContractBody(input: {
   kind: AuthorableKind;
   terms: Record<string, unknown>;
   masterId?: string | null;
+  bookId?: string | null;
   unmodelled: string;
   notes?: string | null;
   editToken?: string | null;
 }): Record<string, unknown> {
+  const bookId = typeof input.bookId === "string" ? input.bookId.trim() : "";
   return {
     contract_id: input.contractId,
     contract_name: input.contractName.trim(),
     contract_kind: input.kind,
     kind_terms: input.terms,
     master_contract_id: input.masterId || null,
+    ...(bookId ? { book_id: bookId } : {}),
     unmodelled_terms: input.unmodelled.trim() || null,
     notes: input.notes ?? null,
     expected_edit_token: input.editToken ?? null,

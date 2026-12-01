@@ -252,3 +252,40 @@ test("the identity denial transition keeps the historical /me outcome behaviour"
     { key: "me", outcome: { ok: false, error: { code: "request", message: "API 401: session expired" } } },
   ], { open_count: 0 })?.authState, UNAUTHENTICATED_AUTH_STATE);
 });
+
+test("loadWorkspaceEndpoints invokes onSettled immediately when each endpoint finishes", async () => {
+  const settledOrder: string[] = [];
+  let releaseSlow!: () => void;
+  const slowGate = new Promise<void>((resolve) => {
+    releaseSlow = resolve;
+  });
+
+  const batch = loadWorkspaceEndpoints<string>(
+    [
+      [
+        "slow",
+        async () => {
+          await slowGate;
+          return "slow-done";
+        },
+      ],
+      ["fast", async () => "fast-done"],
+    ],
+    {
+      retries: 0,
+      timeoutMs: 1000,
+      onSettled: ({ key, outcome }) => {
+        if (outcome.ok) settledOrder.push(`${key}:${outcome.value}`);
+      },
+    },
+  );
+
+  // Yield so "fast" settles while "slow" is still pending.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(settledOrder, ["fast:fast-done"]);
+
+  releaseSlow();
+  const outcomes = await batch;
+  assert.equal(outcomes.length, 2);
+  assert.deepEqual(settledOrder, ["fast:fast-done", "slow:slow-done"]);
+});

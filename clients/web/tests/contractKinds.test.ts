@@ -94,12 +94,14 @@ test("stored terms read back into the form, and an intake proposal fills only kn
   assert.equal("surprise" in proposed, false);
 });
 
-test("the typed request carries kind, terms, master, unmodelled text and the edit token", () => {
-  const body = typedContractBody({ contractId: "c", contractName: " CN-07 ", kind: "LNG_CARGO", terms: { schema: "lng-cargo/v1" }, masterId: "m", unmodelled: "  ", editToken: "sha256:x" });
+test("the typed request carries kind, terms, master, optional book_id, unmodelled text and the edit token", () => {
+  const body = typedContractBody({ contractId: "c", contractName: " CN-07 ", kind: "LNG_CARGO", terms: { schema: "lng-cargo/v1" }, masterId: "m", bookId: "book-eu", unmodelled: "  ", editToken: "sha256:x" });
   assert.deepEqual(body, {
     contract_id: "c", contract_name: "CN-07", contract_kind: "LNG_CARGO", kind_terms: { schema: "lng-cargo/v1" },
-    master_contract_id: "m", unmodelled_terms: null, notes: null, expected_edit_token: "sha256:x",
+    master_contract_id: "m", book_id: "book-eu", unmodelled_terms: null, notes: null, expected_edit_token: "sha256:x",
   });
+  const withoutBook = typedContractBody({ contractId: "c", contractName: "CN-07", kind: "UPSTREAM_TENDER", terms: { schema: "upstream-tender/v2" }, unmodelled: "" });
+  assert.equal("book_id" in withoutBook, false);
 });
 
 test("the list shows the figure that matters for the kind", () => {

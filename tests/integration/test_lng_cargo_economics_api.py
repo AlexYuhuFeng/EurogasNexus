@@ -444,3 +444,66 @@ def test_the_standard_cargo_opens_priced_and_labels_what_is_not_held(store):
         headers=_h(bearers["c-viewer"]),
     ).json()["data"]["cargoes"][0]
     assert without["blocked"] == "no_distance"  # never a guessed voyage unless asked
+
+
+def test_cargo_economics_api_applies_hedging_financing_costs_and_des_benchmark_normalization(store):
+    _engine, bearers, arrival = store
+    client = TestClient(create_app(Settings(api_profile="release")))
+    base_body = {
+        "arrival_month": arrival,
+        "cargoes": [
+            {
+                "cargo_id": "fob-base",
+                "term": "FOB",
+                "distance_nm": 4900,
+                "speed_kn": 17,
+            },
+            {
+                "cargo_id": "fob-hedged",
+                "term": "FOB",
+                "distance_nm": 4900,
+                "speed_kn": 17,
+                "exchange_clearing_fee_per_mwh": 0.05,
+                "hedge_slippage_per_mwh": 0.15,
+                "financing_rate_pct": 6.0,
+                "working_capital_days": 30,
+            },
+            {
+                "cargo_id": "des-ttf-da",
+                "term": "DES",
+                "des_pricing_mode": "index",
+                "des_benchmark": "TTF day-ahead",
+                "des_premium": -0.5,
+                "des_price_unit": "per_mwh",
+                "des_currency": "EUR",
+            },
+        ],
+    }
+    response = client.post(
+        "/api/lng/cargo-economics", json=base_body, headers=_h(bearers["c-viewer"])
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    fob_base, fob_hedged, des_ttf = payload["data"]["cargoes"]
+
+    base_gate = fob_base["terminals"][0]
+    hedged_gate = fob_hedged["terminals"][0]
+    assert hedged_gate["netback_per_mwh"] < base_gate["netback_per_mwh"]
+    assert hedged_gate["margin_per_mwh"] < base_gate["margin_per_mwh"]
+    assert hedged_gate["margin_total"] < base_gate["margin_total"]
+    value_keys = {item["key"] for item in hedged_gate["cost_stack"]["value"]}
+    assert {"exchange_clearing", "hedge_slippage", "financing_carry"} <= value_keys
+    step_keys = {step["key"] for step in hedged_gate["steps"]}
+    assert {"exchange_clearing", "hedge_slippage", "financing_carry"} <= step_keys
+
+    # des_benchmark "TTF day-ahead" normalized to "TTF" and priced against the 30.00 TTF mark.
+    assert des_ttf["blocked"] is None
+    assert des_ttf["units"]["des"]["benchmark"] == "TTF"
+    assert des_ttf["units"]["des"]["per_mwh"] == pytest.approx(29.50, abs=1e-4)
+
+    # Manual inputs recorded for the entered execution cost fields.
+    manual_names = {item["name"] for item in payload["meta"]["manual_inputs"]}
+    assert "cargoes[fob-hedged].exchange_clearing_fee_per_mwh" in manual_names
+    assert "cargoes[fob-hedged].hedge_slippage_per_mwh" in manual_names
+    assert "cargoes[fob-hedged].financing_rate_pct" in manual_names
+    assert "cargoes[fob-hedged].working_capital_days" in manual_names

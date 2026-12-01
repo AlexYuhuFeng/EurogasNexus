@@ -90,6 +90,7 @@ export function CargoStudy() {
   const [chosen, setChosen] = useState<string | null>(null);
   // Cargo confirmations the firm holds (CONTRACT_TYPES.md): one fills the study's inputs.
   const [confirmations, setConfirmations] = useState<UpstreamContractDTO[]>([]);
+  const [masters, setMasters] = useState<UpstreamContractDTO[]>([]);
   const seq = useRef(0);
 
   const run = useCallback(async (next: CargoForm) => {
@@ -138,7 +139,12 @@ export function CargoStudy() {
     const permissions = useApiStore.getState().currentUser?.permissions;
     if (!Array.isArray(permissions) || permissions.includes("portfolio.read")) {
       api.upstreamContracts().then(
-        (response) => { if (live) setConfirmations((response.data ?? []).filter((item) => item.contract_kind === "LNG_CARGO")); },
+        (response) => {
+          if (!live) return;
+          const all = response.data ?? [];
+          setConfirmations(all.filter((item) => item.contract_kind === "LNG_CARGO"));
+          setMasters(all.filter((item) => item.contract_kind === "LNG_MSPA"));
+        },
         () => undefined,
       );
     }
@@ -179,8 +185,10 @@ export function CargoStudy() {
           sets={sets}
           terminals={terminals}
           confirmations={confirmations}
+          masters={masters}
           busy={busy}
           onChange={update}
+          onSelectTerminal={setChosen}
           onRun={() => void run(form)}
           heldHh={form.hh.trim() === "" ? henryHub(cargo) : null}
         />
@@ -242,19 +250,28 @@ function Choice<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-function CargoFormView({ form, routes, sets, terminals, confirmations, busy, onChange, onRun, heldHh }: {
+function CargoFormView({ form, routes, sets, terminals, confirmations, masters, busy, onChange, onSelectTerminal, onRun, heldHh }: {
   form: CargoForm; routes: FreightRouteDTO[]; sets: AssumptionSetSummaryDTO[];
   confirmations: UpstreamContractDTO[];
+  masters: UpstreamContractDTO[];
   terminals: { id: string; name: string; hub: string }[]; busy: boolean;
-  onChange: (patch: Partial<CargoForm>, now?: boolean) => void; onRun: () => void;
+  onChange: (patch: Partial<CargoForm>, now?: boolean) => void;
+  onSelectTerminal: (terminalId: string) => void;
+  onRun: () => void;
   heldHh: ReturnType<typeof henryHub>;
 }) {
   const { t } = useTranslation();
   const [pickedCargo, setPickedCargo] = useState<string | null>(null);
-  const months = useMemo(() => arrivalMonths(new Date()), []);
+  const months = useMemo(() => {
+    const base = arrivalMonths(new Date());
+    return form.arrivalMonth && !base.includes(form.arrivalMonth) ? [form.arrivalMonth, ...base] : base;
+  }, [form.arrivalMonth]);
   // With a set chosen, an empty figure is the set's: the field says so.
   const setHint = form.assumptionSetId ? t("cargo.form.from_set") : t("cargo.form.desk_standard");
-  const pricingMonths = useMemo(() => arrivalMonths(new Date(), 19).map((m) => m), []);
+  const pricingMonths = useMemo(() => {
+    const base = arrivalMonths(new Date(), 19).map((m) => m);
+    return form.pricingMonth && !base.includes(form.pricingMonth) ? [form.pricingMonth, ...base] : base;
+  }, [form.pricingMonth]);
   const voyageOptions: { value: VoyageMode; label: string }[] = [
     ...(routes.length > 0 ? [{ value: "route" as const, label: t("cargo.voyage.route") }] : []),
     { value: "distance", label: t("cargo.voyage.distance") },
@@ -318,7 +335,19 @@ function CargoFormView({ form, routes, sets, terminals, confirmations, busy, onC
               onChange={(choice) => {
                 setPickedCargo(choice?.id ?? null);
                 const picked = confirmations.find((item) => item.contract_id === choice?.id);
-                if (picked?.kind_terms) onChange(formFromConfirmation(form, picked.kind_terms), true);
+                if (picked?.kind_terms) {
+                  const master = picked.master_contract_id
+                    ? masters.find((item) => item.contract_id === picked.master_contract_id)
+                    : undefined;
+                  const dischargeName = typeof picked.kind_terms.discharge_terminal === "string"
+                    ? picked.kind_terms.discharge_terminal.trim().toLowerCase()
+                    : "";
+                  if (dischargeName) {
+                    const matched = terminals.find((item) => item.name.trim().toLowerCase() === dischargeName);
+                    if (matched) onSelectTerminal(matched.id);
+                  }
+                  onChange(formFromConfirmation(form, picked.kind_terms, master?.kind_terms ?? null), true);
+                }
               }}
             />
           </div>
@@ -474,6 +503,15 @@ function CargoFormView({ form, routes, sets, terminals, confirmations, busy, onC
           </details>
         </>
       )}
+      <details className="cargo-more">
+        <summary>{t("cargo.form.forward_costs")}</summary>
+        <div className="cargo-group-body">
+          <Field id="cargo-exchange-fee" label={t("cargo.form.exchange_fee")} unit="ccy/MWh" value={form.exchangeClearingFee} onChange={(exchangeClearingFee) => onChange({ exchangeClearingFee })} hint="0.01" />
+          <Field id="cargo-hedge-slippage" label={t("cargo.form.hedge_slippage")} unit="ccy/MWh" value={form.hedgeSlippage} onChange={(hedgeSlippage) => onChange({ hedgeSlippage })} hint="0.08" />
+          <Field id="cargo-financing-rate" label={t("cargo.form.financing_rate")} unit="% p.a." value={form.financingRatePct} onChange={(financingRatePct) => onChange({ financingRatePct })} hint="4.5" />
+          <Field id="cargo-wc-days" label={t("cargo.form.wc_days")} unit={t("cargo.unit.days")} value={form.workingCapitalDays} onChange={(workingCapitalDays) => onChange({ workingCapitalDays })} hint="20" />
+        </div>
+      </details>
       <div className="cargo-actions">
         <Button type="submit" variant="primary" loading={busy}>{t("cargo.form.run")}</Button>
         <span className="cargo-example-note">{t("cargo.form.example_note")}</span>
