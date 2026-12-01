@@ -787,6 +787,8 @@ _FX_QUERY = {
 def cargo_disruption_options(
     cargo_id: str,
     request: Request,
+    eta_utc: datetime | None = Query(default=None),
+    berth_delay_hours: float = Query(default=0.0, ge=0, le=24 * 30),
     reporting_currency: str | None = _FX_QUERY["reporting_currency"],
     fx_source: str | None = _FX_QUERY["fx_source"],
     fx_fixing: str | None = _FX_QUERY["fx_fixing"],
@@ -819,7 +821,14 @@ def cargo_disruption_options(
             fx_currency=fx_currency,
         )
         try:
-            result = disruption.disruption_options(session, cargo_id, fx=choice, fx_rows=rows)
+            result = disruption.disruption_options(
+                session,
+                cargo_id,
+                fx=choice,
+                fx_rows=rows,
+                eta_utc=eta_utc,
+                berth_delay_hours=berth_delay_hours,
+            )
         except CargoPlanError as exc:
             raise _plan_error(exc) from exc
         return _runtime_env(_with_notes(result))
@@ -830,6 +839,8 @@ def cargo_disruption_option(
     cargo_id: str,
     option_id: str,
     request: Request,
+    eta_utc: datetime | None = Query(default=None),
+    berth_delay_hours: float = Query(default=0.0, ge=0, le=24 * 30),
     reporting_currency: str | None = _FX_QUERY["reporting_currency"],
     fx_source: str | None = _FX_QUERY["fx_source"],
     fx_fixing: str | None = _FX_QUERY["fx_fixing"],
@@ -859,7 +870,13 @@ def cargo_disruption_option(
         )
         try:
             result = disruption.option_detail(
-                session, cargo_id, option_id, fx=choice, fx_rows=rows
+                session,
+                cargo_id,
+                option_id,
+                fx=choice,
+                fx_rows=rows,
+                eta_utc=eta_utc,
+                berth_delay_hours=berth_delay_hours,
             )
         except CargoPlanError as exc:
             raise _plan_error(exc) from exc

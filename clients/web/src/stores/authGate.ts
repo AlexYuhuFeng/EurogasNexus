@@ -156,6 +156,7 @@ export interface DevLoginIdentity {
   display_name: string;
   role: string;
   permissions: string[];
+  csrf_token?: string | null;
 }
 
 /**
@@ -177,7 +178,7 @@ export function devLoginCurrentUser(data: DevLoginIdentity) {
     data_scopes: [] as string[],
     permissions: [...(data.permissions ?? [])],
     auth_method: "dev_login",
-    csrf_token: null,
+    csrf_token: data.csrf_token ?? null,
   };
 }
 

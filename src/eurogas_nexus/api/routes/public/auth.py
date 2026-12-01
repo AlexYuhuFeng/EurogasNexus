@@ -497,6 +497,8 @@ def _principal_permissions(session, principal) -> dict:
 
 
 def _signed_in(request: Request, outcome, payload: dict, *, client: str) -> JSONResponse:
+    from eurogas_nexus.api.middleware.origin_csrf import csrf_for_session
+
     data = {
         "authenticated": True,
         "password_change_required": False,
@@ -515,6 +517,7 @@ def _signed_in(request: Request, outcome, payload: dict, *, client: str) -> JSON
         data["expires_in_seconds"] = _local_session_max_age()
         meta["warnings"] = ["Keep this token in memory only; never store it on disk."]
         return JSONResponse({"data": data, "meta": meta}, headers={"Cache-Control": "no-store"})
+    data["csrf_token"] = csrf_for_session(outcome.session_token)
     response = JSONResponse({"data": data, "meta": meta}, headers={"Cache-Control": "no-store"})
     response.headers["Set-Cookie"] = _session_cookie(
         outcome.session_token, request=request, max_age_seconds=_local_session_max_age()

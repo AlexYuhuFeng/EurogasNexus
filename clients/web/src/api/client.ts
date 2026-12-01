@@ -66,6 +66,9 @@ export function setCsrfToken(csrfToken: string): void {
   currentCsrfToken = csrfToken.trim();
 }
 
+export function hasCsrfToken(): boolean {
+  return Boolean(currentCsrfToken || desktopSessionToken);
+}
 
 export function clearDesktopSession(): void {
   desktopSessionToken = "";
@@ -7108,6 +7111,7 @@ export interface LocalLoginDTO {
   mfa_enrolment_required?: boolean;
   principal_id?: string; display_name: string; role?: string; permissions?: string[];
   session_token?: string;
+  csrf_token?: string | null;
 }
 
 export interface MfaStatusDTO {
@@ -7143,6 +7147,7 @@ export interface DevLoginIdentityDTO {
   role: string; permissions: string[];
   /** Desktop logins only: the session to hold in memory and present as X-Eurogas-Session. */
   session_token?: string;
+  csrf_token?: string | null;
 }
 
 export interface DesktopOidcLoginInputDTO {
@@ -7870,12 +7875,20 @@ export interface DisruptionFxQuery {
   /** With `fx_source` manual: units of `fx_currency` per 1 EUR. */
   fx_rate?: number;
   fx_currency?: "USD" | "GBP";
+  eta_utc?: string;
+  berth_delay_hours?: number;
 }
 
 function fxParams(fx?: DisruptionFxQuery): Record<string, string> | undefined {
   if (!fx) return undefined;
-  const entries = Object.entries(fx).filter(([, value]) => value !== undefined && value !== "");
-  return entries.length ? Object.fromEntries(entries.map(([key, value]) => [key, String(value)])) : undefined;
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(fx)) {
+    if (key === "eta_utc" || key === "berth_delay_hours") continue;
+    if (value !== undefined && value !== "") out[key] = String(value);
+  }
+  if (fx.eta_utc) out.eta_utc = fx.eta_utc;
+  if (fx.berth_delay_hours && fx.berth_delay_hours > 0) out.berth_delay_hours = String(fx.berth_delay_hours);
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** LNG-4: one conversion as `_fx_rate` answered it. */
@@ -8051,7 +8064,13 @@ export interface DisruptionOptionDTO {
   approval_requests?: DisruptionApprovalRequestDTO[];
   /** 2026-11-26: other companies' calls the option delays; stated, not in the P&L. */
   counterparty_effects?: DisruptionCounterpartyEffectDTO[];
-  reporting?: { currency: string; fx: FxResolutionDTO | null; figures: Record<string, number> | null; warning?: string };
+  reporting?: {
+    currency: string;
+    fx?: FxResolutionDTO | null;
+    figures?: Record<string, number> | null;
+    values?: Record<string, number> | null;
+    warning?: string;
+  } | null;
   reasons: string[];
   notes: string[];
   on_frontier: boolean;
@@ -8152,6 +8171,14 @@ export interface DisruptionOptionsDTO extends DisruptionResultDTO {
   decision: DisruptionDecisionDTO | null;
   /** LNG-4: the cargo's demurrage as its contract states it, and as converted. */
   demurrage?: DisruptionDemurrageDTO | null;
+  as_of_utc?: string;
+  what_if?: {
+    eta_utc: string;
+    berth_delay_hours: number;
+    effective_eta_utc: string;
+    effective_arrival_gas_day: string;
+    stored: boolean;
+  } | null;
 }
 
 export interface DisruptionFrontierDTO extends DisruptionResultDTO {
@@ -8288,6 +8315,15 @@ export interface CargoPlanDTO {
     warning?: string | null;
     mspa?: { master_contract_id: string; laytime_hours: number | null; demurrage_usd_per_day: number | null } | null;
   }) | null;
+  voyage_terms?: {
+    charter_reference?: string | null;
+    laytime_hours?: number | null;
+    demurrage_rate_per_day?: number | null;
+    demurrage_currency?: string | null;
+    demurrage_eur_per_day?: number | null;
+    boil_off_pct_per_day?: number | null;
+    source_reference?: string | null;
+  } | null;
   last_change: CargoPlanChangeDTO | null;
   /** The hedge legs held against the cargo, with who recorded them (additive). */
   hedges?: CargoHedgeLegHeldDTO[];

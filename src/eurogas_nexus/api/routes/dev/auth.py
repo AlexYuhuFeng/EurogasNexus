@@ -169,6 +169,9 @@ def dev_login(
             },
             headers={"Cache-Control": "no-store"},
         )
+    from eurogas_nexus.api.middleware.origin_csrf import csrf_for_session
+
+    data["csrf_token"] = csrf_for_session(result.session_token)
     response = JSONResponse(
         {"data": data, "meta": {"research_only": False, "human_review_required": False}}
     )

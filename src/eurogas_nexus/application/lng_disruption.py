@@ -828,6 +828,69 @@ def _with_curtailment(book: Book, curtail: dict[str, Any] | None) -> Book:
     return book
 
 
+def _with_cargo_what_if(
+    session,
+    book: Book,
+    row,
+    *,
+    eta_utc: datetime | None = None,
+    berth_delay_hours: float = 0.0,
+    now: datetime,
+) -> tuple[Book, dict[str, Any] | None]:
+    """A what-if: cargo arrival shifted to ``eta_utc`` and/or delayed by ``berth_delay_hours``."""
+
+    delay = float(berth_delay_hours or 0.0)
+    if eta_utc is None and delay <= 0.0:
+        return book, None
+
+    from eurogas_nexus.application.lng_in_transit import _cargo_rows, _inputs, _state
+    from eurogas_nexus.db.models import LngVoyageTermsRecord
+    from eurogas_nexus.domain.lng.in_transit import build_plan
+
+    base_eta = _aware(eta_utc) if eta_utc is not None else _aware(row.eta_utc)
+    if base_eta is None:
+        raise CargoPlanError("cargo_incomplete", "Cargo has no ETA to shift.", 422)
+    effective_eta = base_eta + timedelta(hours=delay)
+    effective_day = _gas_day(effective_eta)
+
+    _row, slot_row, hedges = _cargo_rows(session, row.cargo_id)
+    held = session.get(LngVoyageTermsRecord, row.cargo_id)
+    scenario = dict(_state(row, slot_row, hedges, now))
+    scenario["eta_utc"] = base_eta.isoformat()
+    cargo, _sources = _inputs(
+        session,
+        scenario,
+        now=now,
+        berth_delay_hours=delay,
+        contract_boil_off=None if held is None else held.boil_off_pct_per_day,
+    )
+    plan = build_plan(cargo, now=now)
+    gik = cargo.slot.gas_in_kind_pct if cargo.slot is not None else 0.0
+    new_energy = plan.energy_at_eta_mwh * (1 - gik / 100)
+
+    supplies = []
+    for supply in book.portfolio.supplies:
+        if supply.supply_id == row.cargo_id:
+            supply = replace(supply, arrival=effective_day, energy_mwh=new_energy)
+        supplies.append(supply)
+    book.portfolio = replace(book.portfolio, supplies=tuple(supplies))
+    book.inputs.append(
+        {
+            "input": "what-if arrival",
+            "source": f"{row.vessel_name} ETA {effective_eta.isoformat()} "
+            "(asked for in this read; nothing stored)",
+        }
+    )
+    what_if_meta = {
+        "eta_utc": base_eta.isoformat(),
+        "berth_delay_hours": delay,
+        "effective_eta_utc": effective_eta.isoformat(),
+        "effective_arrival_gas_day": effective_day.isoformat(),
+        "stored": False,
+    }
+    return book, what_if_meta
+
+
 # -------------------------------------------------------------------------------- reads
 
 
@@ -912,12 +975,23 @@ def _run(
     now: datetime | None,
     fx: FxChoice | None = None,
     fx_rows: list[dict[str, Any]] | None = None,
+    *,
+    eta_utc: datetime | None = None,
+    berth_delay_hours: float = 0.0,
 ):
     moment = _aware(now) or datetime.now(UTC)
     row, _slot = _cargo(session, cargo_id)
     book = load_book(session, row.book_id, now=moment, fx=fx, fx_rows=fx_rows)
+    book, what_if_meta = _with_cargo_what_if(
+        session,
+        book,
+        row,
+        eta_utc=eta_utc,
+        berth_delay_hours=berth_delay_hours,
+        now=moment,
+    )
     result = optimise(book.portfolio, book.market, book.terms)
-    return row, book, result
+    return row, book, result, what_if_meta, moment
 
 
 def _recommended_set(result: Result) -> list[dict[str, Any]]:
@@ -1017,12 +1091,22 @@ def disruption_options(
     now: datetime | None = None,
     fx: FxChoice | None = None,
     fx_rows: list[dict[str, Any]] | None = None,
+    eta_utc: datetime | None = None,
+    berth_delay_hours: float = 0.0,
 ) -> dict[str, Any]:
     """The book's re-optimisation as it bears on one cargo: the options that move it, ranked,
     each with its consequences and full cost, the recommended set, the frontier, the timeline
     and the last recorded choice."""
 
-    row, book, result = _run(session, cargo_id, now, fx, fx_rows)
+    row, book, result, what_if_meta, moment = _run(
+        session,
+        cargo_id,
+        now,
+        fx,
+        fx_rows,
+        eta_utc=eta_utc,
+        berth_delay_hours=berth_delay_hours,
+    )
     payload = result_dict(book.portfolio, result)
     hit = {s.supply_id for s in result.disrupted}
     mine = [o for o in result.options if _involves(o, cargo_id)]
@@ -1045,6 +1129,8 @@ def disruption_options(
             "warnings": book.warnings,
             "timeline": _runs(session, row.book_id),
             "decision": _decision(session, cargo_id),
+            "as_of_utc": moment.isoformat(),
+            "what_if": what_if_meta,
             "advisory": ADVISORY,
         }
     )
@@ -1059,11 +1145,21 @@ def option_detail(
     now: datetime | None = None,
     fx: FxChoice | None = None,
     fx_rows: list[dict[str, Any]] | None = None,
+    eta_utc: datetime | None = None,
+    berth_delay_hours: float = 0.0,
 ) -> dict[str, Any]:
     """One option in full: every leg, the arithmetic per scenario with the sources of each
     line, its consequences, and the mandates it moves."""
 
-    row, book, result = _run(session, cargo_id, now, fx, fx_rows)
+    row, book, result, what_if_meta, moment = _run(
+        session,
+        cargo_id,
+        now,
+        fx,
+        fx_rows,
+        eta_utc=eta_utc,
+        berth_delay_hours=berth_delay_hours,
+    )
     option = result.option(option_id)
     if option is None or not _involves(option, cargo_id):
         raise CargoPlanError(
@@ -1089,6 +1185,8 @@ def option_detail(
             else result.option(option.dominated_by).title,
             "mandates": _mandate_change(session, book, result, option),
             "preference": result_dict(book.portfolio, result)["preference"],
+            "as_of_utc": moment.isoformat(),
+            "what_if": what_if_meta,
             "advisory": ADVISORY,
         }
     )
@@ -1301,7 +1399,7 @@ def choose_option(
     from eurogas_nexus.db.models import LngDisruptionDecisionRecord, LngDisruptionRunRecord
 
     moment = _aware(now) or datetime.now(UTC)
-    row, book, result = _run(session, cargo_id, moment, fx, fx_rows)
+    row, book, result, _what_if, _moment = _run(session, cargo_id, moment, fx, fx_rows)
     option = result.option(option_id)
     if option is None or not _involves(option, cargo_id):
         raise CargoPlanError(

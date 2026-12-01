@@ -1230,6 +1230,7 @@ interface SignedInData {
   role?: string;
   permissions?: string[];
   session_token?: string;
+  csrf_token?: string | null;
   mfa_enrolment_required?: boolean;
 }
 
@@ -1453,7 +1454,10 @@ export const useApiStore = create<ApiState>((set, get) => ({
       if (data.session_token) {
         // Desktop: the session lives in memory and travels as X-Eurogas-Session.
         const { setDesktopSessionToken } = await import("@/api/client");
-        setDesktopSessionToken(data.session_token);
+        setDesktopSessionToken(data.session_token, data.csrf_token ?? "");
+      } else if (data.csrf_token) {
+        const { setCsrfToken } = await import("@/api/client");
+        setCsrfToken?.(data.csrf_token);
       }
       // The backend validated the credential and set the HttpOnly session cookie; this
       // response is never treated as an access decision.
@@ -1468,6 +1472,7 @@ export const useApiStore = create<ApiState>((set, get) => ({
           display_name: data.display_name,
           role: data.role ?? "",
           permissions: data.permissions ?? [],
+          csrf_token: data.csrf_token ?? null,
         }),
       });
       // Replace the provisional projection with the authoritative identity read.
@@ -1493,7 +1498,10 @@ export const useApiStore = create<ApiState>((set, get) => ({
       }
       if (response.data.session_token) {
         const { setDesktopSessionToken } = await import("@/api/client");
-        setDesktopSessionToken(response.data.session_token);
+        setDesktopSessionToken(response.data.session_token, response.data.csrf_token ?? "");
+      } else if (response.data.csrf_token) {
+        const { setCsrfToken } = await import("@/api/client");
+        setCsrfToken?.(response.data.csrf_token);
       }
       set({
         authState: AUTHENTICATED_AUTH_STATE,
@@ -1507,6 +1515,7 @@ export const useApiStore = create<ApiState>((set, get) => ({
           display_name: response.data.display_name,
           role: response.data.role ?? "",
           permissions: response.data.permissions ?? [],
+          csrf_token: response.data.csrf_token ?? null,
         }),
       });
       await get().fetchMe();
@@ -1536,7 +1545,10 @@ export const useApiStore = create<ApiState>((set, get) => ({
       if (!identityReadCoordinator.isCurrent(requestGeneration) || logoutInProgress) return;
       if (response.data.session_token) {
         const { setDesktopSessionToken } = await import("@/api/client");
-        setDesktopSessionToken(response.data.session_token);
+        setDesktopSessionToken(response.data.session_token, response.data.csrf_token ?? "");
+      } else if (response.data.csrf_token) {
+        const { setCsrfToken } = await import("@/api/client");
+        setCsrfToken?.(response.data.csrf_token);
       }
       set({
         authState: AUTHENTICATED_AUTH_STATE,
@@ -1549,6 +1561,7 @@ export const useApiStore = create<ApiState>((set, get) => ({
           display_name: response.data.display_name,
           role: response.data.role ?? "",
           permissions: response.data.permissions ?? [],
+          csrf_token: response.data.csrf_token ?? null,
         }),
       });
       await get().fetchMe();
