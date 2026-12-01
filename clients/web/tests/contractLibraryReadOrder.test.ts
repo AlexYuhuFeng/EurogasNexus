@@ -358,3 +358,38 @@ test("the bounded retry of a failed contract-library read obeys the same lane", 
   assert.deepEqual(store.getState().upstreamContracts, [{ contract_id: "saved" }]);
   assert.equal("upstreamContracts" in store.getState().endpointErrors, false);
 });
+
+test("fetchWorkspace publishes upstreamContracts immediately while portfolioSnapshot is still pending", async () => {
+  const harness = await loadApiStore();
+  const store = authenticated(harness);
+  const slowPortfolio = deferred<Envelope<unknown>>();
+  harness.answer("portfolioSnapshot", () => slowPortfolio.promise);
+  harness.answer("upstreamContracts", () => envelope([CONTRACT]));
+
+  const batch = store.getState().fetchWorkspace();
+  await settle();
+
+  assert.deepEqual(store.getState().upstreamContracts, [CONTRACT]);
+
+  slowPortfolio.resolve(envelope(portfolioProjection("slow", ["option-a"])));
+  await batch;
+  assert.deepEqual(store.getState().upstreamContracts, [CONTRACT]);
+});
+
+test("saveDraftContract commits upstreamContracts before awaiting portfolioSnapshot", async () => {
+  const harness = await loadApiStore();
+  const store = authenticated(harness);
+  const slowPortfolio = deferred<Envelope<unknown>>();
+  harness.answer("saveUpstreamContract", () => envelope(CONTRACT));
+  harness.answer("upstreamContracts", () => envelope([CONTRACT], { source: "fast-library" }));
+  harness.answer("portfolioSnapshot", () => slowPortfolio.promise);
+
+  const saving = store.getState().saveDraftContract({ contract_id: CONTRACT.contract_id });
+  await settle();
+
+  assert.deepEqual(store.getState().upstreamContracts, [CONTRACT]);
+  assert.equal((store.getState().endpointMeta.upstreamContracts as { source?: string }).source, "fast-library");
+
+  slowPortfolio.resolve(envelope(portfolioProjection("post-save", ["option-b"])));
+  assert.deepEqual(await saving, CONTRACT);
+});

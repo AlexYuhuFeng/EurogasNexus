@@ -28,7 +28,7 @@ import {
   type KindField,
   type PickerSource,
 } from "@/app/model/contractKinds";
-import { contractOptions, counterpartyOptions } from "@/app/model/recordOptions";
+import { contractOptions, counterpartyOptions, bookOptions } from "@/app/model/recordOptions";
 import { PeriodPicker, RecordPicker, type RecordOption } from "@/components/ui";
 import { idFromName } from "@/components/ui/recordPickerModel";
 import { useApiStore } from "@/stores/api";
@@ -64,6 +64,8 @@ interface TypedContractFormProps {
   routeCandidates: readonly RouteCandidateDTO[];
   /** A PDF intake's proposal for this kind, applied once for review. */
   intake?: ContractIntakeDTO | null;
+  /** Last save error message from the store, shown inside the form beside the save button. */
+  saveError?: string | null;
   save: (body: Record<string, unknown>) => Promise<UpstreamContractDTO | null>;
   onSaved?: (saved: UpstreamContractDTO) => void;
   onChangeKind: () => void;
@@ -74,6 +76,22 @@ function optionLabel(t: Translate, value: string): string {
   const key = `contracts.kind_option.${value}`;
   const label = t(key);
   return label === key ? value : label;
+}
+
+/** Format a contract save error cleanly for display next to the Save button. */
+function formatContractSaveError(raw: string, t: Translate): string {
+  if (raw.includes("book_outside_scope")) {
+    return t("contracts.save_error.book_outside_scope");
+  }
+  if (raw.includes("book_required")) {
+    return t("contracts.save_error.book_required");
+  }
+  const stripped = raw
+    .replace(/^ApiError:\s*/i, "")
+    .replace(/^API\s+\d{3}:\s*/i, "")
+    .replace(/^[a-z_]+\s+—\s+/i, "")
+    .trim();
+  return stripped || raw.trim();
 }
 
 /** The stored contract with this id, read fresh; null when there is none or the read fails. */
@@ -87,10 +105,11 @@ async function readBack(contractId: string): Promise<UpstreamContractDTO | null>
 }
 
 export function TypedContractForm({
-  kind, editing, upstreamContracts, routeCandidates, intake = null, save, onSaved, onChangeKind, t,
+  kind, editing, upstreamContracts, routeCandidates, intake = null, saveError = null, save, onSaved, onChangeKind, t,
 }: TypedContractFormProps) {
   const [stored, setStored] = useState<UpstreamContractDTO | null>(editing);
   const [name, setName] = useState(editing?.contract_name ?? "");
+  const [bookId, setBookId] = useState<string>(editing?.book_id ?? "");
   const [draft, setDraft] = useState<KindDraft>(() =>
     editing ? draftFromTerms(kind, editing.kind_terms ?? null, editing.master_contract_id) : newKindDraft(kind),
   );
@@ -102,6 +121,7 @@ export function TypedContractForm({
   useEffect(() => {
     setStored(editing);
     setName(editing?.contract_name ?? "");
+    setBookId(editing?.book_id ?? "");
     setDraft(editing ? draftFromTerms(kind, editing.kind_terms ?? null, editing.master_contract_id) : newKindDraft(kind));
     setUnmodelled(editing?.unmodelled_terms ?? "");
     setTried(false);
@@ -120,7 +140,17 @@ export function TypedContractForm({
   const credit = useCachedRead("/portfolio/credit-exposure", () => api.creditExposure());
   const terminalTerms = useCachedRead("/portfolio/lng-terminal-terms", () => api.lngTerminalTerms());
   const freight = useCachedRead("/lng/freight-routes", () => api.freightRoutes());
+  const booksRead = useCachedRead("/portfolio/books", () => api.tradingBooks());
   const observedTerminals = useApiStore((state) => state.lng);
+  const books = useMemo(() => bookOptions(booksRead.data?.data.books ?? []), [booksRead.data]);
+
+  useEffect(() => {
+    if (kind === "LNG_CARGO") return;
+    if (!bookId && books.length === 1) {
+      setBookId(books[0].id);
+    }
+  }, [books, bookId, kind]);
+
   const terminalHubs = useMemo(() => {
     const out = new Map<string, string>();
     for (const row of terminalTerms.data?.data.rows ?? []) out.set(row.name, row.hub);
@@ -162,6 +192,16 @@ export function TypedContractForm({
   const missing = [...(name.trim() ? [] : ["contract_name"]), ...result.missing];
   const fields = visibleFields(kind, draft);
   const contractId = stored?.contract_id ?? idFromName(name, upstreamContracts.map((item) => item.contract_id));
+  const selectedMasterId = typeof draft.master_contract_id === "string" ? draft.master_contract_id : "";
+  const effectiveBookId = useMemo(() => {
+    if (kind === "LNG_CARGO") {
+      const master = upstreamContracts.find((item) => item.contract_id === selectedMasterId);
+      return master?.book_id ?? (bookId || null);
+    }
+    if (bookId) return bookId;
+    if (books.length === 1) return books[0].id;
+    return null;
+  }, [kind, selectedMasterId, upstreamContracts, bookId, books]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -176,6 +216,7 @@ export function TypedContractForm({
           kind,
           terms: result.terms,
           masterId: typeof draft.master_contract_id === "string" ? draft.master_contract_id : null,
+          bookId: effectiveBookId,
           unmodelled,
           notes: stored?.notes ?? JSON.stringify({ source: "web_contract_capture", manual_inputs: [...manual] }),
           editToken: stored?.edit_token ?? null,
@@ -341,6 +382,17 @@ export function TypedContractForm({
           <span className="ds-field-label">{t("contracts.contract_name")} *</span>
           <input id="kind-contract-name" aria-required="true" value={name} aria-invalid={(tried && !name.trim()) || undefined} onChange={(event) => setName(event.target.value)} />
         </label>
+        {kind !== "LNG_CARGO" && books.length > 1 && (
+          <RecordPicker
+            id="kind-book_id"
+            label={t("contracts.kind_field.book_id")}
+            options={books}
+            value={effectiveBookId}
+            recentKey="contract-kind-book"
+            emptyText={t("contracts.kind_empty.book")}
+            onChange={(choice) => setBookId(choice?.id ?? "")}
+          />
+        )}
       </div>
       {KIND_GROUPS.map((group) => {
         const inGroup = fields.filter((field) => field.group === group);
@@ -390,6 +442,11 @@ export function TypedContractForm({
             {t("contracts.kind.still_needed", {
               fields: missing.map((key) => (key === "contract_name" ? t("contracts.contract_name") : t(`contracts.kind_field.${key}`))).join(", "),
             })}
+          </p>
+        )}
+        {saveError && (
+          <p className="warning-text" role="alert">
+            {formatContractSaveError(saveError, t)}
           </p>
         )}
       </div>

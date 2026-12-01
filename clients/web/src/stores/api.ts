@@ -142,6 +142,7 @@ import {
   oidcSignInErrorKey,
   passwordChangeErrorKey,
   mfaErrorKey,
+  shouldTryDevAfterLocalFailure,
   shouldTryLocalAfterDevFailure,
   resolveIdentity,
   type AuthStatusSnapshot,
@@ -1390,33 +1391,51 @@ export const useApiStore = create<ApiState>((set, get) => ({
     set({ authBusy: true, authErrorKey: null, authNoticeKey: null, passwordChange: null, passwordChangeErrorKey: null });
     const status = get().authStatus;
     try {
-      // One form serves the tester sign-in (demo/development) and local accounts: the tester
-      // sign-in first when offered, then the local account. The backend decides either way.
+      // One form serves local accounts and the tester sign-in (demo/development): local
+      // accounts first when offered, falling back to the tester sign-in on 401/invalid_credentials.
       let data: SignedInData | null = null;
-      let devFailure: unknown = null;
-      if (status.devLoginAvailable || !status.localLoginAvailable) {
+      let localFailure: unknown = null;
+      if (status.localLoginAvailable) {
+        try {
+          const local = (await api.localLogin(username, password)).data;
+          if (!identityReadCoordinator.isCurrent(requestGeneration) || logoutInProgress) return;
+          if (local.password_change_required && local.change_token) {
+            set({
+              authBusy: false,
+              passwordChange: { token: local.change_token, displayName: local.display_name, username },
+            });
+            return;
+          }
+          if (local.mfa_required && local.mfa_token) {
+            set({ authBusy: false, mfaStep: { token: local.mfa_token, displayName: local.display_name } });
+            return;
+          }
+          data = local;
+        } catch (error) {
+          if (!shouldTryDevAfterLocalFailure(status, String(error))) throw error;
+          localFailure = error;
+        }
+      }
+      if (localFailure !== null || (!status.localLoginAvailable && status.devLoginAvailable) || (!status.localLoginAvailable && !status.devLoginAvailable)) {
         try {
           data = (await api.login(username, password)).data;
         } catch (error) {
-          if (!shouldTryLocalAfterDevFailure(status, String(error))) throw error;
-          devFailure = error;
+          if (!shouldTryLocalAfterDevFailure(status, String(error)) || localFailure !== null) throw error;
+          const local = (await api.localLogin(username, password)).data;
+          if (!identityReadCoordinator.isCurrent(requestGeneration) || logoutInProgress) return;
+          if (local.password_change_required && local.change_token) {
+            set({
+              authBusy: false,
+              passwordChange: { token: local.change_token, displayName: local.display_name, username },
+            });
+            return;
+          }
+          if (local.mfa_required && local.mfa_token) {
+            set({ authBusy: false, mfaStep: { token: local.mfa_token, displayName: local.display_name } });
+            return;
+          }
+          data = local;
         }
-      }
-      if (devFailure !== null || (!status.devLoginAvailable && status.localLoginAvailable)) {
-        const local = (await api.localLogin(username, password)).data;
-        if (!identityReadCoordinator.isCurrent(requestGeneration) || logoutInProgress) return;
-        if (local.password_change_required && local.change_token) {
-          set({
-            authBusy: false,
-            passwordChange: { token: local.change_token, displayName: local.display_name, username },
-          });
-          return;
-        }
-        if (local.mfa_required && local.mfa_token) {
-          set({ authBusy: false, mfaStep: { token: local.mfa_token, displayName: local.display_name } });
-          return;
-        }
-        data = local;
       }
       if (!identityReadCoordinator.isCurrent(requestGeneration) || logoutInProgress) return;
       if (data) await completeSignIn(data);
@@ -1594,6 +1613,18 @@ export const useApiStore = create<ApiState>((set, get) => ({
     const outcomes = await loadWorkspaceEndpoints(batchLoaders, {
       signal: load.signal,
       timeoutMs: DEFAULT_WORKSPACE_READ_TIMEOUT_MS,
+      onSettled: ({ key, outcome }) => {
+        if (
+          key === "upstreamContracts" &&
+          outcome.ok &&
+          workspaceLoadCoordinator.isCurrent(load.generation, load.signal) &&
+          contractLibraryClaimHolds(libraryClaim)
+        ) {
+          set({
+            upstreamContracts: deriveWorkspaceSlice("upstreamContracts", outcome.value) as UpstreamContractDTO[],
+          });
+        }
+      },
     });
     if (!workspaceLoadCoordinator.isCurrent(load.generation, load.signal)) {
       workspaceLoadCoordinator.finish(load.generation);
@@ -2499,13 +2530,6 @@ export const useApiStore = create<ApiState>((set, get) => ({
       retries: 0,
       timeoutMs: DEFAULT_WORKSPACE_READ_TIMEOUT_MS,
     });
-    try {
-      await portfolioRead;
-    } catch {
-      // The portfolio lane records its own read outcome where every endpoint failure is
-      // recorded; a client-side mapping throw here must not turn a committed save into a
-      // failure, so the saved result is still returned below.
-    }
     // Identity invalidation must drop both the snapshot and the returned commercial
     // record; returning it could repopulate an editor after logout.
     if (!followUpReadIsCurrent(requestGeneration)) return null;
@@ -2537,6 +2561,14 @@ export const useApiStore = create<ApiState>((set, get) => ({
         error: `${saved.data.contract_id} was saved, but refreshing the contract library failed: ${library.error.message}`,
       });
     }
+    try {
+      await portfolioRead;
+    } catch {
+      // The portfolio lane records its own read outcome where every endpoint failure is
+      // recorded; a client-side mapping throw here must not turn a committed save into a
+      // failure, so the saved result is still returned below.
+    }
+    if (!followUpReadIsCurrent(requestGeneration)) return null;
     return saved.data;
   },
 

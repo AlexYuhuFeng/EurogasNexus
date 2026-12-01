@@ -317,3 +317,166 @@ def test_a_contract_is_priced_for_a_month_from_its_formula_and_the_held_index(
     assert "NBP day-ahead" in result["words"]
     missing = client.get("/api/contracts/nope/price?month=2027-01", headers=headers)
     assert missing.status_code == 404
+
+
+def _book_scoped_client(
+    tmp_path,
+    monkeypatch,
+    *,
+    books: list[tuple[str, str, str]],
+    scopes: list[str],
+    name: str = "scoped-trader",
+) -> tuple[TestClient, dict, str]:
+    from datetime import UTC, datetime
+
+    from eurogas_nexus.db.models import TradingBookRecord
+
+    url = f"sqlite+pysqlite:///{(tmp_path / 'scoped.sqlite').as_posix()}"
+    engine = create_engine(url, future=True)
+    Base.metadata.create_all(engine)
+    monkeypatch.setenv("RUNTIME_STORE_DATABASE_URL", url)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
+    monkeypatch.setenv("EUROGAS_NEXUS_PORTFOLIO_ISOLATION", "true")
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        for book_id, entity, region in books:
+            session.add(
+                TradingBookRecord(
+                    book_id=book_id,
+                    name=book_id,
+                    legal_entity=entity,
+                    region=region,
+                    business="gas",
+                    base_currency="EUR",
+                    active=True,
+                    updated_by="test",
+                    updated_at_utc=now,
+                )
+            )
+        row = create_identity_principal(
+            session,
+            name=name,
+            display_name=name,
+            role="ANALYST",
+            data_scopes=scopes,
+        )
+        _key, bearer = create_identity_api_key(
+            session, row.principal_id, display_name=name, scopes=["*"]
+        )
+        session.commit()
+    headers = {"X-Eurogas-Api-Key": TOKEN, "X-Eurogas-Identity": bearer}
+    return TestClient(create_app(Settings(api_profile="release"))), headers, url
+
+
+def test_single_book_scoped_trader_creates_mspa_and_cargo_and_edits_preserving_book(
+    tmp_path, monkeypatch
+) -> None:
+    client, headers, _url = _book_scoped_client(
+        tmp_path,
+        monkeypatch,
+        books=[("lng-eu", "EGN-EU", "europe"), ("uk-nbp", "EGN-UK", "europe")],
+        scopes=["BOOKS:BOOK:lng-eu"],
+    )
+    master = _post(
+        client,
+        headers,
+        contract_id="mspa-eu",
+        contract_name="EU MSPA",
+        contract_kind="LNG_MSPA",
+        kind_terms=mspa_terms(TODAY),
+    )
+    assert master.status_code == 200, master.text
+    master_data = master.json()["data"]
+    assert master_data["book_id"] == "lng-eu"
+
+    cargo = _post(
+        client,
+        headers,
+        contract_id="mspa-eu-c1",
+        contract_name="EU Cargo 1",
+        contract_kind="LNG_CARGO",
+        kind_terms=cargo_terms(TODAY),
+        master_contract_id="mspa-eu",
+    )
+    assert cargo.status_code == 200, cargo.text
+    cargo_data = cargo.json()["data"]
+    assert cargo_data["book_id"] == "lng-eu"
+
+    # Editing without passing book_id preserves the stored book_id and does not 403.
+    edited = _post(
+        client,
+        headers,
+        contract_id="mspa-eu-c1",
+        contract_name="EU Cargo 1 Updated",
+        contract_kind="LNG_CARGO",
+        kind_terms=cargo_terms(TODAY),
+        master_contract_id="mspa-eu",
+        expected_edit_token=cargo_data["edit_token"],
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["data"]["book_id"] == "lng-eu"
+    assert edited.json()["data"]["contract_name"] == "EU Cargo 1 Updated"
+
+
+def test_multi_book_scoped_trader_requires_book_id_and_refuses_outside_scope(
+    tmp_path, monkeypatch
+) -> None:
+    client, headers, _url = _book_scoped_client(
+        tmp_path,
+        monkeypatch,
+        books=[
+            ("lng-eu", "EGN-EU", "europe"),
+            ("gas-de", "EGN-DE", "europe"),
+            ("ca-gas", "EGN-CA", "north_america"),
+        ],
+        scopes=["BOOKS:BOOK:lng-eu", "BOOKS:BOOK:gas-de"],
+    )
+    missing_book = _post(
+        client,
+        headers,
+        contract_id="mspa-multi-missing",
+        contract_name="Multi Missing",
+        contract_kind="LNG_MSPA",
+        kind_terms=mspa_terms(TODAY),
+    )
+    assert missing_book.status_code == 422, missing_book.text
+    assert missing_book.json()["detail"]["code"] == "book_required"
+
+    outside_book = _post(
+        client,
+        headers,
+        contract_id="mspa-multi-outside",
+        contract_name="Multi Outside",
+        contract_kind="LNG_MSPA",
+        kind_terms=mspa_terms(TODAY),
+        book_id="ca-gas",
+    )
+    assert outside_book.status_code == 403, outside_book.text
+    assert outside_book.json()["detail"]["code"] == "book_outside_scope"
+
+    master = _post(
+        client,
+        headers,
+        contract_id="mspa-multi-ok",
+        contract_name="Multi OK",
+        contract_kind="LNG_MSPA",
+        kind_terms=mspa_terms(TODAY),
+        book_id="lng-eu",
+    )
+    assert master.status_code == 200, master.text
+    assert master.json()["data"]["book_id"] == "lng-eu"
+
+    # Confirmation omitting book_id inherits from its master even for multi-book trader.
+    cargo = _post(
+        client,
+        headers,
+        contract_id="mspa-multi-c1",
+        contract_name="Multi Cargo 1",
+        contract_kind="LNG_CARGO",
+        kind_terms=cargo_terms(TODAY),
+        master_contract_id="mspa-multi-ok",
+    )
+    assert cargo.status_code == 200, cargo.text
+    assert cargo.json()["data"]["book_id"] == "lng-eu"
+

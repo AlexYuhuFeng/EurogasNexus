@@ -3378,6 +3378,8 @@ export interface UpstreamContractDTO {
   unmodelled_terms?: string | null;
   /** A confirmation's master agreement (an LNG cargo's MSPA). */
   master_contract_id?: string | null;
+  /** The trading book this contract belongs to. */
+  book_id?: string | null;
   /** The one figure that matters for the kind (native units), from the server. */
   headline?: { key: string; value: number; min?: number; max?: number; unit: string; term?: string; window?: string[] } | null;
   // Additive write metadata: how the governed upsert classified this write and
@@ -3485,6 +3487,7 @@ export interface TypedContractInputDTO {
   contract_kind: string;
   kind_terms?: Record<string, unknown> | null;
   master_contract_id?: string | null;
+  book_id?: string | null;
   unmodelled_terms?: string | null;
   notes?: string | null;
   expected_edit_token?: string | null;
@@ -7681,6 +7684,10 @@ export interface CargoInput {
   port_cost?: number;
   canal_cost?: number;
   insurance_pct?: number;
+  exchange_clearing_fee_per_mwh?: number;
+  hedge_slippage_per_mwh?: number;
+  financing_rate_pct?: number;
+  working_capital_days?: number;
 }
 
 export interface CargoHedgeLegDTO {

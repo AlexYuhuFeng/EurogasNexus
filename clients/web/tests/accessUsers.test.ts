@@ -17,6 +17,7 @@ import {
   newPasswordProblem,
   passwordChangeErrorKey,
   passwordFormOffered,
+  shouldTryDevAfterLocalFailure,
   shouldTryLocalAfterDevFailure,
 } from "../src/stores/authGate.ts";
 
@@ -57,6 +58,10 @@ test("the password form appears for local accounts or the tester sign-in, never 
   assert.equal(shouldTryLocalAfterDevFailure(demo, "API 401: invalid_credentials"), true);
   assert.equal(shouldTryLocalAfterDevFailure(demo, "API 503: runtime_db_unavailable"), false);
   assert.equal(shouldTryLocalAfterDevFailure(authStatusSnapshot({ dev_login: true }), "API 401: x"), false);
+  // A local sign-in 401 falls back to tester sign-in only when dev login is offered.
+  assert.equal(shouldTryDevAfterLocalFailure(demo, "API 401: invalid_credentials"), true);
+  assert.equal(shouldTryDevAfterLocalFailure(demo, "API 503: runtime_db_unavailable"), false);
+  assert.equal(shouldTryDevAfterLocalFailure(local, "API 401: invalid_credentials"), false);
   // The small "Tester sign-in" title belongs to the tester sign-in only.
   const screen = source("components/SignInScreen.tsx");
   assert.match(screen, /devLoginAvailable && <span className="sign-in-block-title">\{t\("auth\.dev_title"\)\}/);

@@ -450,6 +450,8 @@ def _normalized_contract_values(data: Mapping[str, object]) -> dict[str, object]
         "eligible_sale_modes": _string_list(data.get("eligible_sale_modes")),
         "notes": _merged_contract_notes(data),
     }
+    if "book_id" in data:
+        values["book_id"] = _optional_string(data.get("book_id")) or None
     if "contract_kind" in data and data["contract_kind"] is not None:
         # Kinds (CONTRACT_TYPES.md): present only when the caller states them; the route has
         # validated the terms and derived the base columns already.
@@ -1360,6 +1362,7 @@ def _contract_payload(
         "kind_terms": row.kind_terms,
         "unmodelled_terms": row.unmodelled_terms,
         "master_contract_id": row.master_contract_id,
+        "book_id": row.book_id,
     }
     payload["headline"] = _kind_headline(row)
     if include_edit_token:

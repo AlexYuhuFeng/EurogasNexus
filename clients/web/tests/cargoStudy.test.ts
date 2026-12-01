@@ -306,3 +306,91 @@ test("DES pricing mode sends benchmark, differential and slope for index-linked 
   assert.equal("des_slope" in fixedCargo, false);
 });
 
+test("formFromConfirmation normalizes hub_index, maps price_unit, clears fixed desPrice, and reads master payment lag", async () => {
+  const { formFromConfirmation } = await import("../src/app/model/cargoStudy.ts");
+  const base = {
+    ...exampleForm(TODAY),
+    term: "DES" as const,
+    desPricingMode: "fixed" as const,
+    desPrice: "45.00",
+    desCurrency: "USD" as const,
+    desPriceUnit: "per_mmbtu" as const,
+  };
+
+  const ttfHub = formFromConfirmation(
+    base,
+    {
+      delivery_term: "DES",
+      quantity_mmbtu: 3500000,
+      window_start: "2027-03-10",
+      pricing_month: "2027-02",
+      price_formula: "hub",
+      hub_index: "TTF day-ahead",
+      constant: -0.75,
+      price_unit: "EUR/MWh",
+    },
+    { payment_lag_days: 20 },
+  );
+  assert.equal(ttfHub.desPricingMode, "index");
+  assert.equal(ttfHub.desPrice, "", "prior fixed price must be cleared when switching to hub index");
+  assert.equal(ttfHub.desBenchmark, "TTF");
+  assert.equal(ttfHub.desPremium, "-0.75");
+  assert.equal(ttfHub.desCurrency, "EUR");
+  assert.equal(ttfHub.desPriceUnit, "per_mwh");
+  assert.equal(ttfHub.workingCapitalDays, "20");
+
+  const nbpHub = formFromConfirmation(
+    base,
+    {
+      delivery_term: "DES",
+      price_formula: "hub",
+      hub_index: "NBP day-ahead",
+      constant: 1.2,
+      price_unit: "GBp/th",
+    },
+    null,
+  );
+  assert.equal(nbpHub.desBenchmark, "NBP");
+  assert.equal(nbpHub.desCurrency, "GBP");
+  assert.equal(nbpHub.desPriceUnit, "p_th");
+
+  for (const [raw, expected] of [
+    ["PEG front-month", "PEG"],
+    ["THE day-ahead", "THE"],
+    ["ZTP day-ahead", "ZTP"],
+    ["HH", "HH"],
+  ] as const) {
+    const mapped = formFromConfirmation(base, {
+      delivery_term: "DES",
+      price_formula: "hub",
+      hub_index: raw,
+      constant: 0,
+      price_unit: "GBP/MWh",
+    });
+    assert.equal(mapped.desBenchmark, expected);
+    assert.equal(mapped.desCurrency, "GBP");
+    assert.equal(mapped.desPriceUnit, "per_mwh");
+  }
+});
+
+test("cargoRequest sends forward-selling and hedging costs for both FOB and DES", () => {
+  const base = {
+    ...exampleForm(TODAY),
+    exchangeClearingFee: "0.01",
+    hedgeSlippage: "0.08",
+    financingRatePct: "4.5",
+    workingCapitalDays: "20",
+  };
+  const fob = cargoRequest(base).cargoes[0];
+  assert.equal(fob.exchange_clearing_fee_per_mwh, 0.01);
+  assert.equal(fob.hedge_slippage_per_mwh, 0.08);
+  assert.equal(fob.financing_rate_pct, 4.5);
+  assert.equal(fob.working_capital_days, 20);
+
+  const des = cargoRequest({ ...base, term: "DES", desPrice: "32.00" }).cargoes[0];
+  assert.equal(des.exchange_clearing_fee_per_mwh, 0.01);
+  assert.equal(des.hedge_slippage_per_mwh, 0.08);
+  assert.equal(des.financing_rate_pct, 4.5);
+  assert.equal(des.working_capital_days, 20);
+});
+

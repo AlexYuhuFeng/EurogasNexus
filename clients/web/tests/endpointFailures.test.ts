@@ -338,3 +338,22 @@ test("the shell renders one bounded structured surface instead of raw loader key
   assert.match(store, /endpointErrorCodes\[key\] = outcome\.error\.code;/);
   assert.match(loading, /endpointRetryBusy: false/);
 });
+
+test("marketContext and reviewContext resolve to translated endpoint labels instead of Other read", () => {
+  const surface = describeEndpointFailures(
+    {
+      marketContext: "API 503: market overview unavailable",
+      reviewContext: "API 503: review queue unavailable",
+    },
+    { marketContext: "server", reviewContext: "server" },
+    t,
+  );
+  assert.equal(surface.total, 2);
+  const byKey = new Map(surface.entries.map((entry) => [entry.key, entry]));
+  assert.equal(byKey.get("marketContext")?.labelKey, "workspace.endpoint.market_context");
+  assert.equal(byKey.get("marketContext")?.label, "Market overview");
+  assert.equal(byKey.get("reviewContext")?.labelKey, "workspace.endpoint.review_context");
+  assert.equal(byKey.get("reviewContext")?.label, "Review queue");
+  assert.notEqual(byKey.get("marketContext")?.label, en[UNKNOWN_ENDPOINT_FAILURE_LABEL_KEY]);
+  assert.notEqual(byKey.get("reviewContext")?.label, en[UNKNOWN_ENDPOINT_FAILURE_LABEL_KEY]);
+});

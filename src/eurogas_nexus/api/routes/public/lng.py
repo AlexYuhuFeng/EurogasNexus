@@ -370,6 +370,10 @@ class CargoBody(BaseModel):
     port_cost: float | None = Field(default=None, ge=0, le=10_000_000)
     canal_cost: float | None = Field(default=None, ge=0, le=10_000_000)
     insurance_pct: float | None = Field(default=None, ge=0, le=2)
+    exchange_clearing_fee_per_mwh: float | None = Field(default=None, ge=0, le=50)
+    hedge_slippage_per_mwh: float | None = Field(default=None, ge=0, le=50)
+    financing_rate_pct: float | None = Field(default=None, ge=0, le=50)
+    working_capital_days: int | None = Field(default=None, ge=0, le=730)
 
 
 class TerminalInputBody(BaseModel):
@@ -511,7 +515,13 @@ def record_freight_route(
         "des_price_unit",
         "pricing_month",
     ),
-    units={"eua_eur_t": "EUR/t"},
+    units={
+        "eua_eur_t": "EUR/t",
+        "exchange_clearing_fee_per_mwh": "per MWh",
+        "hedge_slippage_per_mwh": "per MWh",
+        "financing_rate_pct": "%",
+        "working_capital_days": "d",
+    },
 )
 def post_cargo_economics(body: CargoEconomicsBody, request: Request) -> dict:
     """FOB and DES cargoes in one table: cost at the ship's rail, netback and margin per

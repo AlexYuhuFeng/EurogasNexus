@@ -130,6 +130,7 @@ def other_costs(
     fx_usd_per_unit: Valued,
     des_fx: Valued | None,
     meta: dict[str, Any],
+    hub_price: Valued | None = None,
 ) -> tuple[OtherCost, ...]:
     """The further costs at one terminal, each a total in the hub currency."""
 
@@ -222,7 +223,88 @@ def other_costs(
                     f"entered: {entered:g} {offer.des_currency} per call",
                 )
             )
+    # Forward-selling & hedging market execution costs on sent-out energy.
+    sent_out_mwh = (
+        q_del_mwh * (Decimal(1) - gik.value / Decimal(100))
+        if gik.held and gik.value is not None
+        else q_del_mwh
+    )
+    clearing_fee = (cargo or {}).get("exchange_clearing_fee_per_mwh")
+    if clearing_fee:
+        fee_dec = Decimal(str(clearing_fee))
+        if fee_dec > 0:
+            items.append(
+                OtherCost(
+                    "exchange_clearing",
+                    "Exchange & clearing fees",
+                    sent_out_mwh * fee_dec,
+                    InputClass.ASSUMPTION,
+                    f"entered: {float(fee_dec):g} {currency}/MWh sent out",
+                )
+            )
+    hedge_slippage = (cargo or {}).get("hedge_slippage_per_mwh")
+    if hedge_slippage:
+        slip_dec = Decimal(str(hedge_slippage))
+        if slip_dec > 0:
+            items.append(
+                OtherCost(
+                    "hedge_slippage",
+                    "Forward hedge bid-ask slippage",
+                    sent_out_mwh * slip_dec,
+                    InputClass.ASSUMPTION,
+                    f"entered: {float(slip_dec):g} {currency}/MWh sent out",
+                )
+            )
+    financing_rate = (cargo or {}).get("financing_rate_pct")
+    wc_days = (cargo or {}).get("working_capital_days")
+    if (
+        financing_rate
+        and wc_days
+        and hub_price is not None
+        and hub_price.held
+        and hub_price.value is not None
+    ):
+        rate_dec = Decimal(str(financing_rate))
+        days_dec = Decimal(str(wc_days))
+        if rate_dec > 0 and days_dec > 0:
+            carry = (
+                sent_out_mwh
+                * hub_price.value
+                * (rate_dec / Decimal(100))
+                * (days_dec / Decimal(365))
+            )
+            items.append(
+                OtherCost(
+                    "financing_carry",
+                    "Working capital & margin carry",
+                    carry,
+                    InputClass.ASSUMPTION,
+                    (
+                        f"entered: {float(rate_dec):g}% p.a. x {int(days_dec)}d "
+                        "on hub forward notional"
+                    ),
+                )
+            )
     return tuple(items)
+
+
+_KNOWN_HUB_CODES = frozenset({"TTF", "NBP", "THE", "PEG", "ZTP", "HH"})
+
+
+def normalize_des_benchmark(raw: str | None) -> str:
+    """Extract the leading hub code (e.g. ``'TTF day-ahead'`` -> ``'TTF'``)."""
+
+    import re
+
+    text = str(raw or "TTF").strip().upper()
+    if not text:
+        return "TTF"
+    if text in _KNOWN_HUB_CODES:
+        return text
+    match = re.match(r"^(TTF|NBP|THE|PEG|ZTP|HH)(?=[\s\-_/:,.]|$)", text)
+    if match:
+        return match.group(1)
+    return text
 
 
 def des_per_mwh(
@@ -260,7 +342,7 @@ def des_per_mwh(
         bool(cargo.get("des_benchmark")) and cargo.get("des_pricing_mode") != "fixed"
     )
     if is_index:
-        benchmark = str(cargo.get("des_benchmark") or "TTF").upper()
+        benchmark = normalize_des_benchmark(cargo.get("des_benchmark"))
         slope_raw = cargo.get("des_slope")
         slope = Decimal("1") if slope_raw is None else Decimal(str(slope_raw))
         prem_raw = cargo.get("des_premium")
