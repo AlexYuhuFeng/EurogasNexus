@@ -225,29 +225,84 @@ def other_costs(
     return tuple(items)
 
 
-def des_per_mwh(cargo: dict[str, Any]) -> tuple[float | None, str, dict[str, Any] | None]:
-    """The DES price per MWh in its currency, the currency, and how it was converted."""
+def des_per_mwh(
+    cargo: dict[str, Any],
+    *,
+    benchmark_price_per_mwh: Decimal | float | None = None,
+    benchmark_currency: str | None = None,
+    benchmark_in_des_ccy_per_mwh: Decimal | float | None = None,
+) -> tuple[float | None, str, dict[str, Any] | None]:
+    """The DES price per MWh in its currency, the currency, and how it was converted.
 
-    value = cargo.get("des_price")
+    Supports fixed-price DES offers (``des_price``) and index-linked offers
+    (``des_pricing_mode == "index"`` or ``des_benchmark``: ``slope x benchmark + premium``).
+    """
+
     unit = cargo.get("des_price_unit") or "per_mwh"
     currency = cargo.get("des_currency") or "EUR"
+    if unit == "p_th":
+        currency = "GBP"
+
+    def _to_per_mwh(raw_val: Decimal) -> tuple[Decimal, str]:
+        if unit == "per_mmbtu":
+            return (
+                raw_val * MMBTU_PER_MWH,
+                f"x {MMBTU_PER_MWH.quantize(Decimal('0.000001'))} MMBtu/MWh",
+            )
+        if unit == "p_th":
+            return (
+                raw_val * MMBTU_PER_MWH * THERM_PER_MMBTU / 100,
+                f"x {(MMBTU_PER_MWH * THERM_PER_MMBTU).quantize(Decimal('0.0001'))} th/MWh / 100 p",
+            )
+        return raw_val, ""
+
+    is_index = cargo.get("des_pricing_mode") == "index" or (
+        bool(cargo.get("des_benchmark")) and cargo.get("des_pricing_mode") != "fixed"
+    )
+    if is_index:
+        benchmark = str(cargo.get("des_benchmark") or "TTF").upper()
+        slope_raw = cargo.get("des_slope")
+        slope = Decimal("1") if slope_raw is None else Decimal(str(slope_raw))
+        prem_raw = cargo.get("des_premium")
+        premium = Decimal("0") if prem_raw is None else Decimal(str(prem_raw))
+        if benchmark_in_des_ccy_per_mwh is None:
+            return None, currency, None
+        bench_des = Decimal(str(benchmark_in_des_ccy_per_mwh))
+        prem_per_mwh, factor = _to_per_mwh(premium)
+        per_mwh = slope * bench_des + prem_per_mwh
+        bench_val = (
+            float(benchmark_price_per_mwh)
+            if benchmark_price_per_mwh is not None
+            else float(bench_des)
+        )
+        return (
+            float(per_mwh),
+            currency,
+            {
+                "mode": "index",
+                "benchmark": benchmark,
+                "benchmark_price": _f(Decimal(str(bench_val))),
+                "benchmark_currency": benchmark_currency or currency,
+                "slope": float(slope),
+                "premium": float(premium),
+                "entered": float(premium),
+                "unit": unit,
+                "currency": currency,
+                "per_mwh": _f(per_mwh),
+                "factor": factor,
+            },
+        )
+
+    value = cargo.get("des_price")
     if value is None:
         return None, currency, None
     raw = Decimal(str(value))
-    if unit == "per_mmbtu":
-        per_mwh = raw * MMBTU_PER_MWH
-        factor = f"x {MMBTU_PER_MWH.quantize(Decimal('0.000001'))} MMBtu/MWh"
-    elif unit == "p_th":
-        currency = "GBP"
-        per_mwh = raw * MMBTU_PER_MWH * THERM_PER_MMBTU / 100
-        factor = f"x {(MMBTU_PER_MWH * THERM_PER_MMBTU).quantize(Decimal('0.0001'))} th/MWh / 100 p"
-    else:
-        per_mwh = raw
-        factor = ""
+    per_mwh, factor = _to_per_mwh(raw)
     return (
         float(per_mwh),
         currency,
         {
+            "mode": "fixed",
             "entered": float(raw),
             "unit": unit,
             "currency": currency,

@@ -187,3 +187,320 @@ def test_sensitivity_moves_each_input_both_ways_and_flags_a_change_of_best():
         _des(), options, evaluate_cargo(_des(), options), reporting=None, eua_eur_t=None
     )
     assert {row["key"] for row in des_rows} == {"hub", "des"}
+
+
+class _StubReader:
+    """Minimal valuation snapshot reader stub for application-level DES and entry tests."""
+
+    demo_desk = False
+    fx_method = "forward"
+    assumption_version = None
+
+    def __init__(
+        self,
+        prices: dict[str, tuple[D, InputClass, str, str]],
+        fx_usd: dict[str, D],
+    ):
+        self._prices = prices
+        self._fx_usd = fx_usd
+
+    def price(self, hub: str, period):
+        from eurogas_nexus.domain.valuation.snapshot import InputKind, SnapshotInput
+        from eurogas_nexus.domain.valuation.snapshot import missing as snap_missing
+
+        hit = self._prices.get(hub.upper())
+        if hit is None:
+            return snap_missing(
+                f"price:{hub}:{period.label}", InputKind.PRICE, f"{hub} {period.label}"
+            )
+        val, klass, unit, ref = hit
+        return SnapshotInput(
+            key=f"price:{hub}:{period.label}",
+            kind=InputKind.PRICE,
+            input_class=klass,
+            value=val,
+            unit=unit,
+            currency="GBP" if hub.upper() == "NBP" else ("USD" if hub.upper() == "HH" else "EUR"),
+            source_ref=ref,
+            label=ref,
+        )
+
+    def fx(self, base: str, quote: str, period):
+        from eurogas_nexus.domain.valuation.snapshot import InputKind, SnapshotInput
+        from eurogas_nexus.domain.valuation.snapshot import missing as snap_missing
+
+        if base == quote:
+            rate = D(1)
+        elif quote == "USD" and base in self._fx_usd:
+            rate = self._fx_usd[base]
+        elif base == "USD" and quote in self._fx_usd:
+            rate = D(1) / self._fx_usd[quote]
+        else:
+            return snap_missing(f"fx:{base}/{quote}", InputKind.FX, f"FX {base}/{quote}")
+        return SnapshotInput(
+            key=f"fx:{base}/{quote}:{period.label}",
+            kind=InputKind.FX,
+            input_class=InputClass.DERIVED,
+            value=rate,
+            unit=f"{quote}/{base}",
+            source_ref=f"CIP {base}/{quote}",
+            label=f"CIP {base}/{quote}",
+        )
+
+    def assumption(self, key: str):
+        from eurogas_nexus.domain.valuation.snapshot import InputKind
+        from eurogas_nexus.domain.valuation.snapshot import missing as snap_missing
+
+        return snap_missing(key, InputKind.ASSUMPTION, key)
+
+
+def test_index_linked_des_pricing_same_currency_cross_currency_and_p_th():
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+
+    reader = _StubReader(
+        prices={
+            "TTF": (D("42.50"), InputClass.SOURCED, "EUR/MWh", "ICE TTF Jan-27"),
+            "NBP": (D("36.00"), InputClass.SOURCED, "GBP/MWh", "ICE NBP Jan-27"),
+        },
+        fx_usd={"EUR": D("1.10"), "GBP": D("1.25")},
+    )
+
+    # 1. Same-currency: TTF - 0.35 EUR/MWh
+    cargo_ttf = {
+        "cargo_id": "des-ttf",
+        "term": "DES",
+        "q_load_mmbtu": 3_600_000,
+        "des_pricing_mode": "index",
+        "des_benchmark": "TTF",
+        "des_premium": -0.35,
+        "des_price_unit": "per_mwh",
+        "des_currency": "EUR",
+    }
+    offer_ttf = app_cargo._offer(None, reader, cargo_ttf, "2027-01", arrival_month="2027-01")
+    _, _, how_ttf = app_cargo._resolve_des_offer(reader, cargo_ttf, "2027-01")
+    assert offer_ttf.des_price.held
+    assert offer_ttf.des_currency == "EUR"
+    assert offer_ttf.des_price.value == pytest.approx(D("42.15"), abs=D("1e-6"))
+    assert "TTF 2027-01 (42.50 EUR/MWh) - 0.35 EUR/MWh" == offer_ttf.des_price.source
+    result_ttf = evaluate_cargo(offer_ttf, [])
+    units_ttf = desk.units(result_ttf, how_ttf)
+    assert units_ttf["des"]["mode"] == "index"
+    assert units_ttf["des"]["benchmark"] == "TTF"
+    assert units_ttf["des"]["benchmark_price"] == pytest.approx(42.50)
+    assert units_ttf["des"]["per_mwh"] == pytest.approx(42.15)
+
+    # 2. Cross-currency: TTF - 0.40 USD/MMBtu
+    cargo_usd = {
+        "cargo_id": "des-usd",
+        "term": "DES",
+        "q_load_mmbtu": 3_600_000,
+        "des_pricing_mode": "index",
+        "des_benchmark": "TTF",
+        "des_premium": -0.40,
+        "des_price_unit": "per_mmbtu",
+        "des_currency": "USD",
+    }
+    offer_usd = app_cargo._offer(None, reader, cargo_usd, "2027-01", arrival_month="2027-01")
+    _, _, how_usd = app_cargo._resolve_des_offer(reader, cargo_usd, "2027-01")
+    expected_usd = D("42.50") * D("1.10") - D("0.40") * MMBTU_PER_MWH
+    assert offer_usd.des_price.held
+    assert offer_usd.des_currency == "USD"
+    assert offer_usd.des_price.value == pytest.approx(expected_usd, abs=D("1e-6"))
+    assert "TTF 2027-01 (42.50 EUR/MWh) - 0.4 USD/MMBtu" == offer_usd.des_price.source
+    assert how_usd["mode"] == "index"
+    assert how_usd["benchmark_currency"] == "EUR"
+    assert how_usd["currency"] == "USD"
+
+    # 3. NBP - 1.50 p/th (currency forced to GBP, 1.50 p/th -> GBP/MWh via MMBTU_PER_MWH * 10 / 100)
+    cargo_nbp = {
+        "cargo_id": "des-nbp",
+        "term": "DES",
+        "q_load_mmbtu": 3_600_000,
+        "des_pricing_mode": "index",
+        "des_benchmark": "NBP",
+        "des_premium": -1.50,
+        "des_price_unit": "p_th",
+        "des_currency": "EUR",  # overridden by p_th -> GBP
+    }
+    offer_nbp = app_cargo._offer(None, reader, cargo_nbp, "2027-01", arrival_month="2027-01")
+    _, _, how_nbp = app_cargo._resolve_des_offer(reader, cargo_nbp, "2027-01")
+    expected_gbp = D("36.00") - D("1.50") * MMBTU_PER_MWH * D(10) / D(100)
+    assert offer_nbp.des_price.held
+    assert offer_nbp.des_currency == "GBP"
+    assert offer_nbp.des_price.value == pytest.approx(expected_gbp, abs=D("1e-6"))
+    assert "NBP 2027-01 (36.00 GBP/MWh) - 1.5 p/th" == offer_nbp.des_price.source
+    assert how_nbp["mode"] == "index"
+    assert how_nbp["unit"] == "p_th"
+    assert how_nbp["currency"] == "GBP"
+
+
+def test_index_linked_des_with_missing_benchmark_blocks_cleanly():
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+
+    reader = _StubReader(prices={}, fx_usd={"EUR": D("1.10")})
+    cargo = {
+        "cargo_id": "des-missing-bench",
+        "term": "DES",
+        "q_load_mmbtu": 3_600_000,
+        "des_pricing_mode": "index",
+        "des_benchmark": "TTF",
+        "des_premium": -0.35,
+        "des_price_unit": "per_mwh",
+        "des_currency": "EUR",
+    }
+    offer = app_cargo._offer(None, reader, cargo, "2027-01", arrival_month="2027-01")
+    assert not offer.des_price.held
+    assert offer.des_price.input_class == InputClass.MISSING
+    assert "DES benchmark TTF" in offer.des_price.source
+    evaluated = evaluate_cargo(offer, [])
+    assert evaluated.blocked == "no_des_price"
+
+
+def test_entsog_tso_entry_tariff_autofetch_conversions_simulator_filter_and_excluded():
+    from datetime import UTC, date, datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    import eurogas_nexus.db.models  # noqa: F401
+    from eurogas_nexus.application import lng_cargo_economics as app_cargo
+    from eurogas_nexus.db.base import Base
+    from eurogas_nexus.db.models import TsoTariffRecord
+
+    # Unit conversion checks: EUR/(kWh/h)/y, EUR/(kWh/h)/m (Jan=31d), EUR/(kWh/d)/d
+    jan_1 = date(2027, 1, 1)
+    assert app_cargo._convert_tso_tariff_to_per_mwh(
+        8.76, "EUR/(kWh/h)/y", arrival_day=jan_1, currency="EUR"
+    ) == pytest.approx(D("1.0"), abs=D("1e-9"))
+    assert app_cargo._convert_tso_tariff_to_per_mwh(
+        0.744, "EUR/(kWh/h)/m", arrival_day=jan_1, currency="EUR"
+    ) == pytest.approx(D("1.0"), abs=D("1e-9"))  # 0.744 * 1000 / (31 * 24)
+    assert app_cargo._convert_tso_tariff_to_per_mwh(
+        0.0005, "EUR/(kWh/d)/d", arrival_day=jan_1, currency="EUR"
+    ) == pytest.approx(D("0.5"), abs=D("1e-9"))
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    def _row(
+        tariff_id: str,
+        point_id: str,
+        point_name: str,
+        tso: str,
+        value: float,
+        unit: str,
+        status: str,
+        product: str = "MONTHLY",
+    ):
+        return TsoTariffRecord(
+            tariff_id=tariff_id,
+            document_id="entsog-test-doc",
+            country="DE",
+            tso=tso,
+            market_area="THE",
+            gas_year="2026/27",
+            point_id=point_id,
+            source_point_name=point_name,
+            direction="ENTRY",
+            capacity_product=product,
+            firmness="FIRM",
+            tariff_value=value,
+            currency="EUR",
+            unit=unit,
+            effective_from=datetime(2026, 10, 1, tzinfo=UTC),
+            effective_to=datetime(2027, 9, 30, tzinfo=UTC),
+            tariff_status=status,
+            source_table="ENTSOG TP tariffsfulls",
+            source_page=None,
+            source_refs=[],
+            manual_review_required=status != "FINAL",
+            created_at_utc=datetime(2026, 11, 20, tzinfo=UTC),
+        )
+
+    with Session(engine) as session:
+        # Wilhelmshaven (LNG-00083) gets a FINAL row; Brunsbüttel (LNG-00060) gets
+        # SIMULATOR_ONLY so it must be ignored and stay honestly excluded.
+        session.add_all(
+            [
+                _row(
+                    "entsog-whv-final",
+                    "LNG-00083",
+                    "Wilhelmshaven LNG",
+                    "Open Grid Europe",
+                    4.38,
+                    "EUR/(kWh/h)/y",
+                    "FINAL",
+                    "ANNUAL",
+                ),
+                _row(
+                    "entsog-bruns-sim",
+                    "LNG-00060",
+                    "Brunsbüttel LNG",
+                    "Gasunie Deutschland",
+                    9.99,
+                    "EUR/(kWh/h)/y",
+                    "SIMULATOR_ONLY",
+                    "ANNUAL",
+                ),
+            ]
+        )
+        session.flush()
+
+        reader = _StubReader(
+            prices={"THE": (D("40.00"), InputClass.SOURCED, "EUR/MWh", "THE Jan-27")},
+            fx_usd={"EUR": D("1.10")},
+        )
+        terms = {t.terminal_id: t for t in app_cargo._terminals(session, [], study=True)}
+        whv_term = terms["wilhelmshaven:fsru-1"]
+        bruns_term = terms["brunsbuttel"]
+        assert whv_term.published is not None
+
+        opt_whv, meta_whv = app_cargo._option(
+            session,
+            reader,
+            whv_term,
+            request={"arrival_month": "2027-01", "product": "spot"},
+            q_del_mwh=1_000_000.0,
+        )
+        assert opt_whv.entry.held
+        assert opt_whv.entry.input_class == InputClass.SOURCED
+        assert opt_whv.entry.value == pytest.approx(D("0.5"), abs=D("1e-9"))
+        assert "entry" not in meta_whv["excluded"]
+        assert "ENTSOG: Open Grid Europe, Wilhelmshaven LNG" in opt_whv.entry.source
+        assert meta_whv["versions"]["entry"][0]["charge_id"] == "entsog-whv-final"
+
+        opt_bruns, meta_bruns = app_cargo._option(
+            session,
+            reader,
+            bruns_term,
+            request={"arrival_month": "2027-01", "product": "spot"},
+            q_del_mwh=1_000_000.0,
+        )
+        assert opt_bruns.entry.value == D(0)
+        assert "entry" in meta_bruns["excluded"]
+
+        # Add a real Brunsbüttel LNG-00060 row: populates entry and removes "entry" from excluded.
+        session.add(
+            _row(
+                "entsog-bruns-real",
+                "LNG-00060",
+                "Brunsbüttel LNG",
+                "Gasunie Deutschland",
+                0.744,
+                "EUR/(kWh/h)/m",
+                "FINAL",
+                "MONTHLY",
+            )
+        )
+        session.flush()
+        opt_bruns_real, meta_bruns_real = app_cargo._option(
+            session,
+            reader,
+            bruns_term,
+            request={"arrival_month": "2027-01", "product": "spot"},
+            q_del_mwh=1_000_000.0,
+        )
+        assert opt_bruns_real.entry.value == pytest.approx(D("1.0"), abs=D("1e-9"))
+        assert "entry" not in meta_bruns_real["excluded"]
+        assert meta_bruns_real["versions"]["entry"][0]["charge_id"] == "entsog-bruns-real"
+

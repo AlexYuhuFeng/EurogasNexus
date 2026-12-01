@@ -7555,13 +7555,27 @@ export interface CargoVerdictDTO {
   left_out: { terminal_id: string; name: string; reason: string | null }[];
 }
 
+export interface CargoDesUnitDTO {
+  mode?: "fixed" | "index";
+  benchmark?: string;
+  benchmark_price?: number | null;
+  benchmark_currency?: string;
+  slope?: number;
+  premium?: number;
+  entered: number;
+  unit: "per_mwh" | "per_mmbtu" | "p_th";
+  currency: string;
+  per_mwh: number | null;
+  factor: string;
+}
+
 export interface CargoUnitsDTO {
   mmbtu_per_mwh: number;
   mwh_per_mmbtu: number;
   therm_per_mmbtu: number;
   loaded: { mmbtu: number | null; mwh: number | null; therm: number | null } | null;
   delivered: { mmbtu: number | null; mwh: number | null; therm: number | null } | null;
-  des: { entered: number; unit: "per_mwh" | "per_mmbtu" | "p_th"; currency: string; per_mwh: number | null; factor: string } | null;
+  des: CargoDesUnitDTO | null;
 }
 
 export interface CargoSensitivitySideDTO {
@@ -7644,6 +7658,10 @@ export interface CargoInput {
   fee?: number;
   fob_price?: number;
   des_price?: number;
+  des_pricing_mode?: "fixed" | "index";
+  des_benchmark?: string;
+  des_premium?: number;
+  des_slope?: number;
   des_currency?: "EUR" | "GBP" | "USD";
   /** The unit the DES price is in: per MWh, per MMBtu, or pence per therm (GBP). */
   des_price_unit?: "per_mwh" | "per_mmbtu" | "p_th";

@@ -13,6 +13,9 @@ import type { CargoEconomicsDTO, CargoInput, CargoResultDTO, CargoStackItemDTO, 
 
 export type VoyageMode = "route" | "distance" | "days";
 export type DesPriceUnit = "per_mwh" | "per_mmbtu" | "p_th";
+export type DesPricingMode = "index" | "fixed";
+
+export const DES_BENCHMARKS = ["TTF", "NBP", "THE", "PEG", "ZTP", "HH"] as const;
 
 /** The form as typed: text, so a cleared field stays cleared (empty = use the assumption set). */
 export interface CargoForm {
@@ -35,6 +38,10 @@ export interface CargoForm {
   portCost: string;
   insurance: string;
   canalCost: string;
+  desPricingMode: DesPricingMode;
+  desBenchmark: string;
+  desPremium: string;
+  desSlope: string;
   desPrice: string;
   desCurrency: "EUR" | "GBP" | "USD";
   /** The unit the DES price is typed in (p/th is GBP pence per therm). */
@@ -98,6 +105,10 @@ export function exampleForm(today: Date, routes: readonly FreightRouteDTO[] = []
     portCost: "150000",
     insurance: "0.05",
     canalCost: "",
+    desPricingMode: "index",
+    desBenchmark: "TTF",
+    desPremium: "0",
+    desSlope: "",
     desPrice: "",
     desCurrency: "EUR",
     desPriceUnit: "per_mwh",
@@ -142,11 +153,23 @@ export function cargoRequest(form: CargoForm, seriesMonths = 12): {
   // `standard`: what neither the form nor the firm's records hold is the desk standard (labelled).
   const cargo: CargoInput = { cargo_id: "study", term: form.term, q_load_mmbtu: num(form.cargoSize), standard: true };
   if (form.term === "DES") {
-    cargo.des_price = num(form.desPrice);
+    const fixedPrice = num(form.desPrice);
+    const mode: DesPricingMode =
+      form.desPricingMode === "fixed" || (fixedPrice !== undefined && form.desPrice.trim() !== "")
+        ? "fixed"
+        : "index";
     // Pence per therm is a GBP quote: the currency follows the unit.
     cargo.des_currency = form.desPriceUnit === "p_th" ? "GBP" : form.desCurrency;
     cargo.des_price_unit = form.desPriceUnit;
     cargo.discharge_port_cost = num(form.dischargePortCost);
+    cargo.des_pricing_mode = mode;
+    if (mode === "index") {
+      cargo.des_benchmark = form.desBenchmark || "TTF";
+      cargo.des_premium = num(form.desPremium) ?? 0;
+      cargo.des_slope = num(form.desSlope);
+    } else {
+      cargo.des_price = fixedPrice;
+    }
   } else {
     Object.assign(cargo, {
       pricing_month: form.pricingMonth || undefined,
@@ -358,6 +381,13 @@ export function formFromConfirmation(form: CargoForm, terms: Record<string, unkn
   if (terms.price_formula === "hh") {
     next.slope = text(terms.slope);
     next.fee = text(terms.constant);
+  } else if (terms.price_formula === "fixed" && text(terms.fixed_price)) {
+    next.desPricingMode = "fixed";
+    next.desPrice = text(terms.fixed_price);
+  } else if (terms.price_formula === "hub" && text(terms.hub_index)) {
+    next.desPricingMode = "index";
+    next.desBenchmark = text(terms.hub_index).toUpperCase();
+    next.desPremium = text(terms.constant) || "0";
   }
   return next;
 }

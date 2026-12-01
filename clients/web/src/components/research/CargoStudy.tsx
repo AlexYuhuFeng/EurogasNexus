@@ -28,6 +28,7 @@ import "@/styles/spreads.css";
 import "@/styles/cargo.css";
 import { api, type AssumptionSetSummaryDTO, type CargoEconomicsDTO, type CargoResultDTO, type CargoStackItemDTO, type CargoTerminalDTO, type FreightRouteDTO } from "@/api/client";
 import {
+  DES_BENCHMARKS,
   HISTORY_DAYS,
   arrivalMonths,
   cargoRequest,
@@ -48,6 +49,7 @@ import {
   stackVersion,
   type CargoForm,
   type DesPriceUnit,
+  type DesPricingMode,
   type VoyageMode,
 } from "@/app/model/cargoStudy";
 import { unitLabel } from "@/app/model/instrumentPicker";
@@ -343,7 +345,46 @@ function CargoFormView({ form, routes, sets, terminals, confirmations, busy, onC
         <Field id="cargo-size" hint={setHint} label={t("cargo.form.size")} unit="MMBtu" value={form.cargoSize} onChange={(cargoSize) => onChange({ cargoSize })} width="m" />
         {form.term === "DES" && (
           <>
-            <Field id="cargo-des-price" label={t("cargo.form.des_price")} unit={unitLabel(desUnitLabel(form.desPriceUnit, form.desCurrency))} value={form.desPrice} onChange={(desPrice) => onChange({ desPrice })} />
+            <Choice<DesPricingMode>
+              label={t("cargo.form.des_mode")}
+              options={[
+                { value: "index", label: t("cargo.des_mode.index") },
+                { value: "fixed", label: t("cargo.des_mode.fixed") },
+              ]}
+              value={form.desPricingMode}
+              onChange={(desPricingMode) =>
+                onChange({ desPricingMode, ...(desPricingMode === "index" ? { desPrice: "" } : {}) }, true)
+              }
+            />
+            {form.desPricingMode === "index" ? (
+              <>
+                <label className="cargo-field">
+                  <span className="cargo-field-label">{t("cargo.form.des_benchmark")}</span>
+                  <Select
+                    value={form.desBenchmark}
+                    options={DES_BENCHMARKS.map((value) => ({ value, label: value }))}
+                    onChange={(desBenchmark) => onChange({ desBenchmark }, true)}
+                  />
+                </label>
+                <Field
+                  id="cargo-des-premium"
+                  label={t("cargo.form.des_premium")}
+                  unit={unitLabel(desUnitLabel(form.desPriceUnit, form.desCurrency))}
+                  value={form.desPremium}
+                  onChange={(desPremium) => onChange({ desPremium })}
+                  hint="0.00"
+                />
+                <Field
+                  id="cargo-des-slope"
+                  label={t("cargo.form.des_slope")}
+                  value={form.desSlope}
+                  onChange={(desSlope) => onChange({ desSlope })}
+                  hint="1.00"
+                />
+              </>
+            ) : (
+              <Field id="cargo-des-price" label={t("cargo.form.des_price")} unit={unitLabel(desUnitLabel(form.desPriceUnit, form.desCurrency))} value={form.desPrice} onChange={(desPrice) => onChange({ desPrice })} />
+            )}
             <label className="cargo-field">
               <span className="cargo-field-label">{t("cargo.form.des_unit")}</span>
               <Select<DesPriceUnit>
@@ -544,7 +585,26 @@ function UnitsLine({ cargo }: { cargo: CargoResultDTO }) {
         factor: fixed(units.mwh_per_mmbtu, 6),
       })}
       {cargo.term === "FOB" && units.delivered && <> · {t("cargo.units.delivered", { mmbtu: whole(units.delivered.mmbtu), mwh: whole(units.delivered.mwh) })}</>}
-      {des && des.unit !== "per_mwh" && (
+      {des && des.mode === "index" && (
+        <>
+          {" · "}
+          <span data-des-index="true">
+            {t("cargo.units.des_index", {
+              benchmark: des.benchmark ?? "",
+              benchmarkPrice: fixed(des.benchmark_price),
+              benchmarkUnit: unitLabel(`${des.benchmark_currency ?? des.currency}/MWh`),
+              slope: des.slope !== undefined && des.slope !== 1 ? `${fixed(des.slope, 2)} × ` : "",
+              diff:
+                des.premium === undefined || des.premium === 0
+                  ? ""
+                  : ` ${des.premium > 0 ? "+" : "−"} ${fixed(Math.abs(des.premium))} ${unitLabel(desUnitLabel(des.unit, des.currency))}`,
+              perMwh: fixed(des.per_mwh),
+              perMwhUnit: unitLabel(`${des.currency}/MWh`),
+            })}
+          </span>
+        </>
+      )}
+      {des && des.mode !== "index" && des.unit !== "per_mwh" && (
         <> · <span data-des-conversion="true">{t("cargo.units.des", {
           entered: fixed(des.entered, 3),
           unit: unitLabel(desUnitLabel(des.unit, des.currency)),
