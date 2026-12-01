@@ -3839,13 +3839,192 @@
   }
 }
 
-/* Admin forms and tables at compact width (#39, ADAPTIVE_CLIENT.md rules 1-2): one column,
-   labels above fields, 44 px scope rows; table rows reflow into two lines instead of
-   scrolling sideways. Responsive changes never preselect or widen any grant. */
+/* Admin API-key issuance and compact form overrides (#39, ADAPTIVE_CLIENT.md rules 1-2):
+   desktop uses a 3-column metadata row and family-grouped scope cards; compact collapses to
+   one column, labels above fields, and 44 px touch targets. Responsive changes never preselect
+   or widen any grant. */
 @layer ds-components {
+  .access-key-create {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-4);
+    padding-bottom: var(--ds-space-4);
+    border-bottom: 1px solid var(--ds-border);
+    margin-bottom: var(--ds-space-4);
+  }
+
+  .access-key-create > h3 {
+    margin: 0;
+    color: var(--ds-text-1);
+  }
+
+  .access-key-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ds-space-3);
+    align-items: end;
+  }
+
+  .access-key-form label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-1);
+    min-width: 0;
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .access-key-form select,
+  .access-key-form input,
+  .access-key-form .ds-period {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-height: var(--ds-control);
+    height: var(--ds-control);
+  }
+
+  .access-key-scopes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-3);
+    min-width: 0;
+    margin: 0;
+    padding: var(--ds-space-3);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-bg);
+  }
+
+  .access-key-scopes legend {
+    padding: 0 var(--ds-space-1);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .access-key-scope-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ds-space-2);
+    min-height: var(--ds-control-sm);
+  }
+
+  .access-key-scope-count {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    font-variant-numeric: var(--ds-numeric);
+  }
+
+  .access-key-scope-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .access-key-scope-group-title {
+    margin: 0;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .access-key-scope-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: var(--ds-space-2);
+  }
+
+  .access-key-scope {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: var(--ds-control);
+    padding: var(--ds-space-1) var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface);
+    color: var(--ds-text-1);
+    font-size: var(--ds-text-sm);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .access-key-scope:hover {
+    border-color: var(--ds-border-strong);
+    background: var(--ds-surface-2);
+  }
+
+  .access-key-scope:has(input:checked) {
+    border-color: var(--ds-accent);
+    background: var(--ds-accent-soft);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .access-key-scope input[type="checkbox"] {
+    flex: none;
+    margin: 0;
+    accent-color: var(--ds-accent);
+  }
+
+  .access-key-blockers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-1) var(--ds-space-4);
+    margin: 0;
+    padding-left: var(--ds-space-4);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .access-key-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .access-key-issued {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2) var(--ds-space-3);
+    padding: var(--ds-space-3);
+    border: 1px solid var(--ds-accent);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-accent-soft);
+  }
+
+  .access-key-issued .panel-copy {
+    flex: 1 0 100%;
+    margin: 0;
+    color: var(--ds-text-1);
+    font-size: var(--ds-text-sm);
+  }
+
+  .access-key-secret {
+    flex: 1 1 240px;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface);
+    color: var(--ds-text-1);
+    font-family: var(--ds-font-mono);
+    font-size: var(--ds-text-sm);
+    user-select: all;
+    overflow-wrap: anywhere;
+  }
+
   [data-width-class="compact"] .access-key-form {
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: var(--ds-space-3);
   }
 
@@ -3857,17 +4036,24 @@
   }
 
   [data-width-class="compact"] .access-key-form select,
-  [data-width-class="compact"] .access-key-form input {
+  [data-width-class="compact"] .access-key-form input,
+  [data-width-class="compact"] .access-key-form .ds-period {
     width: 100%;
     min-height: var(--ds-control-touch);
+    height: var(--ds-control-touch);
     max-width: none;
   }
 
   [data-width-class="compact"] .access-key-scopes {
     display: flex;
     flex-direction: column;
-    gap: 0;
+    gap: var(--ds-space-2);
     min-width: 0;
+  }
+
+  [data-width-class="compact"] .access-key-scope-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-1);
   }
 
   [data-width-class="compact"] .access-key-scope {
@@ -3876,7 +4062,6 @@
     gap: var(--ds-space-2);
     min-height: var(--ds-control-touch);
     overflow-wrap: anywhere;
-    border-bottom: 1px solid var(--ds-border);
   }
 
   [data-width-class="compact"] .access-key-secret {

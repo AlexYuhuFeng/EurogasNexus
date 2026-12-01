@@ -244,118 +244,162 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
         </div>
       )}
 
-      {activeView === "api_keys" && (
-        <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-api_keys" className="workspace-panel span-3">
-          {/* Issuing a key had no surface: the panel could revoke one but not create one, so the
-              most common administration act needed the API. The rule mirrors the route (principal,
-              a 1..128 character name, declared scopes) and the bearer is shown once, because that
-              is what the route promises - it is never stored and never re-read. */}
-          <section className="access-key-create" aria-label={t("access.key.create")}>
-            <h3>{t("access.key.create")}</h3>
-            <PanelHelp text={t("access.key.create_note")} label={t("panel.how_to_read")} />
-            <div className="access-key-form">
-              <label>
-                {t("access.key.owner")}
-                <select
-                  value={keyPrincipalId}
-                  onChange={(event) => setKeyPrincipalId(event.target.value)}
-                >
-                  <option value="">{t("access.key.choose_principal")}</option>
-                  {/* A key acts as its owner, so an administrator issues keys for service
-                      principals and themself only; people create their own in Settings. */}
-                  {users.filter((user) => user.principal_type !== "USER" || user.principal_id === currentUser?.principal_id).map((user) => (
-                    <option key={user.principal_id} value={user.principal_id}>
-                      {user.display_name} · {user.principal_id}
-                    </option>
+      {activeView === "api_keys" && (() => {
+        const familyGroups = scopeFamilyRows(scopeCatalogue).filter((group) => group.scopes.length > 0);
+        const scopeGroups = familyGroups.length > 0
+          ? familyGroups
+          : availableScopes.length > 0
+            ? [{ family: null as string | null, scopes: availableScopes }]
+            : [];
+        const renderScopeOption = (scope: string) => (
+          <label key={scope} className="access-key-scope">
+            <input
+              type="checkbox"
+              checked={keyScopes.includes(scope)}
+              onChange={(event) =>
+                setKeyScopes((current) =>
+                  event.target.checked
+                    ? [...current, scope]
+                    : current.filter((item) => item !== scope),
+                )
+              }
+            />
+            <span title={scope}>{scope === "*" ? t("access.grant.wildcard") : sourceSystemLabel(scope)}</span>
+          </label>
+        );
+        return (
+          <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-api_keys" className="workspace-panel span-3">
+            {/* Issuing a key had no surface: the panel could revoke one but not create one, so the
+                most common administration act needed the API. The rule mirrors the route (principal,
+                a 1..128 character name, declared scopes) and the bearer is shown once, because that
+                is what the route promises - it is never stored and never re-read. */}
+            <section className="access-key-create" aria-label={t("access.key.create")}>
+              <h3>{t("access.key.create")}</h3>
+              <PanelHelp text={t("access.key.create_note")} label={t("panel.how_to_read")} />
+              <div className="access-key-form">
+                <label>
+                  {t("access.key.owner")}
+                  <select
+                    value={keyPrincipalId}
+                    onChange={(event) => setKeyPrincipalId(event.target.value)}
+                  >
+                    <option value="">{t("access.key.choose_principal")}</option>
+                    {/* A key acts as its owner, so an administrator issues keys for service
+                        principals and themself only; people create their own in Settings. */}
+                    {users.filter((user) => user.principal_type !== "USER" || user.principal_id === currentUser?.principal_id).map((user) => (
+                      <option key={user.principal_id} value={user.principal_id}>
+                        {user.display_name} · {user.principal_id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("access.key_label")}
+                  <input
+                    value={keyDisplayName}
+                    maxLength={128}
+                    onChange={(event) => setKeyDisplayName(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("access.key.expires_on")}
+                  <PeriodPicker label={t("access.key.expires_on")} value={keyExpiresOn} clearable onChange={setKeyExpiresOn} />
+                </label>
+              </div>
+              <fieldset className="access-key-scopes">
+                <legend>{t("access.key.scopes")}</legend>
+                {availableScopes.length === 0 ? (
+                  <span className="muted">{t("access.catalogue.unavailable")}</span>
+                ) : (
+                  <>
+                    <div className="access-key-scope-toolbar">
+                      <span className="access-key-scope-count">
+                        {keyScopes.length > 0
+                          ? t("access.grant.selected").replace("{{count}}", String(keyScopes.length))
+                          : t("access.grant.none")}
+                      </span>
+                      {keyScopes.length > 0 && (
+                        <Button variant="quiet" size="sm" onClick={() => setKeyScopes([])}>
+                          {t("period.clear")}
+                        </Button>
+                      )}
+                    </div>
+                    {scopeGroups.map((group) => (
+                      <div key={group.family ?? "all"} className="access-key-scope-group">
+                        {group.family && (
+                          <p className="access-key-scope-group-title">{t(`access.catalogue.family_${group.family}`)}</p>
+                        )}
+                        <div className="access-key-scope-grid">
+                          {group.scopes.map(renderScopeOption)}
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </fieldset>
+              {readiness.blockerKeys.length > 0 && (
+                <ul className="access-key-blockers">
+                  {readiness.blockerKeys.map((key) => (
+                    <li key={key}>{t(key)}</li>
                   ))}
-                </select>
-              </label>
-              <label>
-                {t("access.key_label")}
-                <input
-                  value={keyDisplayName}
-                  maxLength={128}
-                  onChange={(event) => setKeyDisplayName(event.target.value)}
-                />
-              </label>
-              <label>
-                {t("access.key.expires_on")}
-                <PeriodPicker label={t("access.key.expires_on")} value={keyExpiresOn} clearable onChange={setKeyExpiresOn} />
-              </label>
-            </div>
-            <fieldset className="access-key-scopes">
-              <legend>{t("access.key.scopes")}</legend>
-              {availableScopes.length === 0 ? (
-                <span className="muted">{t("access.catalogue.unavailable")}</span>
-              ) : (
-                availableScopes.map((scope) => (
-                  <label key={scope} className="access-key-scope">
-                    <input
-                      type="checkbox"
-                      checked={keyScopes.includes(scope)}
-                      onChange={(event) =>
-                        setKeyScopes((current) =>
-                          event.target.checked
-                            ? [...current, scope]
-                            : current.filter((item) => item !== scope),
-                        )
-                      }
-                    />
-                    <span title={scope}>{sourceSystemLabel(scope)}</span>
-                  </label>
-                ))
+                </ul>
               )}
-            </fieldset>
-            {readiness.blockerKeys.length > 0 && (
-              <ul className="access-key-blockers">
-                {readiness.blockerKeys.map((key) => (
-                  <li key={key}>{t(key)}</li>
-                ))}
-              </ul>
-            )}
-            {undeclared.length > 0 && (
-              <p className="strategy-error">
-                {t("access.key.undeclared")}: {undeclared.join(", ")}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={!readiness.canCreate || keyBusy}
-              onClick={() => void createKey()}
-            >
-              {t("access.key.issue")}
-            </button>
-            {issuedKey && (
-              <div className="access-key-issued" role="status">
-                <p className="panel-copy">{t("access.key.issued_once")}</p>
-                <code className="access-key-secret">{issuedKey}</code>
-                <button type="button" onClick={() => setIssuedKey(null)}>
-                  {t("access.key.dismiss")}
-                </button>
+              {undeclared.length > 0 && (
+                <p className="strategy-error">
+                  {t("access.key.undeclared")}: {undeclared.join(", ")}
+                </p>
+              )}
+              <div className="access-key-actions">
+                <Button
+                  variant="primary"
+                  size="md"
+                  loading={keyBusy}
+                  disabled={!readiness.canCreate || keyBusy}
+                  onClick={() => void createKey()}
+                >
+                  {t("access.key.issue")}
+                </Button>
               </div>
-            )}
-          </section>
-          <div className="data-table" tabIndex={0}>
-            <div className="data-table-row header five">
-              <span>{t("access.key_label")}</span>
-              <span>{t("access.key_owner")}</span>
-              <span>{t("access.key_prefix")}</span>
-              <span>{t("access.key_status")}</span>
-              <span>{t("access.actions")}</span>
+              {issuedKey && (
+                <div className="access-key-issued" role="status">
+                  <p className="panel-copy">{t("access.key.issued_once")}</p>
+                  <code className="access-key-secret">{issuedKey}</code>
+                  <Button variant="secondary" size="sm" onClick={() => setIssuedKey(null)}>
+                    {t("access.key.dismiss")}
+                  </Button>
+                </div>
+              )}
+            </section>
+            <div className="data-table" tabIndex={0}>
+              <div className="data-table-row header five">
+                <span>{t("access.key_label")}</span>
+                <span>{t("access.key_owner")}</span>
+                <span>{t("access.key_prefix")}</span>
+                <span>{t("access.key_status")}</span>
+                <span>{t("access.actions")}</span>
+              </div>
+              {keys.map((key) => (
+                <div key={`access-key-${key.key_id}`} className="data-table-row five">
+                  <strong>{key.display_name}</strong>
+                  <span>{key.principal_id}</span>
+                  <span>{key.key_prefix}***</span>
+                  <StatusBadge variant="source" status={key.revoked_at_utc ? "revoked" : "active"}>{key.revoked_at_utc ? t("access.revoked") : t("access.active")}</StatusBadge>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    loading={Boolean(busyRows[key.key_id])}
+                    disabled={Boolean(key.revoked_at_utc) || Boolean(busyRows[key.key_id])}
+                    onClick={() => void revokeKey(key.key_id)}
+                  >
+                    {t("access.revoke")}
+                  </Button>
+                  {rowErrors[key.key_id] && <span role="alert">{t(rowErrors[key.key_id]!)}</span>}
+                </div>
+              ))}
             </div>
-            {keys.map((key) => (
-              <div key={`access-key-${key.key_id}`} className="data-table-row five">
-                <strong>{key.display_name}</strong>
-                <span>{key.principal_id}</span>
-                <span>{key.key_prefix}***</span>
-                <StatusBadge variant="source" status={key.revoked_at_utc ? "revoked" : "active"}>{key.revoked_at_utc ? t("access.revoked") : t("access.active")}</StatusBadge>
-                <button type="button" disabled={Boolean(key.revoked_at_utc) || busyRows[key.key_id]} onClick={() => void revokeKey(key.key_id)}>{t("access.revoke")}</button>
-                {rowErrors[key.key_id] && <span role="alert">{t(rowErrors[key.key_id]!)}</span>}
-              </div>
-            ))}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeView === "catalogue" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-catalogue" className="workspace-panel span-3">
