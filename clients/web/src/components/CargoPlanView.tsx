@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   api,
+  type CargoPlanBodyDTO,
   type CargoPlanChangeDTO,
   type CargoPlanDTO,
   type CargoPlanMonthDTO,
@@ -89,6 +90,10 @@ export function CargoPlanSheet({
   const read = useCachedRead(cargoId ? planKey(cargoId) : null, (signal) =>
     api.cargoPlan(cargoId!, undefined, { signal }).then((response) => response.data),
   );
+  const [whatIfArrival, setWhatIfArrival] = useState<{ etaUtc?: string; berthDelayHours?: number } | null>(null);
+  useEffect(() => {
+    setWhatIfArrival(null);
+  }, [cargoId]);
   const plan = read.data ?? null;
   const failure = read.error ? presentError(t, describeFailure(read.error)) : null;
   const code = read.error ? apiErrorDetailCode(read.error) : null;
@@ -120,8 +125,27 @@ export function CargoPlanSheet({
         </div>
       )}
       {plan && section === "plan" && <PlanBody plan={plan} t={t} language={language} unit={unit} onSection={onSection} />}
-      {cargoId && section === "options" && <CargoOptionsPanel cargoId={cargoId} t={t} language={language} canChooseOptions={canRecordHedges} />}
-      {plan && section === "what_if" && <WhatIf plan={plan} t={t} language={language} />}
+      {cargoId && section === "options" && (
+        <CargoOptionsPanel
+          cargoId={cargoId}
+          t={t}
+          language={language}
+          canChooseOptions={canRecordHedges}
+          whatIfArrival={whatIfArrival}
+          onResetWhatIf={() => setWhatIfArrival(null)}
+        />
+      )}
+      {plan && section === "what_if" && (
+        <WhatIf
+          plan={plan}
+          t={t}
+          language={language}
+          onSeeSolutions={(next) => {
+            setWhatIfArrival(next);
+            onSection("options");
+          }}
+        />
+      )}
       {plan && section === "hedge" && (
         <HedgeEditor
           plan={plan}
@@ -178,7 +202,7 @@ function PlanBody({ plan, t, language, unit, onSection }: { plan: CargoPlanDTO; 
           <div><dt>{t("lng.cargo.as_of")}</dt><dd><Instant value={plan.as_of_utc} date="always" /> · {t("lng.cargo.age_minutes", { minutes: formatAmount(age, language) })}</dd></div>
         </dl>
         {plan.contract?.warning && <p className="cargo-plan-warning" role="note">{plan.contract.warning}</p>}
-        <p className="cargo-board-advisory">{plan.advisory} {t("lng.cargo.advice_only")}</p>
+        <p className="cargo-board-advisory">{t("lng.cargo.advice_only")}</p>
       </section>
 
       {/* 2. What changed */}
@@ -481,9 +505,21 @@ function HedgeLegs({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; la
 
 /* ------------------------------------------------------------------ suggestions */
 
-function Suggestions({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; language: string }) {
-  const items = suggestionsByDue(plan.plan.suggestions);
-  if (!items.length) return <p className="muted">{t("lng.cargo.no_suggestions")}</p>;
+function SuggestionList({
+  items,
+  months,
+  planBody,
+  t,
+  language,
+}: {
+  items: readonly CargoPlanSuggestionDTO[];
+  months: readonly CargoPlanMonthDTO[];
+  planBody: Pick<CargoPlanBodyDTO, "demurrage_hours" | "demurrage_cost">;
+  t: Translate;
+  language: string;
+}) {
+  const ordered = suggestionsByDue(items);
+  if (!ordered.length) return <p className="muted">{t("lng.cargo.no_suggestions")}</p>;
   const inZone = (value: string, preference: "market" | "utc") => formatInstant(value, { language, preference, date: "always" })?.text ?? "–";
   const values = (arith: NonNullable<ReturnType<typeof suggestionArithmetic>>) =>
     Object.fromEntries(
@@ -494,8 +530,8 @@ function Suggestions({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; 
     );
   return (
     <ol className="cargo-plan-suggestions">
-      {items.map((item: CargoPlanSuggestionDTO, index) => {
-        const arith = suggestionArithmetic(item, plan.plan.months, plan.plan);
+      {ordered.map((item: CargoPlanSuggestionDTO, index) => {
+        const arith = suggestionArithmetic(item, months, planBody);
         return (
           <li key={`${item.kind}-${index}`} data-kind={item.kind}>
             <div className="cargo-plan-suggestion-head">
@@ -518,6 +554,10 @@ function Suggestions({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; 
   );
 }
 
+function Suggestions({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; language: string }) {
+  return <SuggestionList items={plan.plan.suggestions} months={plan.plan.months} planBody={plan.plan} t={t} language={language} />;
+}
+
 /* ------------------------------------------------------------------ what-if */
 
 /** "2026-11-27T20:00:00+00:00" -> "2026-11-27T20:00": the picker's value, read as UTC. */
@@ -530,15 +570,33 @@ function toUtcInput(value: string | null | undefined): string {
   return withTime(`${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`, at.getUTCHours(), at.getUTCMinutes());
 }
 
-function WhatIf({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; language: string }) {
+function WhatIf({
+  plan,
+  t,
+  language,
+  onSeeSolutions,
+}: {
+  plan: CargoPlanDTO;
+  t: Translate;
+  language: string;
+  onSeeSolutions: (next: { etaUtc?: string; berthDelayHours?: number }) => void;
+}) {
   const cargo = plan.cargo;
   const mspa = plan.contract?.mspa ?? null;
+  const voyage = plan.voyage_terms ?? null;
+  const initialDemurrage = mspa?.demurrage_usd_per_day ?? voyage?.demurrage_rate_per_day ?? voyage?.demurrage_eur_per_day;
+  const demurrageCurrency = mspa
+    ? "USD"
+    : voyage?.demurrage_currency ?? (voyage?.demurrage_eur_per_day != null ? "EUR" : "USD");
+  const voyageSource = voyage?.charter_reference || voyage?.source_reference || "";
+
   const [eta, setEta] = useState(toUtcInput(cargo.eta_utc));
   const [slot, setSlot] = useState(cargo.slot?.slot_id ?? "");
   const [delay, setDelay] = useState("0");
-  const [laytime, setLaytime] = useState(String(mspa?.laytime_hours ?? 36));
-  const [demurrage, setDemurrage] = useState(mspa?.demurrage_usd_per_day != null ? String(mspa.demurrage_usd_per_day) : "");
+  const [laytime, setLaytime] = useState(String(mspa?.laytime_hours ?? voyage?.laytime_hours ?? 36));
+  const [demurrage, setDemurrage] = useState(initialDemurrage != null ? String(initialDemurrage) : "");
   const [result, setResult] = useState<CargoPlanChangeDTO | null>(null);
+  const [submittedArrival, setSubmittedArrival] = useState<{ etaUtc?: string; berthDelayHours?: number }>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choices = slotChoices(plan.slot_options ?? []);
@@ -548,15 +606,23 @@ function WhatIf({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; langu
   const run = () => {
     setBusy(true);
     setError(null);
+    const delayHours = Number(delay || 0);
     const body: Parameters<typeof api.cargoPlanWhatIf>[1] = {
-      berth_delay_hours: Number(delay || 0),
+      berth_delay_hours: delayHours,
       laytime_hours: Number(laytime || 36),
     };
-    if (eta && eta !== toUtcInput(cargo.eta_utc)) body.eta_utc = `${eta}:00Z`;
+    const nextEtaUtc = eta ? `${eta}:00Z` : undefined;
+    if (eta && eta !== toUtcInput(cargo.eta_utc)) body.eta_utc = nextEtaUtc;
     if (slot && slot !== cargo.slot?.slot_id) body.slot_id = slot;
     if (demurrage.trim()) body.demurrage_per_day = Number(demurrage);
     api.cargoPlanWhatIf(cargo.cargo_id, body)
-      .then((response) => setResult(response.data.change))
+      .then((response) => {
+        setResult(response.data.change);
+        setSubmittedArrival({
+          etaUtc: body.eta_utc ?? (cargo.eta_utc ?? undefined),
+          berthDelayHours: delayHours > 0 ? delayHours : undefined,
+        });
+      })
       .catch((caught: unknown) => {
         const code = apiErrorDetailCode(caught);
         setError(code ? t(`lng.cargo.fix.${code}`, { defaultValue: presentError(t, describeFailure(caught)).action }) : presentError(t, describeFailure(caught)).action);
@@ -566,6 +632,20 @@ function WhatIf({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; langu
   const invalid = Number.isNaN(Number(delay)) || Number(delay) < 0 || Number(delay) > 720 || Number.isNaN(Number(laytime)) || Number(laytime) < 0 || (demurrage.trim() !== "" && (Number.isNaN(Number(demurrage)) || Number(demurrage) < 0));
   const slotLabel = (option: { slot_id: string; terminal: string; window_start_utc: string; window_end_utc: string }) =>
     `${option.terminal} · ${format(option.window_start_utc, { date: "always" })?.text ?? ""} – ${format(option.window_end_utc, { date: "always" })?.text ?? ""}`;
+
+  const laytimeHint =
+    mspa?.laytime_hours != null
+      ? t("lng.cargo.whatif.from_mspa", { contract: mspa.master_contract_id })
+      : voyage?.laytime_hours != null
+        ? t("lng.cargo.whatif.from_voyage", { source: voyageSource || "voyage" })
+        : t("lng.cargo.whatif.laytime_default");
+
+  const demurrageHint =
+    mspa?.demurrage_usd_per_day != null
+      ? t("lng.cargo.whatif.from_mspa", { contract: mspa.master_contract_id })
+      : voyage?.demurrage_rate_per_day != null || voyage?.demurrage_eur_per_day != null
+        ? t("lng.cargo.whatif.from_voyage", { source: voyageSource || "voyage" })
+        : t("lng.cargo.whatif.demurrage_none");
 
   return (
     <div className="cargo-whatif" data-cargo-whatif="">
@@ -588,23 +668,42 @@ function WhatIf({ plan, t, language }: { plan: CargoPlanDTO; t: Translate; langu
         <Field label={t("lng.cargo.whatif.berth_delay")}>
           <input type="number" min={0} max={720} step={1} value={delay} onChange={(event) => setDelay(event.target.value)} />
         </Field>
-        <Field label={t("lng.cargo.whatif.laytime")} hint={mspa?.laytime_hours != null ? t("lng.cargo.whatif.from_mspa", { contract: mspa.master_contract_id }) : t("lng.cargo.whatif.laytime_default")}>
+        <Field label={t("lng.cargo.whatif.laytime")} hint={laytimeHint}>
           <input type="number" min={0} max={240} step={1} value={laytime} onChange={(event) => setLaytime(event.target.value)} />
         </Field>
-        <Field label={t("lng.cargo.whatif.demurrage")} hint={mspa?.demurrage_usd_per_day != null ? t("lng.cargo.whatif.from_mspa", { contract: mspa.master_contract_id }) : t("lng.cargo.whatif.demurrage_none")}>
+        <Field label={t("lng.cargo.whatif.demurrage_with_currency", { currency: demurrageCurrency })} hint={demurrageHint}>
           <input type="number" min={0} step={1000} value={demurrage} onChange={(event) => setDemurrage(event.target.value)} />
         </Field>
       </div>
       <Button variant="primary" onClick={run} loading={busy} disabled={invalid}>{t("lng.cargo.whatif.run")}</Button>
       {error && <p className="ds-field-error" role="alert">{error}</p>}
-      {result && <WhatIfResult change={result} t={t} language={language} />}
+      {result && (
+        <WhatIfResult
+          change={result}
+          t={t}
+          language={language}
+          onSeeSolutions={() => onSeeSolutions(submittedArrival)}
+        />
+      )}
     </div>
   );
 }
 
-function WhatIfResult({ change, t, language }: { change: CargoPlanChangeDTO; t: Translate; language: string }) {
+function WhatIfResult({
+  change,
+  t,
+  language,
+  onSeeSolutions,
+}: {
+  change: CargoPlanChangeDTO;
+  t: Translate;
+  language: string;
+  onSeeSolutions: () => void;
+}) {
   const format = useInstantFormatter();
   const rows = whatIfRows(change);
+  const nowMs = Date.now();
+  const after = change.after ?? null;
   const show = (row: WhatIfRow, value: number | string | null) => {
     if (value === null) return "–";
     if (typeof value === "number") return formatAmount(value, language);
@@ -634,6 +733,21 @@ function WhatIfResult({ change, t, language }: { change: CargoPlanChangeDTO; t: 
           { id: "change", header: t("lng.cargo.change"), type: "number", value: (row) => row.change, format: (value) => (value === null ? "" : signed(value as number, language)) },
         ]}
       />
+      {after && after.months.length > 0 && (
+        <>
+          <h4>{t("lng.cargo.whatif.after_cover")}</h4>
+          <MonthGrid months={after.months} t={t} language={language} nowMs={nowMs} />
+        </>
+      )}
+      {after && (
+        <>
+          <h4>{t("lng.cargo.whatif.actions")}</h4>
+          <SuggestionList items={after.suggestions} months={after.months} planBody={after} t={t} language={language} />
+        </>
+      )}
+      <div className="cargo-option-actions">
+        <Button variant="primary" onClick={onSeeSolutions}>{t("lng.cargo.whatif.see_solutions")}</Button>
+      </div>
       <p className="cargo-board-advisory">{t("lng.cargo.whatif.nothing_stored")}</p>
     </section>
   );

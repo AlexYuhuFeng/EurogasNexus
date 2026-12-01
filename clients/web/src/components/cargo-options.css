@@ -177,4 +177,28 @@
   .cargo-options-fold[open] > summary {
     margin-bottom: var(--ds-space-2);
   }
+
+  .ds-sheet-end.cargo-plan-sheet {
+    width: min(47.5rem, 94vw);
+  }
+
+  .cargo-options-livebar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .cargo-options-whatif-banner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--ds-space-2);
+    border-left: 3px solid var(--ds-status-watch);
+    background: var(--ds-status-watch-soft);
+    padding: var(--ds-space-2) var(--ds-space-3);
+    font-size: var(--ds-text-sm);
+  }
 }

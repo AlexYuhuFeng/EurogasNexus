@@ -432,6 +432,7 @@ ROUTE_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     ("/api/research/datasets", Permission.READ),
     ("/api/research/datasets/{dataset_snapshot_id}", Permission.READ),
     ("/api/research/datasets/{dataset_snapshot_id}/quality", Permission.READ),
+    ("/api/research/spreads/board", Permission.READ),
     ("/api/research/datasets/validate", Permission.GOVERNED),
     ("/api/research/datasets/{dataset_snapshot_id}/export", Permission.GOVERNED),
     # --- compute / persistence families: policy-gated decision support ---

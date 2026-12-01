@@ -5,7 +5,7 @@
  */
 import { create } from "zustand";
 
-import { api } from "../api/client.ts";
+import { api, hasCsrfToken } from "../api/client.ts";
 import { parseSeen, replayPage, serialiseSeen } from "../components/ui/firstUseHintsModel.ts";
 
 export const HINTS_SEEN_STORAGE_KEY = "egn.hints.seen";
@@ -40,7 +40,7 @@ interface HintsSeenState {
 function persist(seen: Set<string>): void {
   const value = serialiseSeen(seen);
   write(HINTS_SEEN_STORAGE_KEY, value);
-  void api.saveMyPreferences({ hints_seen: value || null }).catch(() => undefined);
+  if (hasCsrfToken()) void api.saveMyPreferences({ hints_seen: value || null }).catch(() => undefined);
 }
 
 export const useHintsSeenStore = create<HintsSeenState>((set, get) => ({

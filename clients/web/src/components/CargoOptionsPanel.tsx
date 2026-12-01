@@ -38,6 +38,7 @@ import {
   type OptionStanding,
 } from "@/app/model/disruptionOptionsModel";
 import { formatAmount } from "@/app/time/valueFormat";
+import { useInstantFormatter } from "@/app/time/useInstant";
 import { Button, Field, Instant, PeriodPicker, Skeleton, StatusBadge, type StatusTone } from "@/components/ui";
 import { serverNotes, serverWarningText, warningKey } from "@/app/warningLabel";
 
@@ -68,19 +69,91 @@ function eur(value: number, language: string): string {
   return value < 0 ? `−${text}` : text;
 }
 
-export function CargoOptionsPanel({ cargoId, t, language, canChooseOptions }: { cargoId: string; t: Translate; language: string; canChooseOptions: boolean }) {
+export function CargoOptionsPanel({
+  cargoId,
+  t,
+  language,
+  canChooseOptions,
+  whatIfArrival,
+  onResetWhatIf,
+}: {
+  cargoId: string;
+  t: Translate;
+  language: string;
+  canChooseOptions: boolean;
+  whatIfArrival?: { etaUtc?: string; berthDelayHours?: number } | null;
+  onResetWhatIf?: () => void;
+}) {
   const [picker, setPicker] = useState<FxPicker>(DEFAULT_FX);
-  const { query: fx, error: fxError } = fxQuery(picker);
+  const formatInstant = useInstantFormatter();
+  const { query: baseFx, error: fxError } = fxQuery(picker);
+  const fx = useMemo<DisruptionFxQuery | undefined>(() => {
+    if (!whatIfArrival?.etaUtc && !(whatIfArrival?.berthDelayHours && whatIfArrival.berthDelayHours > 0)) {
+      return baseFx;
+    }
+    const merged: DisruptionFxQuery = { ...(baseFx ?? {}) };
+    if (whatIfArrival.etaUtc) merged.eta_utc = whatIfArrival.etaUtc;
+    if (whatIfArrival.berthDelayHours && whatIfArrival.berthDelayHours > 0) {
+      merged.berth_delay_hours = whatIfArrival.berthDelayHours;
+    }
+    return merged;
+  }, [baseFx, whatIfArrival]);
   const read = useCachedRead(optionsKey(cargoId, fx), (signal) =>
     api.disruptionOptions(cargoId, { signal }, fx).then((response) => response.data),
   );
   const data = read.data ?? null;
   const failure = read.error ? presentError(t, describeFailure(read.error)) : null;
   const failureCode = read.error ? apiErrorDetailCode(read.error) : null;
+  const whatIfActive = Boolean(whatIfArrival || data?.what_if);
+  const rawWhatIfEta = data?.what_if?.effective_eta_utc ?? whatIfArrival?.etaUtc ?? "";
+  const formattedWhatIfEta = rawWhatIfEta
+    ? formatInstant(rawWhatIfEta, { date: "always" })?.text ?? rawWhatIfEta
+    : "";
   return (
     <div className="cargo-options" data-cargo-options="">
       <p className="cargo-plan-warning" role="note">{t("lng.cargo.options.advisory")}</p>
       <FxPickerFields picker={picker} onChange={setPicker} error={fxError} t={t} />
+      {data && (
+        <div className="cargo-options-livebar">
+          <span className="cargo-board-sub">
+            {data.as_of_utc ? (
+              <>
+                {t("lng.cargo.options.as_of")}{" "}
+                <Instant value={data.as_of_utc} date="always" />
+              </>
+            ) : (
+              t("lng.cargo.options.live_valuation")
+            )}
+          </span>
+          <Button variant="secondary" onClick={read.refresh} loading={read.loading}>
+            {t("lng.cargo.options.revalue")}
+          </Button>
+        </div>
+      )}
+      {whatIfActive && (
+        <div className="cargo-options-whatif-banner" role="status">
+          <span>
+            {t("lng.cargo.options.whatif_active", {
+              eta: formattedWhatIfEta,
+            })}
+            {(data?.what_if?.berth_delay_hours ?? whatIfArrival?.berthDelayHours ?? 0) > 0 && (
+              <>
+                {" · "}
+                {t("lng.cargo.options.whatif_delay", {
+                  hours: data?.what_if?.berth_delay_hours ?? whatIfArrival?.berthDelayHours ?? 0,
+                })}
+              </>
+            )}
+            {" · "}
+            {t("lng.cargo.options.whatif_unstored")}
+          </span>
+          {onResetWhatIf && (
+            <Button variant="quiet" onClick={onResetWhatIf}>
+              {t("lng.cargo.options.reset_whatif")}
+            </Button>
+          )}
+        </div>
+      )}
       {read.loading && !data && <Skeleton label={t("lng.cargo.options.loading")} rows={3} />}
       {failure && (
         <div className="cargo-board-error" role="alert">
@@ -89,7 +162,18 @@ export function CargoOptionsPanel({ cargoId, t, language, canChooseOptions }: { 
           <Button variant="secondary" onClick={read.refresh}>{t("lng.cargo.retry")}</Button>
         </div>
       )}
-      {data && <OptionsBody data={data} fx={fx} t={t} language={language} canChooseOptions={canChooseOptions} onChosen={read.refresh} />}
+      {data && (
+        <OptionsBody
+          data={data}
+          fx={fx}
+          reportingCurrency={picker.reporting}
+          whatIfActive={whatIfActive}
+          t={t}
+          language={language}
+          canChooseOptions={canChooseOptions && !whatIfActive}
+          onChosen={read.refresh}
+        />
+      )}
     </div>
   );
 }
@@ -172,7 +256,25 @@ function Breakdown({ cargoId, optionId, fx, t, language }: { cargoId: string; op
   );
 }
 
-function OptionsBody({ data, fx, t, language, canChooseOptions, onChosen }: { data: DisruptionOptionsDTO; fx?: DisruptionFxQuery; t: Translate; language: string; canChooseOptions: boolean; onChosen: () => void }) {
+function OptionsBody({
+  data,
+  fx,
+  reportingCurrency,
+  whatIfActive,
+  t,
+  language,
+  canChooseOptions,
+  onChosen,
+}: {
+  data: DisruptionOptionsDTO;
+  fx?: DisruptionFxQuery;
+  reportingCurrency: FxPicker["reporting"];
+  whatIfActive: boolean;
+  t: Translate;
+  language: string;
+  canChooseOptions: boolean;
+  onChosen: () => void;
+}) {
   const rows = useMemo(() => optionRows(data), [data]);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -268,11 +370,28 @@ function OptionsBody({ data, fx, t, language, canChooseOptions, onChosen }: { da
               <input maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
             </Field>
           )}
-          {!canChooseOptions && <p className="cargo-plan-warning" role="note">{t("lng.cargo.options.read_only")}</p>}
+          {!canChooseOptions && (
+            <p className="cargo-plan-warning" role="note">
+              {t(whatIfActive ? "lng.cargo.options.whatif_no_choose" : "lng.cargo.options.read_only")}
+            </p>
+          )}
           <ol className="cargo-options-list">
             {rows.map((row) => {
               const split = costSplit(row.option);
               const lines = consequences(row.option);
+              const reporting = row.option.reporting;
+              const repMap = reporting?.values ?? reporting?.figures ?? null;
+              const useReporting = Boolean(reporting && reporting.currency === reportingCurrency && repMap);
+              const ccy = useReporting ? reporting!.currency : "EUR";
+              const fig = (key: string, fallback: number) =>
+                useReporting && repMap && typeof repMap[key] === "number" ? repMap[key] : fallback;
+              const expectedVal = fig("pnl_expected", split.pnl);
+              const directVal = fig("direct_pnl_expected", split.direct);
+              const oppVal = useReporting && repMap && typeof repMap.opportunity_cost === "number"
+                ? -repMap.opportunity_cost
+                : -split.opportunity;
+              const worstVal = fig("pnl_worst", row.option.objectives.pnl_worst);
+              const costVal = fig("cost", row.option.objectives.cost);
               return (
                 <li key={row.option.option_id} className="cargo-option" data-standing={row.standing}>
                   <div className="cargo-option-head">
@@ -292,11 +411,11 @@ function OptionsBody({ data, fx, t, language, canChooseOptions, onChosen }: { da
                     </p>
                   ))}
                   <dl className="cargo-option-figures">
-                    <div><dt>{t("lng.cargo.options.expected")}</dt><dd>{eur(split.pnl, language)} EUR</dd></div>
-                    <div><dt>{t("lng.cargo.options.direct")}</dt><dd>{eur(split.direct, language)} EUR</dd></div>
-                    <div><dt>{t("lng.cargo.options.opportunity")}</dt><dd>{eur(-split.opportunity, language)} EUR</dd></div>
-                    <div><dt>{t("lng.cargo.options.worst")}</dt><dd>{eur(row.option.objectives.pnl_worst, language)} EUR</dd></div>
-                    <div><dt>{t("lng.cargo.options.cost")}</dt><dd>{eur(row.option.objectives.cost, language)} EUR</dd></div>
+                    <div><dt>{t("lng.cargo.options.expected")}</dt><dd>{eur(expectedVal, language)} {ccy}</dd></div>
+                    <div><dt>{t("lng.cargo.options.direct")}</dt><dd>{eur(directVal, language)} {ccy}</dd></div>
+                    <div><dt>{t("lng.cargo.options.opportunity")}</dt><dd>{eur(oppVal, language)} {ccy}</dd></div>
+                    <div><dt>{t("lng.cargo.options.worst")}</dt><dd>{eur(worstVal, language)} {ccy}</dd></div>
+                    <div><dt>{t("lng.cargo.options.cost")}</dt><dd>{eur(costVal, language)} {ccy}</dd></div>
                     <div><dt>{t("lng.cargo.options.spare")}</dt><dd>{formatAmount(row.option.objectives.flexibility_mwh, language)} MWh</dd></div>
                     <div><dt>{t("lng.cargo.options.moved")}</dt><dd>{formatAmount(row.option.objectives.disrupted_mwh, language)} MWh</dd></div>
                     {row.range && (

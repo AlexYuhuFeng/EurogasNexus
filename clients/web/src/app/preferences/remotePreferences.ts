@@ -1,4 +1,4 @@
-import { api, type PreferenceKey, type PreferencesDTO } from "@/api/client";
+import { api, hasCsrfToken, type PreferenceKey, type PreferencesDTO } from "@/api/client";
 import { changeAppLanguage } from "@/i18n";
 import { LANGUAGE_STORAGE_KEY, normalizeLanguage } from "@/i18n/language";
 import { useThemeStore, type ThemeMode } from "@/stores/theme";
@@ -144,6 +144,7 @@ export async function loadRemotePreferences(
  * the caller; a failed save leaves it local for this browser, which is the old behaviour.
  */
 export function saveRemotePreference(key: PreferenceKey, value: string | null): void {
+  if (!hasCsrfToken()) return;
   void api.saveMyPreferences({ [key]: value }).catch(() => undefined);
 }
 

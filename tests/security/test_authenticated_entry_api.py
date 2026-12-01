@@ -129,12 +129,14 @@ def test_me_returns_principal_for_a_dev_login_session(env_db, monkeypatch) -> No
         "display_name",
         "role",
         "permissions",
+        "csrf_token",
     }
     assert payload["data"]["authenticated"] is True
     assert payload["data"]["principal_id"] == principal_id
     assert payload["data"]["display_name"] == "Development Operator"
     assert payload["data"]["role"] == "OPERATOR"
     assert "me.read" in payload["data"]["permissions"]
+    assert payload["data"]["csrf_token"]
 
     session_token = client.cookies.get("eurogas_session")
     assert session_token
@@ -142,7 +144,7 @@ def test_me_returns_principal_for_a_dev_login_session(env_db, monkeypatch) -> No
     assert me.status_code == 200
     assert me.json()["data"]["principal_id"] == principal_id
     assert me.json()["data"]["auth_method"] == "session"
-    assert me.json()["data"]["csrf_token"]
+    assert me.json()["data"]["csrf_token"] == payload["data"]["csrf_token"]
 
 
 def test_me_accepts_a_validated_identity_key_in_development(env_db) -> None:

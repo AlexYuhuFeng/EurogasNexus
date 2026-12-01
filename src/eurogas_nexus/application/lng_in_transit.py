@@ -550,12 +550,29 @@ def cargo_plan(
     from datetime import timedelta
 
     from eurogas_nexus.application.lng_cargo_alerts import messages_for_reader
+    from eurogas_nexus.db.models import LngVoyageTermsRecord
+
+    held_terms = session.get(LngVoyageTermsRecord, cargo_id)
+    voyage_terms = (
+        None
+        if held_terms is None
+        else {
+            "charter_reference": held_terms.charter_reference,
+            "laytime_hours": held_terms.laytime_hours,
+            "demurrage_rate_per_day": held_terms.demurrage_rate_per_day,
+            "demurrage_currency": held_terms.demurrage_currency,
+            "demurrage_eur_per_day": held_terms.demurrage_eur_per_day,
+            "boil_off_pct_per_day": held_terms.boil_off_pct_per_day,
+            "source_reference": held_terms.source_reference,
+        }
+    )
 
     return {
         "cargo": summary,
         "inputs": sources,
         "plan": plan.as_dict(),
         "contract": checked,
+        "voyage_terms": voyage_terms,
         "last_change": last_change,
         # LNG-2: what each role was told about the cargo's changes, open or withdrawn in the
         # last day, as the caller may see them (additive).
