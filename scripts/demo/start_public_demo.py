@@ -110,8 +110,8 @@ TESTERS: tuple[tuple[str, str, str, tuple[str, ...], tuple[str, ...], str], ...]
         ),
         "UK",
     ),
-    ("demo.trader", "Trader (NBP)", "ANALYST", ("ANALYST",), ("TRADER",), "UK"),
-    ("demo.nl.trader", "Trader (TTF)", "ANALYST", ("ANALYST",), ("TRADER",), "NL"),
+    ("demo.trader", "Trader 1 (European Gas & LNG)", "ANALYST", ("ANALYST",), ("TRADER",), "EU"),
+    ("demo.nl.trader", "Trader 2 (European Gas & LNG)", "ANALYST", ("ANALYST",), ("TRADER",), "EU"),
     (
         "demo.analyst",
         "Analyst / quant",
@@ -123,11 +123,11 @@ TESTERS: tuple[tuple[str, str, str, tuple[str, ...], tuple[str, ...], str], ...]
     ("demo.risk", "Risk manager", "REVIEWER", ("REVIEWER",), ("RISK_MANAGER",), "UK"),
     (
         "demo.manager",
-        "Management",
+        "Trader lead / Management",
         "REVIEWER",
         ("REVIEWER",),
         ("MANAGEMENT", "REVIEWER_MANAGEMENT"),
-        "UK",
+        "EU",
     ),
     ("demo.finance", "Finance", "VIEWER", ("VIEWER",), ("FINANCE_SETTLEMENT",), "UK"),
     ("demo.compliance", "Compliance", "REVIEWER", ("REVIEWER",), ("LEGAL_COMPLIANCE",), "UK"),
@@ -149,15 +149,18 @@ TESTER_BY_NAME = {row[0]: row for row in TESTERS}
 #: The source families the demo's data carries (simulated exchange, ETRM and demo marks
 #: map to these families), so each tester reads the demo's prices without the ``*`` scope.
 DEMO_SOURCE_FAMILIES = ("DEMO", "ETRM", "EEX", "ICE_OCM", "TRAYPORT")
-#: Book scope per tester (security review H1: book isolation is on by default). A trader sees
-#: their own legal entity's books, operations none, the platform administrator nothing
-#: commercial; the all-roles tester keeps ``*``. Finance reads the books but not credit or
-#: mandate limits (that needs an explicit ``PERM:risk.limits.read`` grant).
+#: Book scope per tester (security review H1: book isolation is on by default). In a European gas
+#: trading house, desk traders (Trader 1 / Trader 2) work across European pipeline and LNG books
+#: overseen by the trader lead / management, rather than being artificially siloed into UK-only
+#: vs NL-only accounts; enterprise legal-entity barriers (``BOOKS:ENTITY:...``) remain enforced
+#: by ``portfolio_scope`` whenever configured. Operations read no books and platform admin nothing
+#: commercial; the all-roles tester keeps ``*``.
 _ALL_BOOKS = ("BOOKS:*",)
+_EUROPE_BOOKS = ("BOOKS:REGION:europe",)
 TESTER_SCOPES: dict[str, tuple[str, ...]] = {
     "tester": ("*",),
-    "demo.trader": (*DEMO_SOURCE_FAMILIES, "BOOKS:ENTITY:NWG-UK"),
-    "demo.nl.trader": (*DEMO_SOURCE_FAMILIES, "BOOKS:ENTITY:NWG-NL"),
+    "demo.trader": (*DEMO_SOURCE_FAMILIES, *_EUROPE_BOOKS),
+    "demo.nl.trader": (*DEMO_SOURCE_FAMILIES, *_EUROPE_BOOKS),
     "demo.analyst": (*DEMO_SOURCE_FAMILIES, *_ALL_BOOKS),
     "demo.risk": (*DEMO_SOURCE_FAMILIES, *_ALL_BOOKS),
     "demo.manager": (*DEMO_SOURCE_FAMILIES, *_ALL_BOOKS),

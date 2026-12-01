@@ -37,4 +37,8 @@ test("NBP is taken from the board in p/th, as the desk quotes it, without a fact
   assert.equal(hubQuoteUnit("TTF"), "EUR/MWh");
   assert.equal(latestBoardPrice(rows as never, "NBP", "day-ahead", "GBP", "GBp/th")?.value, 104.2);
   assert.equal(latestBoardPrice(rows as never, "NBP", "day-ahead", "GBP")?.value, 35.56);
+  const thermRows = [
+    { hub: "NBP", product: "NBP day-ahead", price: 105.5, unit: "GBp/therm", period_start_utc: "2026-11-27T05:00:00Z", source_system: "DEMO_Sim" },
+  ];
+  assert.equal(latestBoardPrice(thermRows as never, "NBP", "day-ahead", "GBP", "GBp/th")?.value, 105.5);
 });

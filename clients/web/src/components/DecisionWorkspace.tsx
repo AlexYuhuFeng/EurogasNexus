@@ -152,6 +152,26 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
 
   // The tab row holds tabs only (UX_REFERENCE rule 26): assessing the nominations or the storage
   // dispatch is the Planning panels' own action, beside the inputs it reads.
+  const schedulingSubnav =
+    task === "nomination" || task === "dispatch" ? (
+      <Segmented
+        label={t("nav.mode.book.scheduling")}
+        className="planning-switch"
+        options={[
+          ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")
+            ? [{ value: "delivery", label: t("nav.mode.book.delivery") }]
+            : []),
+          { value: "nomination", label: t("nav.mode.book.nominations") },
+          { value: "dispatch", label: t("nav.mode.book.storage") },
+        ]}
+        value={task}
+        onChange={(next) => {
+          if (next === "delivery") navigation.openWorkspace("contracts", "delivery");
+          else openTask(next as "nomination" | "dispatch");
+        }}
+      />
+    ) : undefined;
+
   return (
     <div className="commercial-workspace">
       <WorkspaceHeader
@@ -163,6 +183,7 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
         panelId="decision-task-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
+        subnav={schedulingSubnav}
         tabsClassName="commercial-task-tabs"
         onActivate={(id) => {
           // A task on this page switches in place; one on another page opens it.
@@ -206,24 +227,6 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
         ) : (
           // The other tasks have no projection line: the controls stand on their own.
           <div className="projection-context is-line">{tradingContextControlsFor(traderContext, t, { summary: true })}</div>
-        )}
-        {task !== "review" && (
-          <Segmented
-            label={t("nav.mode.book.scheduling")}
-            className="planning-switch"
-            options={[
-              ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")
-                ? [{ value: "delivery", label: t("nav.mode.book.delivery") }]
-                : []),
-              { value: "nomination", label: t("nav.mode.book.nominations") },
-              { value: "dispatch", label: t("nav.mode.book.storage") },
-            ]}
-            value={task}
-            onChange={(next) => {
-              if (next === "delivery") navigation.openWorkspace("contracts", "delivery");
-              else openTask(next as "nomination" | "dispatch");
-            }}
-          />
         )}
         {task === "nomination" && (
           <NominationWindowPanel t={t} assessment={nomination} record={optimizationRun} />

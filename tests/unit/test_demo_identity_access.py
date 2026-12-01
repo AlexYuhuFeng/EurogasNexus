@@ -116,12 +116,16 @@ def test_every_demo_identity_reads_every_data_scope_of_the_demo():
             assert scopes == (), name
             continue
         assert "*" in scopes or set(START.DEMO_SOURCE_FAMILIES) <= set(scopes), name
-    uk = scope_from_data_scopes(START.TESTER_SCOPES["demo.trader"])
-    nl = scope_from_data_scopes(START.TESTER_SCOPES["demo.nl.trader"])
-    assert uk.allows("demo-uk-nbp", "NWG-UK", "europe")
-    assert not uk.allows("demo-nl-ttf", "NWG-NL", "europe")
-    assert nl.allows("demo-nl-ttf", "NWG-NL", "europe")
-    assert not nl.allows("demo-uk-nbp", "NWG-UK", "europe")
+    t1 = scope_from_data_scopes(START.TESTER_SCOPES["demo.trader"])
+    t2 = scope_from_data_scopes(START.TESTER_SCOPES["demo.nl.trader"])
+    assert t1.allows("demo-uk-nbp", "NWG-UK", "europe")
+    assert t1.allows("demo-nl-ttf", "NWG-NL", "europe")
+    assert t1.allows("demo-lng-nwe", "NWG-NL", "europe")
+    assert not t1.allows("us-book", "NWG-US", "north_america")
+    assert t2.allows("demo-uk-nbp", "NWG-UK", "europe")
+    assert t2.allows("demo-nl-ttf", "NWG-NL", "europe")
+    assert t2.allows("demo-lng-nwe", "NWG-NL", "europe")
+    assert not t2.allows("us-book", "NWG-US", "north_america")
     ops = scope_from_data_scopes(START.TESTER_SCOPES["demo.ops"])
     assert not ops.allows("demo-uk-nbp", "NWG-UK", "europe")
     assert scope_from_data_scopes(START.TESTER_SCOPES["demo.risk"]).all_books

@@ -17,6 +17,15 @@
   font-size: var(--ds-text-sm);
 }
 
+.board-net-pos {
+  color: var(--ds-pnl-pos);
+  font-weight: var(--ds-weight-semibold);
+}
+
+.board-net-neg {
+  color: var(--ds-pnl-neg);
+}
+
 .spreads-describe {
   display: grid;
   gap: var(--ds-space-2);

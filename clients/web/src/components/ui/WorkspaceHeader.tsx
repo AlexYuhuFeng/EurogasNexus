@@ -13,6 +13,8 @@ interface WorkspaceHeaderProps<T extends string> {
   tabsClassName?: string;
   /** The task's purpose line under the header (design basis H.1); `useModeHeader().purpose`. */
   purpose?: string;
+  /** Optional level-2 view switcher placed inline beside the purpose line to save vertical space. */
+  subnav?: ReactNode;
   /**
    * Heading level for the workspace title.
    *
@@ -39,6 +41,7 @@ export function WorkspaceHeader<T extends string>({
   tabLabel,
   tabsClassName,
   purpose = "",
+  subnav,
   titleLevel = 1,
   onActivate,
 }: WorkspaceHeaderProps<T>) {
@@ -93,7 +96,14 @@ export function WorkspaceHeader<T extends string>({
         />
       </div>
     </header>
-    <PageIntro purpose={purpose} id={activeId} />
+    {subnav ? (
+      <div className="workspace-page-intro-row">
+        <PageIntro purpose={purpose} id={activeId} />
+        <div className="workspace-page-subnav">{subnav}</div>
+      </div>
+    ) : (
+      <PageIntro purpose={purpose} id={activeId} />
+    )}
     </>
   );
 }

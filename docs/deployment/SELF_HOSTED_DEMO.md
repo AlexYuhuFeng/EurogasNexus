@@ -167,11 +167,11 @@ password:
 | User name | Role | Job functions | Shows |
 |---|---|---|---|
 | `tester` | ADMIN, ANALYST, OPERATOR, REVIEWER | all | everything |
-| `demo.trader` | ANALYST | Trader (NBP book) | desk, deals, own mandate |
-| `demo.nl.trader` | ANALYST | Trader (TTF book) | desk, deals, own mandate |
+| `demo.trader` | ANALYST | Trader 1 (European gas & LNG desk) | desk, deals, European pipe & LNG books |
+| `demo.nl.trader` | ANALYST | Trader 2 (European gas & LNG desk) | desk, deals, European pipe & LNG books |
 | `demo.analyst` | ANALYST | HQ business analyst, quant researcher | research |
 | `demo.risk` | REVIEWER | Risk manager | limits, review; can change credit lines |
-| `demo.manager` | REVIEWER | Management, reviewer | overview, review |
+| `demo.manager` | REVIEWER | Trader lead, management, reviewer | overview, review, all books |
 | `demo.finance` | VIEWER | Finance and settlement | read-only book views |
 | `demo.compliance` | REVIEWER | Legal and compliance | review, decision record |
 | `demo.ops` | OPERATOR | Data operator | Source centre, ingestion runs |
@@ -205,8 +205,8 @@ EUROGAS_NEXUS_DEMO_TEST_ACCOUNTS=test_trader:12345678,test_nl_trader:12345678,te
 
 | Name | Copies | Role |
 |---|---|---|
-| `test_trader` | `demo.trader` | ANALYST, Trader (NBP) |
-| `test_nl_trader` | `demo.nl.trader` | ANALYST, Trader (TTF) |
+| `test_trader` | `demo.trader` | ANALYST, Trader 1 (European Gas & LNG) |
+| `test_nl_trader` | `demo.nl.trader` | ANALYST, Trader 2 (European Gas & LNG) |
 | `test_analyst` | `demo.analyst` | ANALYST |
 | `test_risk` | `demo.risk` | REVIEWER, Risk manager |
 | `test_manager` | `demo.manager` | REVIEWER |

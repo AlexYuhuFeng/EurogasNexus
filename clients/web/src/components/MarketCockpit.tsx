@@ -94,6 +94,36 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
     return latest?.observation_id ?? null;
   };
 
+  const canSeeBook = !Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read");
+  const effectiveLngTask: MarketTask =
+    (task === "cargoes" || task === "auctions") && !canSeeBook ? "netback" : task;
+  const subnav =
+    task === "board" || task === "overview" || task === "curves" ? (
+      <Segmented
+        label={t("nav.mode.desk.board")}
+        className="desk-board-switch"
+        options={[
+          { value: "board", label: t("nav.mode.desk.board") },
+          { value: "overview", label: t("nav.mode.desk.today") },
+          { value: "curves", label: t("nav.mode.desk.prices") },
+        ]}
+        value={task}
+        onChange={(next) => openTask(next as MarketTask)}
+      />
+    ) : task === "cargoes" || task === "netback" || task === "auctions" ? (
+      <Segmented
+        label={t("nav.mode.desk.cargoes")}
+        className="lng-switch"
+        options={[
+          ...(canSeeBook ? [{ value: "cargoes", label: t("lng.view.cargoes") }] : []),
+          { value: "netback", label: t("lng.view.netback") },
+          ...(canSeeBook ? [{ value: "auctions", label: t("lng.view.auctions") }] : []),
+        ]}
+        value={effectiveLngTask}
+        onChange={(next) => openTask(next as MarketTask)}
+      />
+    ) : undefined;
+
   return (
     <div className="market-cockpit">
       <WorkspaceHeader
@@ -105,6 +135,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
         panelId="market-cockpit-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
+        subnav={subnav}
         tabsClassName="market-cockpit-tabs"
         onActivate={(id) => {
           // A Desk task on this page also becomes the remembered market view.
@@ -117,25 +148,6 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           (app.css `.workspace-network`) expects the viewport height to arrive through the page,
           the cockpit and this element. */}
       <div id="market-cockpit-panel" className="market-cockpit-panel">
-        {(() => {
-          const canSeeBook = !Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read");
-          const effectiveLngTask: MarketTask =
-            (task === "cargoes" || task === "auctions") && !canSeeBook ? "netback" : task;
-          return (
-            <>
-        {(task === "board" || task === "overview" || task === "curves") && (
-          <Segmented
-            label={t("nav.mode.desk.board")}
-            className="desk-board-switch"
-            options={[
-              { value: "board", label: t("nav.mode.desk.board") },
-              { value: "overview", label: t("nav.mode.desk.today") },
-              { value: "curves", label: t("nav.mode.desk.prices") },
-            ]}
-            value={task}
-            onChange={(next) => openTask(next as MarketTask)}
-          />
-        )}
         {task === "overview" && <FirstUseHints hints={FIRST_USE_HINTS["desk.today"]} />}
         {/* Desk → Board has no context strip: it shows the desk's five hubs for today, on one
             screen, and every figure carries its own time (SMALL_DESK_PLAN step 4). */}
@@ -329,21 +341,6 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           </SimulatedScope>
           </>
         )}
-        {(task === "cargoes" || task === "netback" || task === "auctions") && (
-          // One LNG workspace, three views (level 2): cargoes in transit, FOB/DES netback &
-          // pricing, and regas auction bidding.
-          <Segmented
-            label={t("nav.mode.desk.cargoes")}
-            className="lng-switch"
-            options={[
-              ...(canSeeBook ? [{ value: "cargoes", label: t("lng.view.cargoes") }] : []),
-              { value: "netback", label: t("lng.view.netback") },
-              ...(canSeeBook ? [{ value: "auctions", label: t("lng.view.auctions") }] : []),
-            ]}
-            value={effectiveLngTask}
-            onChange={(next) => openTask(next as MarketTask)}
-          />
-        )}
         {effectiveLngTask === "auctions" && (
           <RegasAuctionPanel
             t={t}
@@ -357,6 +354,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             t={t}
             language={controller.i18n.language}
             canRecordHedges={Array.isArray(api.currentUser?.permissions) && api.currentUser.permissions.includes("portfolio.write")}
+            onOpenNetback={() => openTask("netback")}
           />
         )}
         {task === "network" && (
@@ -365,9 +363,6 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           // selection, layers, data) with no reload and no blank frame, from any page.
           <KeptSlot id={DESK_NETWORK_KEPT} />
         )}
-            </>
-          );
-        })()}
       </div>
     </div>
   );

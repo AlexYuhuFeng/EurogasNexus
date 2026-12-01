@@ -29,6 +29,16 @@ export interface ModeHeader {
   onActivate: (id: string) => void;
 }
 
+/** Sub-view purpose lines for consolidated tasks behind a level-2 segmented switch. */
+const SUBVIEW_PURPOSE_KEYS: Readonly<Record<string, string>> = {
+  "market:overview": "purpose.desk.today",
+  "market:curves": "purpose.desk.prices",
+  "market:netback": "purpose.research.cargo",
+  "contracts:delivery": "purpose.book.delivery",
+  "scenario:nomination": "purpose.book.planning",
+  "scenario:dispatch": "purpose.book.planning",
+};
+
 /** The purpose line of a mode's task, or "" when none is written (a utility page, a new task). */
 export function purposeKey(modeId: string | null, taskId: string | null | undefined): string | null {
   return modeId && taskId ? `purpose.${modeId}.${taskId}` : null;
@@ -55,7 +65,8 @@ export function useModeHeader(
       // The purpose names the page the user is on, so it follows the location, not the caller's
       // task list: while the identity is still loading (or a role reaches a task by its address)
       // the line is still drawn. It grants nothing.
-      const key = purposeKey(location?.mode.id ?? null, location?.task.id);
+      const subviewKey = pageTask ? SUBVIEW_PURPOSE_KEYS[`${page}:${pageTask}`] : undefined;
+      const key = subviewKey ?? purposeKey(location?.mode.id ?? null, location?.task.id);
       return key && i18n.exists(key) ? t(key) : "";
     })(),
     onActivate: (id) => {
