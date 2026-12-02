@@ -63,8 +63,8 @@ export function latestBoardPrice(
 function priceIn(row: BoardObservation, currency: string, quoteUnit?: string): number | null {
   const unit = row.unit.replace(/\s+/g, "");
   if (quoteUnit) {
-    // The board's own quotation, as stored ("p/th" and "GBp/th" are the same unit).
-    const same = (text: string) => text.replace(/^p\/th$/i, "GBp/th").toUpperCase();
+    // The board's own quotation, as stored ("p/th", "p/therm", "GBp/th", "GBp/therm" are one unit).
+    const same = (text: string) => text.replace(/^(?:gb)?p\/th(?:erm)?$/i, "GBp/th").toUpperCase();
     return same(unit) === same(quoteUnit) ? row.price : null;
   }
   if (unit.toUpperCase() === `${currency}/MWH`) return row.price;

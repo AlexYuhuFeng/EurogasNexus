@@ -242,6 +242,29 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
       </button>
     ) : undefined;
 
+  const schedulingSubnav =
+    task === "delivery" ? (
+      <Segmented
+        label={t("nav.mode.book.scheduling")}
+        className="planning-switch"
+        options={[
+          { value: "delivery", label: t("nav.mode.book.delivery") },
+          ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("scenario.create")
+            ? [
+                { value: "nomination", label: t("nav.mode.book.nominations") },
+                { value: "dispatch", label: t("nav.mode.book.storage") },
+              ]
+            : []),
+        ]}
+        value="delivery"
+        onChange={(next) => {
+          if (next === "nomination" || next === "dispatch") {
+            navigation.openWorkspace("scenario", next);
+          }
+        }}
+      />
+    ) : undefined;
+
   return (
     <div className="commercial-workspace">
       <WorkspaceHeader
@@ -253,6 +276,7 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
         panelId="portfolio-task-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
+        subnav={schedulingSubnav}
         tabsClassName="commercial-task-tabs"
         onActivate={(id) => {
           // A task on this page switches in place; one on another page opens it.
@@ -330,27 +354,6 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
             sheet, the end-of-day check against the ETRM and the daily pack. */}
         {task === "deals" && <DealBlotterPanel t={t} canWrite={canWriteDeals} />}
         {task === "deals" && <EndOfDayPanel t={t} canWrite={canWriteDeals} canReadLimits={canReadLimits} />}
-        {task === "delivery" && (
-          <Segmented
-            label={t("nav.mode.book.scheduling")}
-            className="planning-switch"
-            options={[
-              { value: "delivery", label: t("nav.mode.book.delivery") },
-              ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("scenario.create")
-                ? [
-                    { value: "nomination", label: t("nav.mode.book.nominations") },
-                    { value: "dispatch", label: t("nav.mode.book.storage") },
-                  ]
-                : []),
-            ]}
-            value="delivery"
-            onChange={(next) => {
-              if (next === "nomination" || next === "dispatch") {
-                navigation.openWorkspace("scenario", next);
-              }
-            }}
-          />
-        )}
         {task === "delivery" && <DeliveryPerformancePanel t={t} />}
         {task === "delivery" && <DailyBalancePanel t={t} />}
         {task === "delivery" && <SellDownPanel t={t} />}

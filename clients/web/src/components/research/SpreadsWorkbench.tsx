@@ -197,40 +197,46 @@ export function SpreadsWorkbench() {
   const classes = useMemo(() => (result && result.kind === "curve" ? curveClasses(result) : []), [result]);
   const hubCatalogue = catalogue;
 
+  const describeForm = (
+    <form className="spreads-describe" onSubmit={onSubmit} aria-label={t("spreads.describe.label")}>
+      <label className="spreads-describe-label" htmlFor="spreads-describe-input">{t("spreads.describe.label")}</label>
+      <div className="spreads-describe-row">
+        <textarea
+          id="spreads-describe-input"
+          className="spreads-describe-input"
+          rows={1}
+          maxLength={4000}
+          value={text}
+          placeholder={t("spreads.describe.placeholder")}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void interpret(text);
+            }
+          }}
+        />
+        <Button type="submit" variant="primary" loading={stage !== null} disabled={text.trim().length < 3}>
+          {t("spreads.describe.run")}
+        </Button>
+      </div>
+      <p className="spreads-describe-hint">
+        {t("spreads.describe.hint")}{" "}
+        {EXAMPLES.map((key) => (
+          <button key={key} type="button" className="spreads-example" onClick={() => { const example = t(key); setText(example); void interpret(example); }}>
+            {t(key)}
+          </button>
+        ))}
+      </p>
+    </form>
+  );
+
   return (
     <div className="spreads-page" data-spreads-workbench="true">
-
-      <form className="spreads-describe" onSubmit={onSubmit} aria-label={t("spreads.describe.label")}>
-        <label className="spreads-describe-label" htmlFor="spreads-describe-input">{t("spreads.describe.label")}</label>
-        <div className="spreads-describe-row">
-          <textarea
-            id="spreads-describe-input"
-            className="spreads-describe-input"
-            rows={2}
-            maxLength={4000}
-            value={text}
-            placeholder={t("spreads.describe.placeholder")}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void interpret(text);
-              }
-            }}
-          />
-          <Button type="submit" variant="primary" loading={stage !== null} disabled={text.trim().length < 3}>
-            {t("spreads.describe.run")}
-          </Button>
-        </div>
-        <p className="spreads-describe-hint">
-          {t("spreads.describe.hint")}{" "}
-          {EXAMPLES.map((key) => (
-            <button key={key} type="button" className="spreads-example" onClick={() => { const example = t(key); setText(example); void interpret(example); }}>
-              {t(key)}
-            </button>
-          ))}
-        </p>
-      </form>
+      {/* The board leads when no custom study is open: traders scan live locational and time
+          spreads first, and reach the custom formula bar directly below (or at top once a study
+          is active). */}
+      {studyOpen && describeForm}
 
       {stage !== null && (
         <WorkProgress
@@ -243,7 +249,6 @@ export function SpreadsWorkbench() {
 
       {failed && <p className="spreads-failed" role="alert">{t(failed)}</p>}
 
-      {/* The board is the page's default view; with a study open it folds above it. */}
       {board ? (
         studyOpen ? (
           <details className="spreads-board-fold">
@@ -260,6 +265,8 @@ export function SpreadsWorkbench() {
       ) : (
         <WorkProgress stages={[t("spreads.board.loading")]} current={0} label={t("spreads.board.loading")} reserve="20rem" />
       )}
+
+      {!studyOpen && describeForm}
 
       {spec && (
         <section className="spreads-understood" aria-label={t("spreads.understood.title")} data-understood="true">

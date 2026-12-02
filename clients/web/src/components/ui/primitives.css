@@ -446,6 +446,27 @@
     max-width: 72ch;
   }
 
+  .workspace-page-intro-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ds-space-2) var(--ds-space-3);
+    min-width: 0;
+  }
+
+  .workspace-page-intro-row > .page-intro {
+    flex: 1 1 28ch;
+    min-width: 0;
+  }
+
+  .workspace-page-subnav {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    max-width: 100%;
+  }
+
   /* Under a shell-drawn header (research, help, administration) the purpose line keeps the same
      8 px above and below as on pages whose header is their own (a flex column with that gap). */
   .workspace-page > .page-intro {

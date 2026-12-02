@@ -54,7 +54,9 @@ function TenorCells({ tenor, unit }: { tenor: BoardTenorDTO; unit: string }) {
       <td className="num" data-figure="net" title={tenor.direction ? `${tenor.direction}${via}${pricedOn(tenor, t)}` : undefined}>
         {tenor.net != null ? (
           <>
-            <LiveValue watch={tenor.net} identity={`${identity}|net`}>{signed(tenor.net, 3)}</LiveValue>
+            <span className={tenor.net > 0 ? "board-net-pos" : tenor.net < 0 ? "board-net-neg" : undefined}>
+              <LiveValue watch={tenor.net} identity={`${identity}|net`}>{signed(tenor.net, 3)}</LiveValue>
+            </span>
             <span className="board-muted"> {tenor.direction}{via}</span>
           </>
         ) : (

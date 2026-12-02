@@ -12,6 +12,21 @@
   font-size: var(--ds-text-base);
 }
 
+.cargo-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-2);
+}
+
+.cargo-quick-month {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
+
 .cargo-form {
   display: grid;
   gap: var(--ds-space-3);

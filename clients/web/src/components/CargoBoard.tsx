@@ -92,7 +92,7 @@ function signedHours(hours: number, language: string): string {
   return `${rounded >= 0 ? "+" : "−"}${text} h`;
 }
 
-export function CargoBoard({ t, language, canRecordHedges }: { t: Translate; language: string; canRecordHedges: boolean }) {
+export function CargoBoard({ t, language, canRecordHedges, onOpenNetback }: { t: Translate; language: string; canRecordHedges: boolean; onOpenNetback?: () => void }) {
   const board = useCargoBoard(true);
   // Age words move on without a refetch: the shared minute clock.
   const nowMs = useNow(60_000);
@@ -298,6 +298,13 @@ export function CargoBoard({ t, language, canRecordHedges }: { t: Translate; lan
       id="cargo-board-empty"
       reason={t("lng.cargo.empty")}
       next={t("lng.cargo.empty_next")}
+      action={
+        onOpenNetback ? (
+          <Button variant="secondary" size="sm" onClick={onOpenNetback}>
+            {t("lng.cargo.open_netback")}
+          </Button>
+        ) : undefined
+      }
     />
   );
 

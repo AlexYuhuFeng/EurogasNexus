@@ -185,6 +185,27 @@ export function CargoStudy() {
       {/* The purpose is the shell's line (UX_REFERENCE rule 24); what remains is the caveat. */}
       <p className="muted cargo-hypothetical">{t("cargo.hypothetical")}</p>
       <SimulatedScope scope={scope} notice={t("cargo.all_simulated")}>
+        {/* Quick controls for the two highest-frequency study switches (FOB/DES and arrival month);
+            full voyage, freight, tariff and confirmation overrides remain neatly folded below. */}
+        <div className="cargo-quick-bar" data-cargo-quick-bar="true">
+          <Segmented
+            label={t("cargo.form.term")}
+            options={[
+              { value: "FOB", label: t("cargo.term.fob") },
+              { value: "DES", label: t("cargo.term.des") },
+            ]}
+            value={form.term}
+            onChange={(value) => update({ term: value as "FOB" | "DES" }, true)}
+          />
+          <label className="cargo-quick-month">
+            <span className="cargo-field-label">{t("cargo.form.arrival")}</span>
+            <Select
+              value={form.arrivalMonth}
+              options={arrivalMonths(new Date()).map((month) => ({ value: month, label: monthLabel(month) }))}
+              onChange={(arrivalMonth) => update({ arrivalMonth }, true)}
+            />
+          </label>
+        </div>
         {/* Opens priced: the inputs fold above the answer, each one an override of what is held. */}
         <details className="cargo-inputs-fold" data-inputs-fold="true">
           <summary>{t("cargo.form.change", { term: form.term === "FOB" ? t("cargo.term.fob") : t("cargo.term.des"), month: monthLabel(form.arrivalMonth) })}</summary>
