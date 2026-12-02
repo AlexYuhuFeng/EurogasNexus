@@ -23,7 +23,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import duckdb
+try:
+    import duckdb
+except ImportError:  # pragma: no cover - optional [research] extra on musllinux/Alpine images
+    duckdb = None  # type: ignore[assignment]
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,11 @@ class DuckDbMarketOlap:
     """Ephemeral in-process DuckDB OLAP workspace for historical gas market analytics."""
 
     def __init__(self, *, threads: int = 2) -> None:
+        if duckdb is None:  # pragma: no cover - optional [research] extra
+            raise RuntimeError(
+                "duckdb is not installed; install the optional 'eurogas-nexus[research]' extra "
+                "on glibc Linux, macOS, or Windows to run embedded DuckDB OLAP queries."
+            )
         self._conn = duckdb.connect(database=":memory:")
         self._conn.execute(f"PRAGMA threads={max(1, int(threads))}")
         self._conn.execute(
