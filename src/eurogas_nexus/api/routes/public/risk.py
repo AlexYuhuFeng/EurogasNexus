@@ -752,13 +752,17 @@ def put_lng_terminal_terms(
     from eurogas_nexus.db.models import LngTerminalTermsRecord
     from eurogas_nexus.domain.ontology.markets import find_market
     from eurogas_nexus.security.authorization import Permission as FinePermission
-    from eurogas_nexus.security.authorization import authorize
+    from eurogas_nexus.security.authorization import authorize, effective_roles
+    from eurogas_nexus.security.identity import Role
 
     principal = getattr(request.state, "identity", None)
     if (
         principal is not None
         and getattr(principal, "auth_method", "") != "legacy_public_token"
-        and not authorize(principal, FinePermission.PORTFOLIO_WRITE).allowed
+        and not (
+            authorize(principal, FinePermission.PORTFOLIO_WRITE).allowed
+            or Role.OPERATOR in effective_roles(principal)
+        )
     ):
         raise HTTPException(
             status_code=403,

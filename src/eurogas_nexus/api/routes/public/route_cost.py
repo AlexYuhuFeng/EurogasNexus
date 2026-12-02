@@ -319,15 +319,20 @@ def _note_book_changed(session, contract_id: str, reason: str) -> None:
 
 
 def _require_portfolio_write(request: Request) -> None:
-    """Require ``portfolio.write`` for authenticated non-legacy callers so RESEARCHER
-    and REVIEWER identities cannot create, edit, retire, or reinstate contracts."""
+    """Require ``portfolio.write`` (or middle-office ``OPERATOR``) for authenticated
+    non-legacy callers so RESEARCHER, REVIEWER, SCHEDULER and VIEWER identities cannot
+    create, edit, retire, or reinstate contracts."""
 
-    from eurogas_nexus.security.authorization import Permission, authorize
+    from eurogas_nexus.security.authorization import Permission, authorize, effective_roles
+    from eurogas_nexus.security.identity import Role
 
     principal = getattr(request.state, "identity", None)
     if principal is None or getattr(principal, "auth_method", "") == "legacy_public_token":
         return
-    if not authorize(principal, Permission.PORTFOLIO_WRITE).allowed:
+    if not (
+        authorize(principal, Permission.PORTFOLIO_WRITE).allowed
+        or Role.OPERATOR in effective_roles(principal)
+    ):
         raise HTTPException(
             status_code=403,
             detail={
