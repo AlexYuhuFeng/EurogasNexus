@@ -27,8 +27,36 @@ function bundledFontLicences() {
   };
 }
 
+const CASCADE_LAYER_PRELUDE = "@layer ds-base,legacy,ds-theme,ds-components,ds-motion;";
+
+/**
+ * Vite 8 / LightningCSS strips standalone `@layer a, b, c;` statements during production
+ * minification, and route code-splitting emits chunk stylesheets (`ui-*.css`, `useModeHeader-*.css`)
+ * before `index-*.css`. Without the order prelude at the start of emitted CSS chunks, the browser
+ * registers `legacy` and `ds-components` before `ds-base`, causing `ds-base` button defaults to
+ * override tabs, segmented controls, and command palette rows.
+ */
+function preserveCascadeLayerOrder() {
+  return {
+    name: "eurogas-preserve-cascade-layer-order",
+    enforce: "post" as const,
+    generateBundle(
+      _options: unknown,
+      bundle: Record<string, { type: string; fileName: string; source?: string | Uint8Array }>,
+    ) {
+      for (const asset of Object.values(bundle)) {
+        if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
+        if (typeof asset.source !== "string") continue;
+        if (!asset.source.includes("@layer ")) continue;
+        if (asset.source.startsWith(CASCADE_LAYER_PRELUDE)) continue;
+        asset.source = `${CASCADE_LAYER_PRELUDE}${asset.source}`;
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), bundledFontLicences()],
+  plugins: [react(), bundledFontLicences(), preserveCascadeLayerOrder()],
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },
@@ -62,6 +90,9 @@ export default defineConfig({
     ],
   },
   build: {
+    // Emit one stylesheet in deterministic import order (while keeping JS route code-splitting
+    // intact) so lazy chunks cannot reorder CSS cascade layers or flash unstyled controls.
+    cssCodeSplit: false,
     rollupOptions: {
       output: {
         manualChunks(moduleId) {

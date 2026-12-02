@@ -74,3 +74,9 @@ test("a disabled button is drawn with the disabled tokens, never a fade of the w
   assert.doesNotMatch(ds, /button:disabled\s*\{[^}]*opacity:\s*0?\.\d/);
   assert.match(ds, /button\.primary:disabled,[\s\S]*?\{\s*border-color: var\(--ds-border\);\s*background: var\(--ds-surface-2\);\s*color: var\(--ds-text-disabled\);/);
 });
+
+test("production code-split CSS preserves the canonical cascade layer order before ds-base", () => {
+  const viteConfig = readFileSync(path.resolve(SRC, "../vite.config.ts"), "utf8");
+  assert.match(viteConfig, /@layer ds-base,legacy,ds-theme,ds-components,ds-motion;/);
+  assert.match(viteConfig, /preserveCascadeLayerOrder\(\)/);
+});
