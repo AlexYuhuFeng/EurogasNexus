@@ -32,8 +32,8 @@ const sparkOf = (entity: FlowEntityDTO) => ({
   values: entity.spark.map((point) => point.flow_7d_gwh_d),
   days: entity.spark.map((point) => point.day),
 });
-export const LANDING_CODES = ["norway", "uk_terminal", "dornum", "emden", "zeebrugge", "dunkerque", "nybro", "easington", "st_fergus"];
-export const SHARE_DAYS = 365;
+import { LANDING_CODES, SHARE_DAYS } from "@/app/masterData/warmUpDefaults";
+export { LANDING_CODES, SHARE_DAYS };
 
 function TotalFigures({ entity, t, language }: { entity: FlowEntityDTO; t: Translate; language: string }) {
   const average = entity.vs_average;

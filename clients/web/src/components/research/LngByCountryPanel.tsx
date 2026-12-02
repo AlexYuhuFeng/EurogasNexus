@@ -26,7 +26,8 @@ import { placeName } from "@/app/model/placeName";
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** Every country the panel reads (the idle warm-up asks for the same read). */
-export const LNG_COUNTRY_CODES = ["EU", "BE", "DE", "ES", "FI", "FR", "GR", "HR", "IT", "LT", "NL", "PL", "PT"];
+import { LNG_COUNTRY_CODES } from "@/app/masterData/warmUpDefaults";
+export { LNG_COUNTRY_CODES };
 
 const num = (value: number | null | undefined, decimals = 0) =>
   value == null ? "–" : value.toLocaleString("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });

@@ -431,8 +431,8 @@ def test_web_client_matches_design_reference_cockpit() -> None:
     assert '"manual"' in app
     assert 'activePrimaryWorkspace.id === "market"' in app
     assert 'import { MarketCockpit } from "@/components/MarketCockpit";' in app
-    assert 'import { PortfolioWorkspace } from "@/components/PortfolioWorkspace";' in app
-    assert 'import { DecisionWorkspace } from "@/components/DecisionWorkspace";' in app
+    assert 'import("@/components/PortfolioWorkspace")' in app
+    assert 'import("@/components/DecisionWorkspace")' in app
     assert 'activePrimaryWorkspace.id === "portfolio"' in app
     assert 'activePrimaryWorkspace.id === "decision"' in app
     assert 'activeWorkspace === "glossary"' in app
@@ -709,7 +709,7 @@ def test_web_client_market_page_is_trader_terminal_surface() -> None:
         (ROOT / "clients" / "web" / "src" / "i18n" / "zh.json").read_text(encoding="utf-8")
     )
 
-    assert 'import { MarketTerminal } from "@/components/MarketTerminal";' in market_cockpit
+    assert 'import("@/components/MarketTerminal")' in market_cockpit
     assert "<MarketTerminal" in market_cockpit
     assert "marketLastUpdatedAtUtc" in market_cockpit
     assert "refreshMarketData" in market_cockpit
@@ -792,7 +792,7 @@ def test_web_client_settings_page_is_trader_preference_center() -> None:
         (ROOT / "clients" / "web" / "src" / "i18n" / "zh.json").read_text(encoding="utf-8")
     )
 
-    assert 'import { SettingsCenter } from "@/components/SettingsCenter";' in app
+    assert 'import("@/components/SettingsCenter")' in app
     assert "<SettingsCenter" in app
     assert "settings-preference-center" in settings_center
     # One basemap (owner review 2026-11-26): no map-provider panel in Settings.
@@ -1143,7 +1143,7 @@ def test_web_client_glossary_page_is_term_wiki_surface() -> None:
     )
     web_spec = (ROOT / "docs" / "clients" / "WEB_CLIENT_DESIGN_SPEC.md").read_text(encoding="utf-8")
 
-    assert 'import { GlossaryWiki } from "@/components/GlossaryWiki";' in app
+    assert 'import("@/components/GlossaryWiki")' in app
     assert "<GlossaryWiki" in app
     assert "selectedTermRecord" in app
     assert "setSelectedTerm" in app

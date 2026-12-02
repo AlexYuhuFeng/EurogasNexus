@@ -27,7 +27,8 @@ function signed(value: number): string {
  * rate is the approved assumption the response names, never typed in here (QA-T-07).
  */
 /** The panel's first read (the idle warm-up asks for the same one). */
-export const DAILY_BALANCE_FIRST = { hub: "NBP", days: 7 } as const;
+import { DAILY_BALANCE_FIRST } from "@/app/masterData/warmUpDefaults";
+export { DAILY_BALANCE_FIRST };
 
 export function DailyBalancePanel({ t }: { t: Translate }) {
   const [hub, setHub] = useState<string>(DAILY_BALANCE_FIRST.hub);

@@ -31,7 +31,8 @@ type Tab = "storage" | "lng" | "flows" | "balance" | "power";
 const TABS: Tab[] = ["storage", "lng", "flows", "balance", "power"];
 
 /** The countries the storage small multiples read (the idle warm-up asks for the same read). */
-export const STORAGE_MULTIPLE_CODES = ["AT", "BE", "BG", "CZ", "DE", "DK", "ES", "FR", "HR", "HU", "IT", "LV", "NL", "PL", "PT", "RO", "SE", "SK"];
+import { STORAGE_MULTIPLE_CODES } from "@/app/masterData/warmUpDefaults";
+export { STORAGE_MULTIPLE_CODES };
 
 function tabFromLocation(): Tab {
   if (typeof window === "undefined") return "storage";
