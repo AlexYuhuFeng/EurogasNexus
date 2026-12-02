@@ -1,3 +1,65 @@
+# Engineering Handoff to Claude (Updated 2026-12-02)
+
+> **Active Handoff Status (2026-12-02):** Ready for Claude takeover on next session.
+> Current `main` baseline: `80ba050d` + docs cleanup PR (all hosted CI runs green).
+> Live Demo Server (Instabox, `0.0.0.0:8080`): deployed on 0-CVE `python:3.11-alpine` with `postgres` untouched and verified end-to-end.
+
+## 1. Completed & Merged on `main` (Waves 8–13)
+
+| PR | Commit | Scope | Key Files / Highlights |
+|---|---|---|---|
+| **#78** | `a717e573` | Wave 8: Web Performance & Decomposition | Route code-splitting (-84% entry bundle), `TraderScreen` decomposition |
+| **#79** | `6f33358d` | Wave 9: Trading-House RBAC Hardening | `RESEARCHER`, scheduling planning, compliance audit read, strict Risk SoD |
+| **#80** | `a7944158` | Wave 10 (Tier 1): HiGHS LP & Hotpaths | Replaced DP/Bellman-Ford with HiGHS LP + ratchet curves (`storage.py`, `network_flow.py`), SQL entitlement pushdown, $O(Q+C)$ close lookup, Valkey PubSub wake (ADR Decision 42) |
+| **#81** | `e7aed336` | Wave 11 (Tier 2): Institutional Quant Core | Full-Curve FHS-VaR + CVaR 97.5% + 3-Factor PCA + FX correlation (`curve_var.py`, `position_ladder.py`), Storage Extrinsic Rolling Intrinsic + LSMC (`storage_extrinsic.py`, `POST /api/optimization/storage-extrinsic`), HiGHS MILP LNG Fleet Optimizer + Switching Price frontier (`milp_optimizer.py`, `POST /api/lng/milp/optimize`), Nonlinear Weather-Demand (`nonlinear_demand.py`) |
+| **#82** | `af28f01f` | Wave 12 (Tier 3): DuckDB OLAP, Rust Kernel & 100ms Board UI | Embedded DuckDB OLAP (`duckdb_olap.py`), optional zero-dep Rust `cdylib` (`crates/eurogas-compute/`, 13× over NumPy) + `compute_kernel.py`, 100ms cell-granular structurally-shared board (`useBatchedBoard.ts`) (ADR Decision 43) |
+| **#83** | `e45c112b` | Wave 13: Unified SDK, Clean-Room ITP & Docs Sync | Pooled `NexusClient` / `AsyncNexusClient` (`packages/python-sdk/src/eurogas_nexus_sdk/client.py`, `_http.py`, `_transport.py`) with ETag 304 cache, jittered `RetryPolicy`, `iter_pages()`, `to_records()`, Wave 11 quant SDK DTOs; clean-room ENTSOG bilateral ITP reconciliation + H/L-Gas corridors + Rolling MAD (`itp_reconciliation.py`); synced API/SDK/Engineering docs & regenerated `docs/sdk/REFERENCE.md` (32 modules, 122 functions, 128 models) |
+| **#84** | `9d7b7329` | Docker 0-CVE Alpine Compatibility | Moved `duckdb>=1.2,<2` to `[research]` / `[dev]` optional extras (alongside `pyarrow`) because PyPI publishes no `musllinux` wheel for DuckDB while `highspy==1.16.0` & `numpy==2.4.6` both ship prebuilt `musllinux_1_2` wheels |
+| **#85** | `80ba050d` | Live-Discovered SDK Health Wire Fix | Fixed `NexusClient.health.status/live/ready()` to parse flat JSON responses from `/api/health*` |
+| **Docs PR** | current | Docs Prune & Claude Handoff | Removed 53 obsolete/unreferenced historical wave prompts, unaccepted `DRAFT-*.md` ADRs, dated reviews, and superseded UAT/acceptance dumps (509 → 456 Markdown files, 0 broken links) |
+
+**Live Instabox Demo Verification (`80ba050d`):**
+- `GET /api/health/ready` → `200 OK` (`runtime_db: ok`, `required_tables: ok`), Web SPA `GET /` → `200 OK`
+- `NexusClient.health.status/live/ready()` → `ok / ok / ready`
+- `NexusClient.market.quotes(hub="TTF")` → 501 records + live ETag `304` cache hit
+- `POST /api/optimization/storage-dispatch` → `solver_backend=highs_lp`, `status=optimal`
+- `POST /api/optimization/storage-extrinsic` → `126.2 ms` (256 LSMC + 32 RI paths, 8-period delta hedge)
+- `POST /api/lng/milp/optimize` → `10.1 ms` (2 cargoes, 2 terminals, 30d, Switching Prices computed in €/MWh & $/MMBtu)
+
+## 2. Prioritized Remaining Backlog for Claude
+
+### P0 — Frontend Integration of Wave 11–13 Quant & Physical Engines
+1. **Storage Extrinsic UI (`clients/web/src/components/`)**: Wire `POST /api/optimization/storage-extrinsic` into the Storage Dispatch / Optimization view to display Intrinsic vs Rolling Intrinsic vs LSMC Extrinsic value, P10/P50/P90 distribution, and monthly delta hedge MWh table (then remove `/api/optimization/storage-extrinsic` from `DELIBERATE` in `tests/contract/test_surface_reachability.py`).
+2. **LNG MILP & Switching Price Frontier UI (`CargoBoard.tsx` / `CargoStudy.tsx`)**: Wire `POST /api/lng/milp/optimize` to show optimal multi-cargo berth/tank schedules, boil-off balance, and the Switching Price Frontier (€/MWh and USD/MMBtu distance-to-switch) (then remove `/api/lng/milp/optimize` from `DELIBERATE`).
+3. **Full-Curve Risk Visuals in `Desk → Book` (`PortfolioWorkspace.tsx`)**: Surface `cvar_975_1d`, `component_cvar_975_by_hub`, `pca_factors` (Level/Slope/Curvature), and `fx_correlation_included` returned by `GET /api/portfolio/position-ladder`.
+4. **ENTSOG Bilateral ITP Reconciliation & MAD Flags in Fundamentals/Network**: Wire `src/eurogas_nexus/domain/fundamentals/itp_reconciliation.py` into `application/projections/` and `/api/fundamentals/flows` so the UI surfaces bilateral TSO discrepancy alerts (>5%), H-Gas vs L-Gas toggle, supply-origin corridor rollups, and non-destructive Rolling MAD telemetry anomaly badges.
+
+### P1 — Map Decomposition, Demo Historical Depth & DuckDB Research Endpoint
+5. **Finish `GasNetworkMap.tsx` Decomposition**: Continue extracting map layers into `clients/web/src/components/map/` (clean separation between market AIS/vessel layer vs firm inventory/cargo holdings; keep map clean without decorative non-informational animations; optimize initial map load latency).
+6. **Seed Multi-Hub Historical Closes on Demo Server**: Seed sufficient multi-hub daily close history in `scripts/demo/` so `GET /api/portfolio/position-ladder` exercises `var_method="fhs_ewma_curve"` (Full-Curve FHS-VaR + CVaR 97.5% + 3-Factor PCA) live on Instabox instead of falling back to `hs_flat_hub`.
+7. **Expose DuckDB OLAP Research API (Optional Extra Guarded)**: Add an analytical spread/correlation endpoint backed by `src/eurogas_nexus/application/research/duckdb_olap.py` with clean NumPy fallback (or explicit 503 hint) on Alpine images that do not install `[research]`.
+8. **Excel Integration Polish**: Add one-click "Copy Power Query M Snippet" / CSV export with `meta.as_of_utc` & provenance header across `Desk → Board`, `Desk → Book`, and `Desk → Cargo`.
+
+### P2 — Platform Hardening, MCP Identity & Docs Phase 2
+9. **Persisted MCP Service Identity (Decision D6 / Finding CA-05)**: If customer-facing read-only MCP is requested in `trial`/`release`, implement persisted scoped service identity before lifting the fail-closed gate in `src/eurogas_nexus/mcp/server.py`.
+10. **OpenAPI → TypeScript Client Generation & SDK Typed Coverage**: Generate typed web DTOs from `/openapi.json` and progressively upgrade remaining `dict[str, Any]` returns in `NexusClient` namespaces to strict Pydantic DTOs.
+11. **Docs Hygiene Phase 2 (Optional, Owner-Confirmed)**: Remaining ~456 `.md` files include ~100 EN/CN bilingual pairs (`*-CN.md`) and ~65 `docs/operations/` runbooks. Confirm with the owner before consolidating bilingual duplicates or archiving older operational runbooks.
+
+## 3. Critical Repository Guardrails & Operational Gotchas
+
+- **Unit authority AST gate (`tests/unit/test_unit_authority.py`)**: NEVER hardcode `0.29307107` or `29.3071` outside `domain/ontology/quantity.py` / `domain/market/units.py`; always import `UNITS["MMBtu"].in_base`.
+- **Domain StrEnum ontology gate (`tests/contract/test_domain_enum_ontology_gate.py`)**: Any new `StrEnum` in `src/eurogas_nexus/domain/` must either live in `domain/ontology/vocabulary.py` or be explicitly registered in `_REVIEWED_DOMAIN_STR_ENUMS`.
+- **OpenAPI & Reachability contracts**: Adding any `/api/*` route requires updating `docs/release/RELEASE_READINESS.md` & `docs/release/SECURITY_ACCEPTANCE_EVIDENCE.md` (currently `323 paths / 357 operations` in dev) AND wiring it in `clients/web/src` or `DELIBERATE` in `tests/contract/test_surface_reachability.py`.
+- **SDK Reference contract (`tests/contract/test_sdk_reference_current.py`)**: Run `python -I scripts/docs/generate_sdk_reference.py --output docs/sdk/REFERENCE.md` after any SDK change.
+- **Config contract (`scripts/ci/check_config_contract.py`)**: Every `os.environ` read in `src/` must be declared in `src/eurogas_nexus/core/config_contract.py` and `.env.example` / `deploy/runtime/env.server.example` regenerated via `scripts/ci/generate_env_template.py`.
+- **0-CVE Alpine Docker Rule**: Both `Dockerfile` and `deploy/runtime/Dockerfile.api` pin `python:3.11-alpine`. Only packages with `musllinux` wheels belong in `requirements-runtime.lock`; glibc-only C++ packages (`duckdb`, `pyarrow`) belong in `[project.optional-dependencies] research` & `dev`.
+- **Commercial License Rule (`AGENTS.md` Rule 18)**: Strictly zero copyleft (no EUPL-1.2 / GPL / AGPL). Clean-room methodology adoption only (e.g., `ec-jrc/eurogastp` is EUPL-1.2).
+- **Instabox Demo Server Redeploy**: ALWAYS run `cd /data/home/eurogas-nexus/deploy/demo && docker compose up -d --no-deps --build demo` — **NEVER touch or recreate `postgres`**.
+
+---
+
+## Historical Research Handoff (2026-11-26)
+
 > **Research record (2026-11-26).** The handoff of branch `research/agentic-decision-architecture`
 > (`515f3b9`). Its verdicts are in
 > [Commercial-Intelligence-V3/18](Commercial-Intelligence-V3/18_CODEX_ASSESSMENT_REVIEW.md): the
@@ -7,7 +69,7 @@
 > 2026-11-26); taking it in would need it moved out of the product package, without the
 > `IngestionInvalidationV1` wiring of `opportunities/schedule.py`.
 
-# Codex to Claude handoff
+### Codex to Claude handoff (2026-11-26)
 
 **Objective:** Determine where dynamic planning adds value beyond calculations and fixed workflows, and leave an isolated, testable experiment for independent review.
 

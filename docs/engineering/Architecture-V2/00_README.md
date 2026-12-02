@@ -118,15 +118,12 @@ Wave 0 (baseline and architecture freeze):
 - [W0-03 architecture reconciliation](W0-03_ARCHITECTURE_RECONCILIATION.md) — conflict register,
   current-to-target map and the Wave 0 gate.
 - [W0-03 fitness gaps](W0-03_FITNESS_GAPS.md) — coverage of the V2 architecture fitness functions.
-- [W0-04 claim audit of the wave records](W0-04_CLAIM_AUDIT_OF_THE_WAVE_RECORDS.md) — every normative
   claim in the wave records checked against the code, with what was fixed, what was corrected and
   what stays an owner decision.
 
 Wave 1 (product experience architecture foundation):
 
 - [W1-01 shell and Active Context contract](W1-01_SHELL_AND_ACTIVE_CONTEXT_CONTRACT.md)
-- [W1-02 workspace pattern and panel registry](W1-02_WORKSPACE_PATTERN_AND_PANEL_REGISTRY.md)
-- [W1-03 Inspector, AI actions and command palette](W1-03_INSPECTOR_AI_AND_COMMAND_CONTRACT.md)
 - [W1-04 HostCapabilities contract](W1-04_HOST_CAPABILITIES_CONTRACT.md)
 - [W1-05 canonical experience specifications](W1-05_CANONICAL_EXPERIENCE_SPECS.md)
 
@@ -142,32 +139,27 @@ Wave 2 (effective access and experience composition):
 
 Wave 3 (control plane separation):
 
-- [W3-01 control plane separation](W3-01_CONTROL_PLANE_SEPARATION.md) — the
   capability-gated Administration surface, the restricted control-plane notice and
   the preserved deep links.
 
 Wave 4 (unified data platform):
 
-- [W4-01 unified data platform surface](W4-01_UNIFIED_DATA_PLATFORM.md) — the
   declared business-facing Data Product catalogue with its per-principal
   entitlement and freshness posture, and Analysis Snapshot v1 as the persisted
   reproducibility reference cited by produced results.
 
 Wave 5 (application projections):
 
-- [W5-01 application projections](W5-01_APPLICATION_PROJECTIONS.md) — MarketContext,
   PortfolioSnapshot, ReviewContext and ScenarioContext, with the market/portfolio
   read layer extracted so a projection cannot diverge from the route it composes.
 
 Wave 6 (Decision Case):
 
-- [W6-01 Decision Case and Decision Record](W6-01_DECISION_CASE.md) — the container
   for objective, context, assumptions, alternatives, evidence and human review, and
   the record that is evidence rather than execution approval.
 
 Wave 7 (research/AI convergence):
 
-- [W7-01 canonical AI actions](W7-01_CANONICAL_AI_ACTIONS.md) — the five declared AI
   actions as a real cross-workspace surface: evidence-gated, run over the existing
   analysis route, qualified as interpretation with no numeric authority, and
   mounted inside the command palette rather than a new page.
@@ -176,12 +168,10 @@ Wave 8 (product operations):
 
 - [W8-01 product error taxonomy](W8-01_ERROR_TAXONOMY.md) — ten families, stable
   codes, severity and recoverability, correlation ids, and operator-only detail.
-- [W8-02 unified job model](W8-02_UNIFIED_JOB_MODEL.md) — one lifecycle for
   ingestion, dataset builds, optimisation, backtests, reporting and agent runs,
   with a tracking seam existing work can adopt.
 
 Wave 9 (UI implementation convergence):
 
-- [W9-01 shell surfaces](W9-01_SHELL_SURFACES_INSPECTOR_AND_PALETTE.md) — the
   canonical Inspector region and the mounted command palette, with the remaining
   page migrations named explicitly.

@@ -4,9 +4,9 @@ Status: **proposal for the owner's decision, 2026-11-26.** Nothing in it is acce
 owner decides the questions in section 8. Sizes are estimates, given as ranges.
 
 Inputs: the seven professional reviews of 2026-11-26
-([professional-review-2026-11-26](../assessments/professional-review-2026-11-26/README.md)),
+(`professional-review-2026-11-26` (pruned)),
 the backend audit of the same day
-([BACKEND_AUDIT_2026-11-26.md](../assessments/BACKEND_AUDIT_2026-11-26.md)), the 39 accepted
+(`BACKEND_AUDIT_2026-11-26.md` (pruned)), the 39 accepted
 decisions in [ARCHITECTURE_DECISION_RECORD.md](ARCHITECTURE_DECISION_RECORD.md), the capacity
 study ([19_DATA_CAPACITY_AND_INFRASTRUCTURE.md](../engineering/Commercial-Intelligence-V3/19_DATA_CAPACITY_AND_INFRASTRUCTURE.md))
 and a check of the reviews' structural claims against the code at commit `870da77`.
@@ -367,8 +367,8 @@ one; old columns are dropped only after a release with both (contract). Money co
 family by table family (risk, credit and limits; profit and loss and invoices; trades and
 curves; contracts), each with a dual-write release and a reconciliation test that old and new
 agree. The strategy-laboratory tables are removed, not migrated. Draft decisions:
-[DRAFT-entities-money-and-currency.md](decisions/DRAFT-entities-money-and-currency.md),
-[DRAFT-versioned-deals-and-end-of-day-close.md](decisions/DRAFT-versioned-deals-and-end-of-day-close.md).
+`DRAFT-entities-money-and-currency.md` (pruned),
+`DRAFT-versioned-deals-and-end-of-day-close.md` (pruned).
 
 ### 3.2 Storage
 
@@ -460,7 +460,7 @@ instrument); storing every tick (licence and volume cost without a use).
 
 **Path.** Settlement import in phase 2; feed handler in phase 3; the direct tick endpoint closed
 to people as part of the security remediation. Draft decision:
-[DRAFT-feed-handler.md](decisions/DRAFT-feed-handler.md).
+`DRAFT-feed-handler.md` (pruned).
 
 ### 3.4 Calculation and model layer
 
@@ -509,7 +509,7 @@ needed: the job runner and a second job server suffice).
 
 **Path.** Phase 2 adds the numerical stack, the close run and exposure model; phase 4 the risk
 engine, explanation, IPV and model register; phase 6 optionality. Draft decision:
-[DRAFT-numerical-stack.md](decisions/DRAFT-numerical-stack.md).
+`DRAFT-numerical-stack.md` (pruned).
 
 ### 3.5 API
 
@@ -592,7 +592,7 @@ no home for risk, product control, compliance or the scheduler.
 - **FDC3** (the finance industry's standard for passing context such as an instrument between
   desktop applications) when a customer runs an interop desktop.
 
-Draft decision: [DRAFT-client-surfaces.md](decisions/DRAFT-client-surfaces.md).
+Draft decision: `DRAFT-client-surfaces.md` (pruned).
 
 ### 3.8 Identity and security
 
@@ -626,7 +626,7 @@ remediated).
   entity; private endpoints allowed in release; prompts label untrusted text; a written data
   classification for market-abuse and REMIT purposes before any book data reaches a model.
 
-Draft decision: [DRAFT-role-model-and-segregation-of-duties.md](decisions/DRAFT-role-model-and-segregation-of-duties.md).
+Draft decision: `DRAFT-role-model-and-segregation-of-duties.md` (pruned).
 
 ### 3.9 Languages and locales
 
@@ -658,7 +658,7 @@ intake, news tagging and the search grammar are English-only.
 **Path.** The gate in phase 1 stops growth; the refactor in phase 5 (5 to 8 engineer-weeks);
 each later language is a translation drop (about 60,000 words, roughly 9,000 to 15,000 EUR at
 specialist rates, plus 3 to 5 days of desk review). Draft decision:
-[DRAFT-languages-as-data.md](decisions/DRAFT-languages-as-data.md).
+`DRAFT-languages-as-data.md` (pruned).
 
 ### 3.10 Operations
 
@@ -1075,7 +1075,7 @@ Each is a concrete question, with a recommendation and the consequence of each a
 9. **Approve the hardware** for the pilot (section 7.1) now and the production set before
    phase 3.
 10. **Power.** *Recommendation: no power-trading features in the next 12 months; keep the
-    gas-for-power fundamentals.* See [DRAFT-power-time-granularity.md](decisions/DRAFT-power-time-granularity.md).
+    gas-for-power fundamentals.* See `DRAFT-power-time-granularity.md` (pruned).
 11. **Commission an external penetration test** at the end of phase 1. *Recommendation: yes;
     it is the gate a CISO office will ask for first.*
 12. **Development process.** *Recommendation: every change to the main branch that touches

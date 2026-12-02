@@ -6,6 +6,20 @@ stays quick to read.
 
 Earlier entries: [2026-10-31 to 2026-11-25](history/ARCHITECTURE_V2_EXECUTION_LOG_2026-10-31_TO_2026-11-25.md) · [to 2026-10-30](history/ARCHITECTURE_V2_EXECUTION_LOG_TO_2026-10-30.md).
 
+## 2026-12-02 — Waves 8–13 Performance, Quant, SDK, Docs Cleanup & Handoff to Claude
+
+- **Merged on `main` (100% green hosted CI through `80ba050d`):**
+  - **PR #78 (`a717e573`, Wave 8):** Route code-splitting (-84% entry bundle) and `TraderScreen` decomposition.
+  - **PR #79 (`6f33358d`, Wave 9):** Trading-house RBAC hardening (`RESEARCHER`, scheduling planning, compliance audit read, strict Risk SoD).
+  - **PR #80 (`a7944158`, Wave 10 / Tier 1):** HiGHS LP storage dispatch + ratchet curves, HiGHS LP network flow, SQL entitlement pushdown, $O(Q+C)$ close lookup, Valkey PubSub wake ([ADR Decision 42](../architecture/decisions/2026-12-02-highs-lp-and-hotpath-acceleration.md)).
+  - **PR #81 (`e7aed336`, Wave 11 / Tier 2):** Full-Curve FHS-VaR + CVaR 97.5% + 3-Factor PCA + FX correlation, Storage Extrinsic (Rolling Intrinsic + LSMC, `POST /api/optimization/storage-extrinsic`), HiGHS MILP LNG Fleet Optimizer + Switching Price frontier (`POST /api/lng/milp/optimize`), Nonlinear Weather-Demand. OpenAPI surface: **323 paths / 357 operations** (dev), **321 / 355** (release).
+  - **PR #82 (`af28f01f`, Wave 12 / Tier 3):** Embedded DuckDB OLAP (`duckdb_olap.py`), optional zero-dependency Rust `cdylib` (`crates/eurogas-compute/`, 13× over NumPy), 100ms cell-granular structurally-shared `Desk → Board` UI (`useBatchedBoard.ts`) ([ADR Decision 43](../architecture/decisions/2026-12-02-duckdb-olap-rust-compute-and-cell-ui.md)).
+  - **PR #83 (`e45c112b`, Wave 13):** Pooled `NexusClient` / `AsyncNexusClient` with per-instance credentials, ETag `304` cache, jittered `RetryPolicy`, lazy `iter_pages()`, `SdkResult.to_records()`, Wave 11 quant SDK DTOs; clean-room ENTSOG bilateral ITP reconciliation + H/L-Gas corridors + Rolling MAD (`itp_reconciliation.py`); regenerated `docs/sdk/REFERENCE.md` (32 modules, 122 functions, 128 models).
+  - **PR #84 (`9d7b7329`) & PR #85 (`80ba050d`):** Moved `duckdb` to `[research]` / `[dev]` extras so 0-CVE `python:3.11-alpine` runtime/demo Docker images stay 100% prebuilt `musllinux`; fixed `NexusClient.health.status/live/ready()` flat-JSON parsing after live Instabox verification.
+- **Docs cleanup & Claude handoff:** Pruned 53 obsolete/unreferenced wave logs, unaccepted `DRAFT-*.md` ADRs, dated 2026-11-26 review splits, and superseded UAT/acceptance records (509 → 456 `.md` files, 0 broken links).
+- **Live Instabox Demo Server:** Redeployed (`80ba050d`, `postgres` untouched) and verified end-to-end (`POST /api/lng/milp/optimize` 10.1 ms, `POST /api/optimization/storage-extrinsic` 126.2 ms, ETag 304 quotes, `NexusClient.health`).
+- **Next-session handoff for Claude:** See the prioritized P0–P2 backlog and repo guardrails in [CODEX_TO_CLAUDE_HANDOFF.md](CODEX_TO_CLAUDE_HANDOFF.md).
+
 ## 2026-11-30 — Issue integration, standards compliance, documentation and style hardening
 
 - **Issues integrated (`integrate/issue-fixes-2026-11-30`):**
@@ -452,7 +466,7 @@ the token, EurogasSchedulerHeartbeatMissing firing and clearing when a heartbeat
 
 - Seven professional reviews (front office, middle and back office, technology, multinational,
   security, operations and governance, quant) are kept as written in
-  [docs/assessments/professional-review-2026-11-26/](../assessments/professional-review-2026-11-26/README.md).
+  `docs/assessments/professional-review-2026-11-26/` (pruned).
 - The response is [docs/architecture/ARCHITECTURE_V3_PLAN.md](../architecture/ARCHITECTURE_V3_PLAN.md):
   six root causes, a target per layer, removals, six phases with exit criteria, hardware, twelve
   owner decisions and a traceability table of every blocker and major finding. Ten draft decision
@@ -515,7 +529,7 @@ the token, EurogasSchedulerHeartbeatMissing firing and clearing when a heartbeat
 ## 2026-11-26 — Backend audit (branch `backend-audit`)
 
 - Findings, causes, other occurrences and the structural plan:
-  [BACKEND_AUDIT_2026-11-26](../assessments/BACKEND_AUDIT_2026-11-26.md).
+  `BACKEND_AUDIT_2026-11-26` (pruned).
 - One error envelope (`api/error_handlers.error_body`; the router's own 404/405 included);
   `api/errors.ApiError(status, code, text, params)`; the envelope adds `params` and
   `fallback_message`; 73 English-only refusals converted; gate

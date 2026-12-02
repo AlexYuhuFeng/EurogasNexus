@@ -146,7 +146,7 @@ behavior.
 | Document | Authority |
 | --- | --- |
 | [Architecture decisions and ADR process](architecture/ARCHITECTURE_DECISION_RECORD.md) | Normative for architecture decisions |
-| [Architecture plan, version 3](architecture/ARCHITECTURE_V3_PLAN.md) and its [draft decisions](architecture/decisions/) | Proposal awaiting the owner's decisions; not normative; responds to the [professional review of 2026-11-26](assessments/professional-review-2026-11-26/README.md) |
+| [Architecture plan, version 3](architecture/ARCHITECTURE_V3_PLAN.md) and its [draft decisions](architecture/decisions/) | Proposal awaiting the owner's decisions; not normative; responds to the `professional review of 2026-11-26` (pruned) |
 | [Coding standards](engineering/CODING_STANDARDS.md) | Normative for Python code review |
 | [API contract evolution policy EN](architecture/API_CONTRACT_EVOLUTION_POLICY.md) / [CN](architecture/API_CONTRACT_EVOLUTION_POLICY-CN.md) | Normative for `/api` change control |
 | [API path policy](api/API_PATH_POLICY.md) | Normative for route prefixes |
@@ -205,21 +205,15 @@ Architecture V2 is the binding target architecture and product-experience intera
   [backend access inventory](engineering/Architecture-V2/W0-02_BACKEND_ACCESS_INVENTORY.md),
   [reconciliation and gate](engineering/Architecture-V2/W0-03_ARCHITECTURE_RECONCILIATION.md),
   [architecture fitness gaps](engineering/Architecture-V2/W0-03_FITNESS_GAPS.md),
-  [claim audit of the wave records](engineering/Architecture-V2/W0-04_CLAIM_AUDIT_OF_THE_WAVE_RECORDS.md).
+  `claim audit of the wave records` (pruned).
 - Wave 1 contracts: [shell and Active Context](engineering/Architecture-V2/W1-01_SHELL_AND_ACTIVE_CONTEXT_CONTRACT.md),
-  [workspace patterns and panels](engineering/Architecture-V2/W1-02_WORKSPACE_PATTERN_AND_PANEL_REGISTRY.md),
-  [Inspector, AI actions and command palette](engineering/Architecture-V2/W1-03_INSPECTOR_AI_AND_COMMAND_CONTRACT.md),
+  `workspace patterns and panels` (pruned),
+  `Inspector, AI actions and command palette` (pruned),
   [HostCapabilities](engineering/Architecture-V2/W1-04_HOST_CAPABILITIES_CONTRACT.md),
   [canonical experience specifications](engineering/Architecture-V2/W1-05_CANONICAL_EXPERIENCE_SPECS.md).
 - Wave 2 contracts: [effective access and the ExperienceProfile](engineering/Architecture-V2/W2-01_EFFECTIVE_ACCESS_AND_EXPERIENCE_PROFILE.md).
-- Wave 3 contracts: [control plane separation](engineering/Architecture-V2/W3-01_CONTROL_PLANE_SEPARATION.md).
-- Wave 4 contracts: [unified data platform: Data Products and Analysis Snapshot](engineering/Architecture-V2/W4-01_UNIFIED_DATA_PLATFORM.md).
-- Wave 5 contracts: [application projections](engineering/Architecture-V2/W5-01_APPLICATION_PROJECTIONS.md).
-- Wave 6 contracts: [Decision Case and Decision Record](engineering/Architecture-V2/W6-01_DECISION_CASE.md).
-- Wave 7 contracts: [canonical AI actions as product surface](engineering/Architecture-V2/W7-01_CANONICAL_AI_ACTIONS.md).
 - Wave 8 contracts: [product error taxonomy](engineering/Architecture-V2/W8-01_ERROR_TAXONOMY.md) /
-  [unified job model](engineering/Architecture-V2/W8-02_UNIFIED_JOB_MODEL.md).
-- Wave 9 contracts: [shell surfaces: Inspector and command palette](engineering/Architecture-V2/W9-01_SHELL_SURFACES_INSPECTOR_AND_PALETTE.md).
+  `unified job model` (pruned).
 
 #### Research data foundation
 
@@ -328,22 +322,15 @@ Operational procedures and operator-facing guides:
 - [Portfolio workflow](user/PORTFOLIO_WORKFLOW.md)
 - [Decision review](user/DECISION_REVIEW.md)
 - [Data status and provenance](user/DATA_STATUS_AND_PROVENANCE.md)
-- [Commercial UAT plan](uat/COMMERCIAL_UAT_PLAN.md)
 - [Declared-payment visual acceptance fixtures](uat/DECLARED_PAYMENT_VISUAL_ACCEPTANCE.md)
-- [Trader UAT script](uat/TRADER_UAT_SCRIPT.md)
-- [UAT feedback template](uat/UAT_FEEDBACK_TEMPLATE.md)
-- [RC defect register](uat/RC_DEFECT_REGISTER.md)
 - [AI evaluation report](uat/AI_EVALUATION_REPORT.md)
 - [Accessibility report](uat/ACCESSIBILITY_REPORT.md)
-- [I18N report](uat/I18N_REPORT.md)
-- [RC acceptance report](uat/RC_ACCEPTANCE_REPORT.md)
 
 ### Release, security, and deployment
 
 - [Release readiness](release/RELEASE_READINESS.md)
 - [Vendor remediation acceptance record](release/VENDOR_REMEDIATION_ACCEPTANCE.md) — the reviewing
   firm's item-by-item record of findings, changes, and the command that proves each change
-- [Re-evaluation verdict](release/acceptance/00_REEVALUATION_VERDICT.md) — which release gates are
   closed and which still depend on something outside the code, with the four perspective reports
   beside it
 - [Release engineering specification](release/RELEASE_ENGINEERING_SPEC.md)
