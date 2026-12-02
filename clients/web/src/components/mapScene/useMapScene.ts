@@ -18,16 +18,12 @@ import type { EdgeDTO, MapSituationDTO, NodeDTO } from "@/api/client";
 import {
   SCENE_COLOURS,
   assetPoints,
-  flowDashAt,
   flowLayers,
-  flowMotion,
   flowsForDay,
   type FlowLayers,
   type Project,
 } from "@/app/mapScene";
 import { assetCard, flowCard, type CardText, type Translate } from "@/app/mapSceneCards";
-import { prefersReducedMotion } from "@/app/mapMotion";
-import { frameSummary } from "@/app/mapSceneFrames";
 
 type GeoData = Parameters<GeoJSONSource["setData"]>[0];
 
@@ -98,7 +94,7 @@ export function useMapScene(options: MapSceneOptions): { flows: Pick<FlowLayers,
     const add = (layer: Parameters<MapLibreMap["addLayer"]>[0]) => {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     };
-    add({ id: "scene-flow-lines", type: "line", source: "scene-flow-lines", layout: { "line-cap": "butt", "line-join": "round" }, paint: { "line-color": flowColour, "line-width": ["get", "width"], "line-opacity": 0.7, "line-dasharray": flowDashAt(0, "static") } });
+    add({ id: "scene-flow-lines", type: "line", source: "scene-flow-lines", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": flowColour, "line-width": ["get", "width"], "line-opacity": 0.78 } });
     add({ id: "scene-flow-chevrons", type: "line", source: "scene-flow-chevrons", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": flowColour, "line-width": 1.5, "line-opacity": 0.85 } });
     add({ id: "scene-asset-points", type: "circle", source: "scene-asset-points", paint: { "circle-radius": ["get", "radius"], "circle-color": kindColour(colours) as never, "circle-opacity": 0.28, "circle-stroke-color": kindColour(colours) as never, "circle-stroke-width": 1.4 } });
 
@@ -182,48 +178,7 @@ export function useMapScene(options: MapSceneOptions): { flows: Pick<FlowLayers,
     show("scene-flow-chevrons", activeLayers.includes("flows"));
   }, [activeLayers, live, map]);
 
-  // Flow motion: the dash pattern steps while visible and motion is allowed. Frame intervals
-  // are sampled while it runs, for measurement.
-  useEffect(() => {
-    if (!live || !map || !activeLayers.includes("flows")) return undefined;
-    let frame = 0;
-    let lastStep = -1;
-    const started = performance.now();
-    const intervals: number[] = [];
-    let previous = started;
-    const tick = (time: number) => {
-      const motion = flowMotion(prefersReducedMotion(), document.visibilityState === "visible");
-      if (motion === "static") {
-        map.setPaintProperty("scene-flow-lines", "line-dasharray", flowDashAt(0, "static"));
-        frame = 0;
-        return;
-      }
-      intervals.push(time - previous);
-      previous = time;
-      if (intervals.length >= 120) {
-        const summary = frameSummary(intervals.splice(0));
-        map.getContainer().parentElement?.setAttribute("data-map-scene-frame-p95", String(summary.p95Ms));
-      }
-      const stepIndex = Math.floor((time - started) / 70);
-      if (stepIndex !== lastStep) {
-        lastStep = stepIndex;
-        map.setPaintProperty("scene-flow-lines", "line-dasharray", flowDashAt(time - started, motion));
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    const restart = () => {
-      if (frame === 0 && document.visibilityState === "visible") frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    document.addEventListener("visibilitychange", restart);
-    const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-    media?.addEventListener?.("change", restart);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("visibilitychange", restart);
-      media?.removeEventListener?.("change", restart);
-    };
-  }, [activeLayers, live, map]);
-
+  // Flows are drawn still with directional chevrons (scene-flow-chevrons) and width encoding
+  // volume: no continuous 14 fps repaint loop burning CPU/GPU for decorative motion.
   return { flows: { oriented: flows.oriented, unoriented: flows.unoriented } };
 }

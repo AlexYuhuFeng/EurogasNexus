@@ -242,19 +242,53 @@
 .topbar-menu-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--ds-space-1);
+}
+
+.topbar-menu-group.is-segmented {
+  grid-template-columns: 1fr;
+  gap: var(--ds-space-05);
+}
+
+.topbar-menu-pill-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--ds-space-05);
+  padding: var(--ds-space-05);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-2);
+}
+
+.topbar-menu-pill-track button {
+  min-height: var(--ds-control-sm);
+  padding: 0 var(--ds-space-1);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-2);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.topbar-menu-pill-track button[role="menuitemradio"][aria-checked="true"] {
+  border-color: var(--ds-border);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .topbar-menu-group.lifecycle {
   grid-template-columns: 1fr;
   border-top: 1px solid var(--ds-border);
-  padding-top: 7px;
+  padding-top: var(--ds-space-2);
 }
 
 .topbar-menu-group-label {
   grid-column: 1 / -1;
-  padding: 1px 4px;
-  font-weight: 600;
+  padding: var(--ds-space-05) var(--ds-space-1);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .topbar-menu-group button {
@@ -265,8 +299,13 @@
   color: var(--ds-text-1);
   cursor: pointer;
   font-size: var(--ds-text-xs);
-  padding: 5px 7px;
+  padding: var(--ds-space-1) var(--ds-space-2);
   text-align: left;
+}
+
+.topbar-menu-group.is-segmented .topbar-menu-pill-track button {
+  padding: 0 var(--ds-space-1);
+  text-align: center;
 }
 
 .topbar-menu-group button:hover,
@@ -277,8 +316,8 @@
 
 .topbar-menu-group button[role="menuitemradio"][aria-checked="true"] {
   border-color: var(--ds-accent);
-  background: var(--ds-bg);
-  font-weight: 600;
+  background: var(--ds-surface);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .topbar-data-status {

@@ -65,6 +65,7 @@ import { FACILITY_ICON, drawFacilityIcon, drawVesselIcon, vesselIconId } from "@
 import { hubDeskName, isZoneOnly, labelFeatures, mapLabels, type MapLabel } from "@/app/mapLabels";
 import { cargoEta, cargoMapLabel } from "@/app/mapCargo";
 import { basemapNameExpression } from "@/app/basemapLabels";
+import { chevronAt } from "@/app/mapScene";
 import { corridorLabel, corridorLines } from "@/app/mapCorridors";
 import { MapFinder, type MapFinderPlace } from "@/components/MapFinder";
 import { MapDetailPanel } from "@/components/MapDetailPanel";
@@ -82,7 +83,11 @@ import { useInstantFormatter } from "@/app/time/useInstant";
 import { Icon } from "@/components/ui/Icon";
 import { useMapScene } from "@/components/mapScene/useMapScene";
 import { useBookOpportunityLayers } from "@/components/mapScene/useBookOpportunityLayers";
-import { upsertSource, type FeatureCollectionData } from "@/components/mapScene/mapGeoJsonSource";
+import { useBookFlowLayers } from "@/components/mapScene/useBookFlowLayers";
+import { useSituationLayers } from "@/components/mapScene/useSituationLayers";
+import { useSupplyCorridorLayers } from "@/components/mapScene/useSupplyCorridorLayers";
+import { useReplayLayer } from "@/components/mapScene/useReplayLayer";
+import { upsertSource } from "@/components/mapScene/mapGeoJsonSource";
 import {
   BORDER_FLOWS_BELOW_ZOOM,
   borderFlows,
@@ -93,7 +98,7 @@ import {
   type IntensityMetric,
 } from "@/app/mapIntensity";
 import { MapSceneControls } from "@/components/mapScene/MapSceneControls";
-import { chevronAt, flowDayOptions, pointIndex, tweenPoints, type FC } from "@/app/mapScene";
+import { flowDayOptions } from "@/app/mapScene";
 
 // Let Vite resolve and bundle the module worker and its shared imports in both dev and build.
 // MapLibre's default relative URL otherwise points inside Vite's optimized dependency cache.
@@ -1542,206 +1547,24 @@ export function GasNetworkMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contextPipes, effectiveTheme, mapColors, mapReady, showContextRoutes, view]);
 
-  // Our book view: the paths to the neighbouring market areas our hubs reach, at medium
-  // emphasis (dashed, thinner than our own paths), only in that view.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const accent = SITUATION_COLOURS[effectiveTheme].own;
-    const data = {
-      type: "FeatureCollection" as const,
-      features: bookReachable.map((line) => ({
-        type: "Feature" as const,
-        properties: { id: line.id, to_hub: line.toHub },
-        geometry: {
-          type: "LineString" as const,
-          coordinates: line.coordinates.map(([lon, lat]) => toMapCoordinates(lon, lat)),
-        },
-      })),
-    };
-    if (upsertSource(map, "book-reachable-lines", data)) {
-      map.addLayer({
-        id: "book-reachable-lines",
-        type: "line",
-        source: "book-reachable-lines",
-        layout: { "line-cap": "butt", "line-join": "round" },
-        paint: { "line-color": accent, "line-width": 1.8, "line-opacity": 0.55, "line-dasharray": [1.4, 1.4] },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-    }
-    map.setPaintProperty("book-reachable-lines", "line-color", accent);
-    map.setLayoutProperty("book-reachable-lines", "visibility", view === "book" ? "visible" : "none");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookReachable, effectiveTheme, mapReady, view]);
-
-  // Our book view: the opportunities' paths. An actionable one pops out (wide, the opportunity
-  // colour) with its headline on the far hub; a watch-state one is a thin outline. Selecting
-  // either opens the opportunity.
   const selectOpportunityRef = useRef(onSelectOpportunity);
   selectOpportunityRef.current = onSelectOpportunity;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const colour = SITUATION_COLOURS[effectiveTheme].opportunity;
-    const data = {
-      type: "FeatureCollection" as const,
-      features: bookOpportunities.map((line) => ({
-        type: "Feature" as const,
-        properties: { id: line.id, opportunity_id: line.opportunityId, emphasis: line.emphasis },
-        geometry: {
-          type: "LineString" as const,
-          coordinates: line.coordinates.map(([lon, lat]) => toMapCoordinates(lon, lat)),
-        },
-      })),
-    };
-    if (upsertSource(map, "book-opportunity-lines", data)) {
-      map.addLayer({
-        id: "book-opportunity-lines",
-        type: "line",
-        source: "book-opportunity-lines",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": colour,
-          "line-width": ["case", ["==", ["get", "emphasis"], "pop"], 4, 1.4],
-          "line-opacity": ["case", ["==", ["get", "emphasis"], "pop"], 0.95, 0.7],
-        },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-      map.addLayer({
-        id: "book-opportunity-hit",
-        type: "line",
-        source: "book-opportunity-lines",
-        paint: { "line-color": "rgba(0,0,0,0)", "line-width": 14 },
-      });
-      map.on("click", "book-opportunity-hit", (event) => {
-        const id = event.features?.[0]?.properties?.opportunity_id;
-        if (id) selectOpportunityRef.current?.(String(id));
-      });
-      map.on("mouseenter", "book-opportunity-hit", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "book-opportunity-hit", () => {
-        map.getCanvas().style.cursor = "";
-      });
-    }
-    map.setPaintProperty("book-opportunity-lines", "line-color", colour);
-    const visible = view === "book" ? "visible" : "none";
-    map.setLayoutProperty("book-opportunity-lines", "visibility", visible);
-    map.setLayoutProperty("book-opportunity-hit", "visibility", visible);
-    // Each opportunity's headline is a label in the map's one label layer (selecting it opens it).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookOpportunities, effectiveTheme, mapReady, view]);
 
-  // The book's flows: one line per origin and destination, width by volume, the volume at the
-  // destination and a single arrowhead for direction. Drawn under the points.
-  const bookFlowMarkersRef = useRef<Marker[]>([]);
-  const selectContractLineRef = useRef(onSelectContractLine);
-  selectContractLineRef.current = onSelectContractLine;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const accent = SITUATION_COLOURS[effectiveTheme].own;
-    // In the book view a contract's path reads as its delivery window: the part delivered
-    // solid, the part to go dashed (split along the line at the share of days delivered).
-    const parts = bookFlows.flatMap((flow) => {
-      const fraction = view === "book" ? periodFraction(flow.period) : null;
-      if (fraction === null || fraction >= 1) return [{ flow, part: "done", coordinates: flow.coordinates }];
-      const { done, toGo } = splitAtFraction(flow.coordinates, fraction);
-      return [
-        ...(done.length > 1 ? [{ flow, part: "done", coordinates: done }] : []),
-        ...(toGo.length > 1 ? [{ flow, part: "to_go", coordinates: toGo }] : []),
-      ];
-    });
-    const data = {
-      type: "FeatureCollection" as const,
-      features: parts.map(({ flow, part, coordinates }) => ({
-        type: "Feature" as const,
-        properties: {
-          id: flow.id,
-          from_node_id: flow.fromId,
-          to_node_id: flow.toId,
-          width: flow.width,
-          mwh_d: flow.mwhPerDay,
-          geometry_basis: flow.geometryBasis,
-          part,
-        },
-        geometry: {
-          type: "LineString" as const,
-          coordinates: coordinates.map(([lon, lat]) => toMapCoordinates(lon, lat)),
-        },
-      })),
-    };
-    if (upsertSource(map, "book-flow-lines", data)) {
-      map.addLayer({
-        id: "book-flow-lines",
-        type: "line",
-        source: "book-flow-lines",
-        filter: ["!=", ["get", "part"], "to_go"],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": accent,
-          "line-width": ["get", "width"],
-          "line-opacity": VIEW_EMPHASIS[view]["book-flow-lines"] as number,
-        },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-      map.addLayer({
-        id: "book-flow-ahead",
-        type: "line",
-        source: "book-flow-lines",
-        filter: ["==", ["get", "part"], "to_go"],
-        layout: { "line-cap": "butt", "line-join": "round" },
-        paint: {
-          "line-color": accent,
-          "line-width": ["max", 1.5, ["*", 0.6, ["get", "width"]]],
-          "line-opacity": 0.8,
-          "line-dasharray": [1.6, 1.2],
-        },
-      }, map.getLayer("node-clusters") ? "node-clusters" : undefined);
-      for (const layerId of ["book-flow-lines", "book-flow-ahead"]) {
-        map.on("click", layerId, (event) => {
-          const id = event.features?.[0]?.properties?.id;
-          if (id) selectContractLineRef.current?.(String(id));
-        });
-      }
-    }
-    map.setPaintProperty("book-flow-lines", "line-color", accent);
-    map.setPaintProperty("book-flow-ahead", "line-color", accent);
-    map.setLayoutProperty("book-flow-lines", "visibility", activeLayers.includes("positions") ? "visible" : "none");
-    map.setLayoutProperty("book-flow-ahead", "visibility", activeLayers.includes("positions") ? "visible" : "none");
-    const clear = () => {
-      bookFlowMarkersRef.current.forEach((marker) => marker.remove());
-      bookFlowMarkersRef.current = [];
-    };
-    const place = () => {
-      clear();
-      if (!activeLayers.includes("positions")) return;
-      for (const flow of bookFlows) {
-        if (flow.coordinates.length < 2) continue;
-        const end = toMapCoordinates(...flow.coordinates[flow.coordinates.length - 1]);
-        const before = toMapCoordinates(...flow.coordinates[flow.coordinates.length - 2]);
-        const tip = map.project(end);
-        const tail = map.project(before);
-        const length = Math.hypot(tip.x - tail.x, tip.y - tail.y) || 1;
-        const ux = (tip.x - tail.x) / length;
-        const uy = (tip.y - tail.y) / length;
-        // The arrowhead sits just short of the destination's marker, pointing at it.
-        const arrowAt = map.unproject([tip.x - ux * 16, tip.y - uy * 16]);
-        const arrow = document.createElement("div");
-        arrow.className = "map-flow-arrow";
-        arrow.setAttribute("aria-hidden", "true");
-        arrow.style.transform = `rotate(${Math.atan2(uy, ux)}rad)`;
-        // The volume is the flow's label in the map's one label layer (decluttered).
-        bookFlowMarkersRef.current.push(
-          new Marker({ element: arrow, anchor: "center", rotationAlignment: "viewport" }).setLngLat(arrowAt).addTo(map),
-        );
-      }
-    };
-    place();
-    map.on("moveend", place);
-    return () => {
-      map.off("moveend", place);
-      clear();
-    };
-  }, [activeLayers, bookFlows, effectiveTheme, mapReady, view]);
-
+  useBookFlowLayers({
+    mapRef,
+    mapReady,
+    view,
+    activeLayers,
+    effectiveTheme,
+    bookReachable,
+    bookOpportunities,
+    bookFlows,
+    callouts,
+    bookFlowOpacity: VIEW_EMPHASIS[view]["book-flow-lines"] as number,
+    toMapCoordinates,
+    selectOpportunityRef,
+    onSelectContractLine,
+  });
 
   useBookOpportunityLayers({
     mapRef,
@@ -1757,401 +1580,30 @@ export function GasNetworkMap({
     t,
   });
 
-  // Callouts: what, until when, how much of ours, and a progress bar for a window or voyage.
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || !callouts.length) return;
-    const markers = callouts.map((callout) => {
-      const element = document.createElement("div");
-      element.className = `map-callout is-${callout.tone}`;
-      element.dataset.callout = callout.id;
-      const title = document.createElement("strong");
-      title.textContent = callout.title;
-      element.appendChild(title);
-      for (const line of callout.lines) {
-        const row = document.createElement("span");
-        row.textContent = line;
-        element.appendChild(row);
-      }
-      if (typeof callout.progress === "number") {
-        const bar = document.createElement("span");
-        bar.className = "map-callout-progress";
-        bar.setAttribute("role", "progressbar");
-        bar.setAttribute("aria-valuemin", "0");
-        bar.setAttribute("aria-valuemax", "100");
-        bar.setAttribute("aria-valuenow", String(Math.round(callout.progress * 100)));
-        const fill = document.createElement("span");
-        fill.style.width = `${Math.round(callout.progress * 100)}%`;
-        bar.appendChild(fill);
-        element.appendChild(bar);
-      }
-      const marker = new Marker({ element, anchor: "bottom", offset: [0, -16] })
-        .setLngLat(toMapCoordinates(callout.at[0], callout.at[1]))
-        .addTo(map);
-      // A callout reads above the point labels it sits among.
-      marker.getElement().style.zIndex = "6";
-      return marker;
-    });
-    return () => markers.forEach((marker) => marker.remove());
-  }, [callouts, mapReady]);
-
-  // Live situation layers. Added once, then fed with setData; visibility follows the
-  // layer chips. Hover shows a compact card; nothing here opens a second detail pane.
+  // Live situation layers: facilities, metering flows, own cargoes & third-party market AIS
+  // vessels, regas slots, contracts, and outages.
   const situationRef = useRef<MapSituationDTO | null>(situation);
-  // Vessel dots that moved between two reads ease to their new place (none under reduced motion).
-  const cargoDrawnRef = useRef<FC<{ type: "Point"; coordinates: [number, number] }> | null>(null);
-  const cargoTweenRef = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(cargoTweenRef.current), []);
   situationRef.current = situation;
-  useEffect(() => {
-    const map = mapRef.current;
-    // After "load" sources and layers can be added even while other sources are still
-    // updating, so this does not wait for isStyleLoaded() (which would skip the update).
-    if (!map || !mapReady) return;
-    const palette = SITUATION_COLOURS[effectiveTheme];
-    const empty = { type: "FeatureCollection" as const, features: [] };
-    const cargo = situation ? cargoFeatures(situation.cargoes, toMapCoordinates) : null;
-
-    for (const theme of ["light", "dark"] as const) {
-      for (const facilityType of Object.keys(FACILITY_ICON)) {
-        const id = `infra-${facilityType}-${theme}`;
-        if (map.hasImage(id)) continue;
-        const image = drawFacilityIcon(facilityType, theme);
-        if (image) map.addImage(id, image, { pixelRatio: 2 });
-      }
-    }
-    // Vessel marks, one per kind, owner and theme: an arrow turned to the reported heading, or a
-    // dot where no heading is known.
-    for (const theme of ["light", "dark"] as const) {
-      const colours = SITUATION_COLOURS[theme];
-      for (const kind of ["heading", "still"] as const) {
-        for (const owner of ["own", "market"] as const) {
-          const id = vesselIconId(kind, owner, theme);
-          if (map.hasImage(id)) continue;
-          const image = drawVesselIcon(kind, owner === "own" ? colours.own : colours.market, colours.halo);
-          if (image) map.addImage(id, image, { pixelRatio: 2 });
-        }
-      }
-    }
-    const vesselImage = ["concat", "vessel-", ["get", "icon"], "-", ["case", ["get", "own"], "own", "market"], `-${effectiveTheme}`];
-    const iconImage = ["concat", "infra-", ["get", "facility_type"], `-${effectiveTheme}`];
-    if (upsertSource(map, "situation-facilities", facilityFeatures(facilities, toMapCoordinates))) {
-      map.addLayer({
-        id: "situation-facilities",
-        type: "symbol",
-        source: "situation-facilities",
-        minzoom: 4,
-        layout: {
-          "icon-image": iconImage as never,
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 4, 0.45, 8, 0.7, 12, 0.95],
-          // Thin out at regional zoom, show every asset once the view is local.
-          "icon-allow-overlap": ["step", ["zoom"], false, 8, true] as never,
-          "symbol-sort-key": ["match", ["get", "facility_type"], "lng_terminal", 0, "liquefaction", 0, "storage", 1, "production_platform", 2, 3],
-        },
-      }, map.getLayer("nodes-circle") ? "node-clusters" : undefined);
-    } else if (map.getLayer("situation-facilities")) {
-      map.setLayoutProperty("situation-facilities", "icon-image", iconImage as never);
-    }
-    // ENTSOG positions are transformed from a schematic map: once zoomed in, say so on the map
-    // with a soft ring rather than let a precise-looking dot sit on the wrong street.
-    if (map.getSource("nodes") && !map.getLayer("nodes-approx-halo")) {
-      map.addLayer({
-        id: "nodes-approx-halo",
-        type: "circle",
-        source: "nodes",
-        minzoom: 7,
-        filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "coordinate_quality"], "display_approximation"]],
-        paint: {
-          "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 7, 10, 12, 120],
-          "circle-color": palette.facility,
-          "circle-opacity": 0.06,
-          "circle-stroke-color": palette.facility,
-          "circle-stroke-width": 1,
-          "circle-stroke-opacity": 0.35,
-        },
-      }, "nodes-circle");
-    }
-    if (map.getSource("verified-pipeline-lines") && !map.getLayer("situation-pipeline-flow")) {
-      map.addLayer({
-        id: "situation-pipeline-flow",
-        type: "line",
-        source: "verified-pipeline-lines",
-        filter: [">", ["get", "live_flow_mwh_d"], 0],
-        layout: { "line-cap": "butt", "line-join": "round" },
-        paint: {
-          "line-color": palette.flow,
-          "line-width": ["interpolate", ["linear"], ["get", "utilization_pct"], 0, 1.5, 1, 3.5],
-          "line-opacity": 0.9,
-          "line-dasharray": [0, 4, 3],
-        },
-      });
-    }
-    if (upsertSource(map, "situation-flows", situation ? flowFeatures(situation.flows, toMapCoordinates) : empty)) {
-      map.addLayer({
-        id: "situation-flows",
-        type: "circle",
-        source: "situation-flows",
-        paint: {
-          // A metering point's flow: a small quiet dot, larger with the flow, never a ring
-          // that covers its neighbours (2 to 7 px).
-          "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "gwh_d"]], 0, 2, 30, 7],
-          "circle-color": palette.flow,
-          "circle-opacity": 0.55,
-          "circle-stroke-color": palette.flow,
-          "circle-stroke-width": 0,
-        },
-      });
-    }
-    if (upsertSource(map, "situation-cargo-sailed", cargo?.sailed ?? empty)) {
-      map.addLayer({
-        id: "situation-cargo-sailed",
-        type: "line",
-        source: "situation-cargo-sailed",
-        layout: { "line-cap": "round", "line-join": "round" },
-        // The track already sailed: thin and solid.
-        paint: {
-          "line-color": ["case", ["get", "own"], palette.own, palette.market],
-          "line-width": ["case", ["get", "own"], 1.6, 1],
-          "line-opacity": 0.7,
-        },
-      });
-    }
-    if (upsertSource(map, "situation-cargo-ahead", cargo?.ahead ?? empty)) {
-      map.addLayer({
-        id: "situation-cargo-ahead",
-        type: "line",
-        source: "situation-cargo-ahead",
-        layout: { "line-cap": "butt" },
-        // The way still to go: a straight dashed line to the terminal, the direction and not a
-        // route (no sea-lane routing is held, and a great circle can cross land).
-        paint: {
-          "line-color": ["case", ["get", "own"], palette.own, palette.market],
-          "line-width": ["case", ["get", "own"], 1.4, 1],
-          "line-opacity": 0.65,
-          "line-dasharray": [3, 3],
-        },
-      });
-    }
-    if (upsertSource(map, "situation-regas", situation ? slotTerminalFeatures(situation.regas_slots, toMapCoordinates) : empty)) {
-      map.addLayer({
-        id: "situation-regas",
-        type: "circle",
-        source: "situation-regas",
-        paint: {
-          "circle-radius": 11,
-          "circle-color": palette.own,
-          "circle-opacity": ["case", ["get", "active"], 0.22, 0.1],
-          "circle-stroke-color": palette.own,
-          "circle-stroke-width": 2,
-        },
-      });
-    }
-    if (upsertSource(map, "situation-contracts", situation ? contractFeatures(situation.contracts, toMapCoordinates) : empty)) {
-      map.addLayer({
-        id: "situation-contracts",
-        type: "circle",
-        source: "situation-contracts",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["get", "count"], 1, 6, 5, 9],
-          "circle-color": palette.halo,
-          "circle-stroke-color": palette.own,
-          "circle-stroke-width": 3,
-        },
-      });
-    }
-    const cargoPositions = (cargo?.positions ?? empty) as FC<{ type: "Point"; coordinates: [number, number] }>;
-    const cargoBefore = cargoDrawnRef.current;
-    cargoDrawnRef.current = cargoPositions;
-    const cargoCreated = upsertSource(map, "situation-cargo-positions", cargoPositions as FeatureCollectionData);
-    if (!cargoCreated && cargoBefore && cargoBefore !== cargoPositions) {
-      const was = pointIndex(cargoBefore);
-      const moved = cargoPositions.features.some((feature) => {
-        const at = was.get(`${String(feature.properties.id)}|${String(feature.properties.basis)}`);
-        return at !== undefined && (at[0] !== feature.geometry.coordinates[0] || at[1] !== feature.geometry.coordinates[1]);
-      });
-      const duration = cameraMotion().duration;
-      const source = map.getSource("situation-cargo-positions") as GeoJSONSource | undefined;
-      if (moved && duration > 0 && source) {
-        cancelAnimationFrame(cargoTweenRef.current);
-        const start = performance.now();
-        const step = (time: number) => {
-          const k = Math.min(1, (time - start) / duration);
-          source.setData(tweenPoints(was, cargoPositions, easeOut(k)) as FeatureCollectionData);
-          if (k < 1) cargoTweenRef.current = requestAnimationFrame(step);
-        };
-        step(start);
-      }
-    }
-    if (cargoCreated) {
-      map.addLayer({
-        id: "situation-cargo-positions",
-        type: "symbol",
-        source: "situation-cargo-positions",
-        layout: {
-          "icon-image": vesselImage as never,
-          "icon-size": ["case", ["get", "own"], 1, 0.75] as never,
-          "icon-rotate": ["get", "heading"],
-          "icon-rotation-alignment": "map",
-          // A vessel always shows; names give way around it.
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": false,
-          "symbol-sort-key": ["case", ["get", "own"], 0, 1] as never,
-        },
-      });
-    } else if (map.getLayer("situation-cargo-positions")) {
-      map.setLayoutProperty("situation-cargo-positions", "icon-image", vesselImage as never);
-    }
-    if (upsertSource(map, "situation-outages", situation ? outageFeatures(situation.outages, toMapCoordinates) : empty)) {
-      map.addLayer({
-        id: "situation-outage-halo",
-        type: "circle",
-        source: "situation-outages",
-        filter: ["==", ["get", "status"], "active"],
-        paint: {
-          "circle-radius": ["+", 12, ["*", 14, ["get", "share"]]],
-          "circle-color": palette.outageActive,
-          "circle-opacity": 0.14,
-        },
-      });
-      map.addLayer({
-        id: "situation-outages",
-        type: "circle",
-        source: "situation-outages",
-        paint: {
-          "circle-radius": ["+", 5, ["*", 6, ["get", "share"]]],
-          "circle-color": ["match", ["get", "status"], "active", palette.outageActive, palette.outageScheduled],
-          "circle-stroke-color": palette.halo,
-          "circle-stroke-width": 1.5,
-        },
-      });
-
-      const hover = new Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "300px" });
-      const cardFor = (layerId: string, props: Record<string, unknown>): string => {
-        const current = situationRef.current;
-        if (layerId === "situation-facilities") {
-          return `<div class="node-popup situation-card"><strong>${escapeHtml(props.name)}</strong><small>${escapeHtml(t(`map.situation.facility_${String(props.facility_type)}`))}</small></div>`;
-        }
-        return current ? situationCardHtml(String(props.kind), String(props.id), current, t, escapeHtml) : "";
-      };
-      for (const layerId of SITUATION_HOVER_LAYERS) {
-        map.on("mousemove", layerId, (event) => {
-          const feature = event.features?.[0];
-          if (!feature) return;
-          const html = cardFor(layerId, feature.properties ?? {});
-          if (!html) return;
-          map.getCanvas().style.cursor = "pointer";
-          hover.setLngLat(event.lngLat).setHTML(html).addTo(map);
-        });
-        map.on("mouseleave", layerId, () => {
-          map.getCanvas().style.cursor = "";
-          hover.remove();
-        });
-        // Click selects: the map flies to the item and docks its card on the right.
-        map.on("click", layerId, (event) => {
-          const feature = event.features?.[0];
-          if (!feature) return;
-          const props = feature.properties ?? {};
-          const coordinates = (feature.geometry as { coordinates?: [number, number] }).coordinates;
-          const target = Array.isArray(coordinates) && typeof coordinates[0] === "number"
-            ? coordinates
-            : [event.lngLat.lng, event.lngLat.lat] as [number, number];
-          hover.remove();
-          if (props.kind === "cargo") {
-            const cargo = situationRef.current?.cargoes.find((item) => item.cargo_id === String(props.id));
-            if (!frameCargo(map, cargo, toMapCoordinates)) focusOn(map, target, Math.max(map.getZoom(), 7));
-            setSelection({ kind: "cargo", id: String(props.id) });
-            return;
-          }
-          focusOn(map, target, Math.max(map.getZoom(), layerId === "situation-facilities" ? 9 : 7));
-          if (props.kind === "cargo") setSelection({ kind: "cargo", id: String(props.id) });
-          else setSelection(selectForRef.current(String(layerId === "situation-facilities" ? props.id : props.ref ?? "")));
-        });
-      }
-      for (const layerId of ["situation-cargo-sailed", "situation-cargo-ahead"]) {
-        map.on("click", layerId, (event) => {
-          const id = event.features?.[0]?.properties?.id;
-          if (id) setSelection({ kind: "cargo", id: String(id) });
-        });
-      }
-    }
-
-    const visibility = (on: boolean) => (on ? "visible" : "none");
-    // Individual assets appear from the region tier; the overview shows country totals.
-    for (const layerId of [
-      "situation-facilities",
-      "situation-flows",
-      "situation-cargo-sailed",
-      "situation-cargo-ahead",
-      "situation-regas",
-      "situation-contracts",
-      "situation-cargo-positions",
-      "situation-outage-halo",
-      "situation-outages",
-    ]) {
-      // What touches our book (our deals, our cargoes, the outages on the book) is the map's
-      // subject and draws at every zoom; the rest of the system from regional zoom.
-      const bookLayer = layerId.startsWith("situation-cargo") || layerId === "situation-regas"
-        || layerId === "situation-contracts" || layerId.startsWith("situation-outage");
-      if (map.getLayer(layerId)) map.setLayerZoomRange(layerId, bookLayer ? 0 : OVERVIEW_MAX_ZOOM, 24);
-    }
-    const show: Record<string, boolean> = {
-      "situation-facilities": activeLayers.includes("infrastructure"),
-      "situation-pipeline-flow": activeLayers.includes("flows"),
-      "situation-flows": activeLayers.includes("flows"),
-      // Our cargoes with "Our cargoes", market vessels with "LNG vessels" (filtered below).
-      "situation-cargo-sailed": activeLayers.includes("cargoes") || activeLayers.includes("vessels"),
-      "situation-cargo-ahead": activeLayers.includes("cargoes") || activeLayers.includes("vessels"),
-      "situation-regas": activeLayers.includes("positions"),
-      "situation-contracts": activeLayers.includes("positions"),
-      "situation-cargo-positions": activeLayers.includes("cargoes") || activeLayers.includes("vessels"),
-      "situation-outage-halo": outageIds.size > 0,
-      "situation-outages": outageIds.size > 0,
-    };
-    for (const [layerId, on] of Object.entries(show)) {
-      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, "visibility", visibility(on));
-    }
-    const cargoFilter = [
-      "any",
-      ["all", ["==", ["get", "own"], true], activeLayers.includes("cargoes")],
-      ["all", ["==", ["get", "own"], false], activeLayers.includes("vessels")],
-    ];
-    // Outages: by default those that touch our book; "All outages" shows every one.
-    const outageFilter = ["in", ["get", "id"], ["literal", [...outageIds]]];
-    for (const layerId of ["situation-outages"]) {
-      if (map.getLayer(layerId)) map.setFilter(layerId, outageFilter as never);
-    }
-    if (map.getLayer("situation-outage-halo")) {
-      map.setFilter("situation-outage-halo", ["all", ["==", ["get", "status"], "active"], outageFilter] as never);
-    }
-    for (const layerId of ["situation-cargo-sailed", "situation-cargo-positions"]) {
-      if (map.getLayer(layerId)) map.setFilter(layerId, cargoFilter as never);
-    }
-    if (map.getLayer("situation-cargo-ahead")) {
-      map.setFilter("situation-cargo-ahead", cargoFilter as never);
-    }
-    // Theme changes re-colour the layers in place.
-    const ownOrMarket = ["case", ["get", "own"], palette.own, palette.market];
-    const paints: Array<[string, string, unknown]> = [
-      ["nodes-approx-halo", "circle-color", palette.facility],
-      ["nodes-approx-halo", "circle-stroke-color", palette.facility],
-      ["situation-pipeline-flow", "line-color", palette.flow],
-      ["situation-flows", "circle-color", palette.flow],
-      ["situation-flows", "circle-stroke-color", palette.flow],
-      ["situation-cargo-sailed", "line-color", ownOrMarket],
-      ["situation-cargo-ahead", "line-color", ownOrMarket],
-      ["situation-regas", "circle-color", palette.own],
-      ["situation-regas", "circle-stroke-color", palette.own],
-      ["situation-contracts", "circle-color", palette.halo],
-      ["situation-contracts", "circle-stroke-color", palette.own],
-      ["situation-outage-halo", "circle-color", palette.outageActive],
-      ["situation-outages", "circle-color", ["match", ["get", "status"], "active", palette.outageActive, palette.outageScheduled]],
-      ["situation-outages", "circle-stroke-color", palette.halo],
-    ];
-    for (const [layerId, property, value] of paints) {
-      if (map.getLayer(layerId)) map.setPaintProperty(layerId, property as never, value as never);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLayers, effectiveTheme, facilities, mapReady, outageIds, situation, t, verifiedPipelineLines, view]);
+  useSituationLayers({
+    mapRef,
+    mapReady,
+    view,
+    activeLayers,
+    effectiveTheme,
+    situation,
+    situationRef,
+    facilities,
+    outageIds,
+    verifiedPipelineCount: verifiedPipelineLines.length,
+    hoverLayers: SITUATION_HOVER_LAYERS,
+    toMapCoordinates,
+    frameCargo,
+    focusOn,
+    escapeHtml,
+    selectForRef,
+    setSelection,
+    t,
+  });
 
   // Selection: draw the selected object and what it relates to on top, dim everything else.
   const dimmedRef = useRef<Map<string, unknown>>(new Map());
@@ -2362,54 +1814,13 @@ export function GasNetworkMap({
     if (map.getLayer("overlay-blockers")) map.moveLayer("overlay-blockers");
   }, [bookEmphasis, edges, effectiveTheme, facilities, mapReady, nodeLookup, nodes, selection, situation, sites, verifiedPipelineLines, view, Boolean(replay)]);
 
-  // Replay of a completed deal: the whole voyage faint, the part sailed by the replay clock
-  // drawn in the accent, the vessel where it was. Driven from outside (play, scrub).
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const accent = SITUATION_COLOURS[effectiveTheme].own;
-    const project = (coords: Array<[number, number]>) => coords.map(([lon, lat]) => toMapCoordinates(lon, lat));
-    const lines = {
-      type: "FeatureCollection" as const,
-      features: replay
-        ? [
-            { type: "Feature" as const, properties: { part: "path" }, geometry: { type: "LineString" as const, coordinates: project(replay.path) } },
-            ...(replay.sailed.length > 1
-              ? [{ type: "Feature" as const, properties: { part: "sailed" }, geometry: { type: "LineString" as const, coordinates: project(replay.sailed) } }]
-              : []),
-          ]
-        : [],
-    };
-    const vessel = {
-      type: "FeatureCollection" as const,
-      features: replay
-        ? [{ type: "Feature" as const, properties: { label: replay.label }, geometry: { type: "Point" as const, coordinates: toMapCoordinates(replay.at[0], replay.at[1]) } }]
-        : [],
-    };
-    if (upsertSource(map, "replay-lines", lines)) {
-      map.addLayer({
-        id: "replay-lines",
-        type: "line",
-        source: "replay-lines",
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: {
-          "line-color": accent,
-          "line-width": ["case", ["==", ["get", "part"], "sailed"], 3.2, 1.4],
-          "line-opacity": ["case", ["==", ["get", "part"], "sailed"], 0.95, 0.3],
-        },
-      });
-    }
-    if (upsertSource(map, "replay-vessel", vessel)) {
-      map.addLayer({
-        id: "replay-vessel",
-        type: "circle",
-        source: "replay-vessel",
-        paint: { "circle-radius": 7, "circle-color": accent, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
-      });
-    }
-    map.setPaintProperty("replay-lines", "line-color", accent);
-    map.setPaintProperty("replay-vessel", "circle-color", accent);
-  }, [effectiveTheme, mapReady, replay]);
+  useReplayLayer({
+    mapRef,
+    mapReady,
+    effectiveTheme,
+    replay: replay ?? null,
+    toMapCoordinates,
+  });
 
   // Focus requested from outside (the book list): select it and bring it into view.
   useEffect(() => {
@@ -2476,83 +1887,19 @@ export function GasNetworkMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hoverAt?.[0], hoverAt?.[1], mapReady]);
 
-  // Motion rules (design system): nothing on the map loops except the pulse of a disruption
-  // touching the book (CSS, `.map-disruption.is-pulse`). Flows and voyages are drawn still.
+  // Motion rules (design system): nothing on the map loops continuously. Flows, voyages, and
+  // disruption rings are drawn still so the desk map never burns idle GPU/CPU.
 
-  // The map's names: one symbol layer MapLibre declutters (app/mapLabels.ts). A label that would
-  // touch another is dropped, the less important first, and the basemap's names give way to
-  // ours; nothing is an HTML box over the map.
-  // Europe's import supply corridors (app/mapCorridors.ts): thin lines, solid on a SciGRID path
-  // and dashed when schematic; in service with the flow width and an arrowhead at the landing,
-  // out of service grey with none. On by default ("Supply corridors").
-  const corridorSelectRef = useRef(onSelectCorridor);
-  corridorSelectRef.current = onSelectCorridor;
   const corridorDrawn = useMemo(() => corridorLines(corridors), [corridors]);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const features = corridorDrawn.flatMap((line) => {
-      const props = { id: line.id, in_service: line.inService, schematic: line.schematic, width: line.width };
-      const chevron = line.inService ? chevronAt(line.coordinates, 30) : null;
-      return [
-        { type: "Feature" as const, properties: { ...props, part: "line" }, geometry: { type: "LineString" as const, coordinates: line.coordinates.map(([lon, lat]) => toMapCoordinates(lon, lat)) } },
-        ...(chevron ? [{ type: "Feature" as const, properties: { ...props, part: "arrow" }, geometry: { type: "LineString" as const, coordinates: chevron.map(([lon, lat]) => toMapCoordinates(lon, lat)) } }] : []),
-      ];
-    });
-    const flowColour = SITUATION_COLOURS[effectiveTheme].flow;
-    const grey = effectiveTheme === "dark" ? "#71717a" : "#a1a1aa";
-    const colour = ["case", ["get", "in_service"], flowColour, grey];
-    const before = map.getLayer("node-clusters") ? "node-clusters" : undefined;
-    if (upsertSource(map, "supply-corridors", { type: "FeatureCollection", features })) {
-      for (const [id, schematic] of [["supply-corridors", false], ["supply-corridors-schematic", true]] as const) {
-        map.addLayer({
-          id,
-          type: "line",
-          source: "supply-corridors",
-          filter: ["all", ["==", ["get", "schematic"], schematic], ["==", ["get", "part"], "line"]],
-          layout: { "line-cap": "butt", "line-join": "round" },
-          paint: {
-            "line-color": colour as never,
-            "line-width": ["get", "width"],
-            "line-opacity": ["case", ["get", "in_service"], 0.85, 0.6],
-            ...(schematic ? { "line-dasharray": [2.5, 2] } : {}),
-          },
-        }, before);
-      }
-      map.addLayer({
-        id: "supply-corridor-arrows",
-        type: "line",
-        source: "supply-corridors",
-        filter: ["==", ["get", "part"], "arrow"],
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": colour as never, "line-width": 2, "line-opacity": 0.9 },
-      }, before);
-      map.addLayer({
-        id: "supply-corridor-hit",
-        type: "line",
-        source: "supply-corridors",
-        filter: ["==", ["get", "part"], "line"],
-        paint: { "line-color": "rgba(0,0,0,0)", "line-width": 12 },
-      });
-      map.on("click", "supply-corridor-hit", (event) => {
-        const id = event.features?.[0]?.properties?.id;
-        if (id) corridorSelectRef.current?.(String(id));
-      });
-      map.on("mouseenter", "supply-corridor-hit", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "supply-corridor-hit", () => {
-        map.getCanvas().style.cursor = "";
-      });
-    }
-    const visible = activeLayers.includes("corridors") ? "visible" : "none";
-    for (const id of ["supply-corridors", "supply-corridors-schematic", "supply-corridor-arrows", "supply-corridor-hit"]) {
-      if (!map.getLayer(id)) continue;
-      map.setLayoutProperty(id, "visibility", visible);
-      if (id !== "supply-corridor-hit") map.setPaintProperty(id, "line-color", colour as never);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLayers, corridorDrawn, effectiveTheme, mapReady]);
+  useSupplyCorridorLayers({
+    mapRef,
+    mapReady,
+    activeLayers,
+    effectiveTheme,
+    corridorDrawn,
+    toMapCoordinates,
+    onSelectCorridor,
+  });
   const extraLabels = useMemo<MapLabel[]>(() => {
     const base = { price: "", sim: "", action: "" };
     // Each corridor names itself and its flow (or its status) at its landing.
@@ -2714,23 +2061,7 @@ export function GasNetworkMap({
     fitOurPositionsRef.current();
   }, [mapReady, situation, view]);
 
-  // A replay frames its whole voyage when it starts.
-  const replayPathKey = replay ? `${replay.label}|${replay.path.length}` : "";
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady || !replay) return;
-    const points = replay.path.map(([lon, lat]) => toMapCoordinates(lon, lat));
-    const lons = points.map(([lon]) => lon);
-    const lats = points.map(([, lat]) => lat);
-    map.fitBounds(
-      [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-      { padding: { top: 140, bottom: 110, left: 340, right: 80 }, maxZoom: 6, duration: prefersReducedMotion() ? 0 : 900 },
-    );
-    // Only a new voyage reframes; the moving vessel does not.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, replayPathKey]);
-
-  // MAP-1: terminal and storage columns, moving flows, voyages with estimated positions. Its
+  // MAP-1: terminal and storage columns, directional flows, voyages with estimated positions. Its
   // layers are added after the map's own (this hook's effects run after the ones above).
   // The stored gas day the flows show is chosen in the toolbar while flows are drawn (the page
   // holds it), never as a bar over the map's bottom edge.
