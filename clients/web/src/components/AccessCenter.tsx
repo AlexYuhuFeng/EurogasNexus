@@ -128,6 +128,11 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
   }
 
   const isAdmin = Boolean(currentUser?.permissions.includes("identity.manage"));
+  const canReadAudit = Boolean(currentUser?.permissions.includes("audit.read"));
+  const visibleViews: AccessViewId[] = isAdmin ? ACCESS_VIEWS : canReadAudit ? ["audit"] : [];
+  const effectiveView: AccessViewId = visibleViews.includes(activeView)
+    ? activeView
+    : (visibleViews[0] ?? "audit");
 
   const draft = {
     principalId: keyPrincipalId,
@@ -140,11 +145,20 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
   const availableScopes = declaredScopes(scopeCatalogue);
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!isAdmin && !canReadAudit) {
       setError("access.requires_admin");
       return;
     }
     setError(null);
+    if (!isAdmin) {
+      api.auditEvents({ limit: "100" })
+        .then((response) => {
+          setAudit(response.data);
+          setAuditCursor(response.meta.continuation?.cursor ?? null);
+        })
+        .catch(() => setError("access.load_failed"));
+      return;
+    }
     Promise.all([
       api.accessUsers().then((response) => {
         setUsers(response.data);
@@ -164,7 +178,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
       // A failed read ends the loading rows: the error line explains, the grid shows none.
       setUsersLoaded(true);
     });
-  }, [isAdmin]);
+  }, [isAdmin, canReadAudit]);
 
   async function createKey() {
     const body = apiKeyRequest({ draft, catalogue: scopeCatalogue }, readiness);
@@ -195,7 +209,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
     });
   }
 
-  if (!isAdmin) {
+  if (!isAdmin && !canReadAudit) {
     return (
       <div className="workspace-grid access-page">
         <div className="workspace-panel span-3">
@@ -207,7 +221,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
   }
 
   return (
-    <div className={`workspace-grid access-page access-view-${activeView}`}>
+    <div className={`workspace-grid access-page access-view-${effectiveView}`}>
       {/* The page header names the page; this line adds only who is signed in (#69). */}
       <div className="span-3 access-admin-strip access-admin-line">
         <PanelHelp text={t("access.subtitle")} label={t("panel.how_to_read")} />
@@ -216,12 +230,12 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
       <WorkspaceTabs
         idPrefix="access-tab"
         label={t("access.workspace_views")}
-        tabs={ACCESS_VIEWS.map((view) => ({
+        tabs={visibleViews.map((view) => ({
           id: view,
           ...tabLabels(t, `access.view.${view}`),
           controls: "access-active-panel",
         }))}
-        activeId={activeView}
+        activeId={effectiveView}
         panelId="access-active-panel"
         className="access-view-tabs span-3"
         onActivate={(view) => setActiveView(view as AccessViewId)}
@@ -229,7 +243,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
 
       {error && <div className="workspace-panel span-3"><p className="panel-copy">{t(error)}</p></div>}
 
-      {activeView === "users" && (
+      {isAdmin && effectiveView === "users" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-users" className="workspace-panel span-3">
           <AccessUsers
             users={users}
@@ -244,7 +258,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
         </div>
       )}
 
-      {activeView === "api_keys" && (() => {
+      {isAdmin && effectiveView === "api_keys" && (() => {
         const familyGroups = scopeFamilyRows(scopeCatalogue).filter((group) => group.scopes.length > 0);
         const scopeGroups = familyGroups.length > 0
           ? familyGroups
@@ -401,7 +415,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
         );
       })()}
 
-      {activeView === "catalogue" && (
+      {isAdmin && effectiveView === "catalogue" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-catalogue" className="workspace-panel span-3">
           {/* What the platform declares, read from the routes that publish it: the roles and the
               permissions they grant, and the data-scope families an entitlement may name. Without
@@ -467,7 +481,7 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
         </div>
       )}
 
-      {activeView === "audit" && (
+      {effectiveView === "audit" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-audit" className="workspace-panel span-3">
           <form
             className="access-audit-filters"
@@ -521,13 +535,13 @@ export function AccessCenter({ currentUser, t }: AccessCenterProps) {
         </div>
       )}
 
-      {activeView === "setup" && (
+      {isAdmin && effectiveView === "setup" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-setup" className="workspace-panel span-3">
           <SetupPanel t={t} />
         </div>
       )}
 
-      {activeView === "sso" && (
+      {isAdmin && effectiveView === "sso" && (
         <div id="access-active-panel" role="tabpanel" aria-labelledby="access-tab-sso" className="workspace-panel span-3">
           <PanelHeader title={t("access.sso_title")} />
           <SsoProfile sso={sso} t={t} />

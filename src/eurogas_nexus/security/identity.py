@@ -55,15 +55,19 @@ class Role(StrEnum):
     """Local identity roles, least-privilege ordered.
 
     REVIEWER can record analytical human-review decisions but has no
-    research-edit or operator rights. SCHEDULER reads what a viewer reads and records the
-    status of gas-day nominations and terminal steps (status tracking: nothing is sent),
-    the scheduling group of an ETRM. No execution-oriented roles exist.
+    research-edit or operator rights. SCHEDULER reads what a viewer reads, records the
+    status of gas-day nominations and terminal steps, and runs scheduling/storage
+    planning assessments (nothing is sent). RESEARCHER runs research, spreads, scenarios
+    and optimization without commercial write rights (portfolio.write / gas_day.record),
+    separating research/quant staff from front-office traders/originators (ANALYST).
+    No execution-oriented roles exist.
     """
 
     VIEWER = "VIEWER"
     SCHEDULER = "SCHEDULER"
-    ANALYST = "ANALYST"
     REVIEWER = "REVIEWER"
+    RESEARCHER = "RESEARCHER"
+    ANALYST = "ANALYST"
     OPERATOR = "OPERATOR"
     ADMIN = "ADMIN"
 
@@ -72,9 +76,10 @@ ROLE_RANK: dict[Role, int] = {
     Role.VIEWER: 0,
     Role.SCHEDULER: 1,
     Role.REVIEWER: 2,
-    Role.ANALYST: 3,
-    Role.OPERATOR: 4,
-    Role.ADMIN: 5,
+    Role.RESEARCHER: 3,
+    Role.ANALYST: 4,
+    Role.OPERATOR: 5,
+    Role.ADMIN: 6,
 }
 
 

@@ -30,6 +30,20 @@ from eurogas_nexus.security.permissions import (
 )
 
 PRINCIPAL_HEADER = "X-Eurogas-Principal"
+_AUDIT_READ_PATHS = frozenset({"/api/audit", "/api/audit/verify"})
+
+
+def _allows_audit_reader(request: Request, identity) -> bool:
+    """Permit read-only audit inspection (GET /api/audit, GET /api/audit/verify) for
+    principals granted ``audit.read`` (e.g. Compliance via ``PERM:audit.read``) without
+    granting ADMIN user-management or audit-mutation routes (checkpoint/prune)."""
+
+    if request.method.upper() != "GET" or request.url.path not in _AUDIT_READ_PATHS:
+        return False
+    from eurogas_nexus.security.authorization import Permission as FinePermission
+    from eurogas_nexus.security.authorization import authorize
+
+    return authorize(identity, FinePermission.AUDIT_READ).allowed
 
 
 async def require_route_permission(request: Request) -> None:
@@ -67,7 +81,10 @@ async def require_route_permission(request: Request) -> None:
 
     identity = getattr(request.state, "identity", legacy_public_token_principal())
     required_role = role_for_permission(permission)
-    if not role_allows(identity.role, required_role):
+    allowed_by_role = role_allows(identity.role, required_role)
+    if not allowed_by_role and _allows_audit_reader(request, identity):
+        allowed_by_role = True
+    if not allowed_by_role:
         raise HTTPException(
             status_code=403,
             detail={

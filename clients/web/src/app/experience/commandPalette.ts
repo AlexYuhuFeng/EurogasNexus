@@ -388,7 +388,13 @@ export function paletteCommandAvailable(
   command: PaletteCommand,
   availability: PaletteAvailability,
 ): boolean {
-  if (command.group === "navigate" && (command.target.primary === "administration" || ["access", "sources", "runtime"].includes(command.target.page ?? ""))) {
+  if (command.group === "navigate" && command.target.page === "access") {
+    return (
+      ADMINISTRATION_CAPABILITIES.some((capability) => availability.capabilities.includes(capability)) ||
+      availability.capabilities.includes("audit.read")
+    );
+  }
+  if (command.group === "navigate" && (command.target.primary === "administration" || ["sources", "runtime"].includes(command.target.page ?? ""))) {
     return ADMINISTRATION_CAPABILITIES.some((capability) => availability.capabilities.includes(capability));
   }
   if (command.target.aiAction) {
@@ -401,7 +407,7 @@ export function paletteCommandAvailable(
     });
   }
   if (command.target.utility === "access-identity") {
-    return availability.capabilities.includes("access.manage");
+    return availability.capabilities.includes("access.manage") || availability.capabilities.includes("audit.read");
   }
   if (command.target.utility === "brief-morning" || command.target.utility === "brief-eod") {
     return availability.capabilities.includes("portfolio.read");

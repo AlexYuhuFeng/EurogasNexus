@@ -37,6 +37,7 @@ class Permission(StrEnum):
     #: granted explicitly (security review H1).
     RISK_LIMITS_READ = "risk.limits.read"
     GAS_DAY_RECORD = "gas_day.record"
+    SCHEDULING_OPTIMIZE = "scheduling.optimize"
     SCENARIO_CREATE = "scenario.create"
     OPTIMIZATION_RUN = "optimization.run"
     REVIEW_READ = "review.read"
@@ -69,6 +70,7 @@ COMMERCIAL_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.PORTFOLIO_WRITE,
         Permission.RISK_LIMITS_READ,
         Permission.GAS_DAY_RECORD,
+        Permission.SCHEDULING_OPTIMIZE,
         Permission.SCENARIO_CREATE,
         Permission.OPTIMIZATION_RUN,
         Permission.REVIEW_READ,
@@ -102,13 +104,15 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.AGENT_READ,
         }
     ),
-    # Scheduling: a viewer's reads plus recording nomination and terminal-step status.
+    # Scheduling: a viewer's reads plus recording nomination/terminal status and running
+    # scheduling/storage planning assessments (never commercial deal/contract writes).
     Role.SCHEDULER: frozenset(
         {
             Permission.ME_READ,
             Permission.MARKET_READ,
             Permission.PORTFOLIO_READ,
             Permission.GAS_DAY_RECORD,
+            Permission.SCHEDULING_OPTIMIZE,
             Permission.REVIEW_READ,
             Permission.SOURCE_READ,
             Permission.RUNTIME_READ,
@@ -130,6 +134,28 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.AGENT_READ,
         }
     ),
+    # Research & quantitative analysis (and desk oversight what-if): full read, research,
+    # scenario and optimization rights without front-office write rights (no portfolio.write
+    # or gas_day.record).
+    Role.RESEARCHER: frozenset(
+        {
+            Permission.ME_READ,
+            Permission.MARKET_READ,
+            Permission.PORTFOLIO_READ,
+            Permission.RISK_LIMITS_READ,
+            Permission.SCHEDULING_OPTIMIZE,
+            Permission.SCENARIO_CREATE,
+            Permission.OPTIMIZATION_RUN,
+            Permission.REVIEW_READ,
+            Permission.SOURCE_READ,
+            Permission.RUNTIME_READ,
+            Permission.ANALYSIS_QUERY,
+            Permission.CAPABILITY_READ,
+            Permission.CAPABILITY_INVOKE,
+            Permission.AGENT_READ,
+            Permission.AGENT_RESEARCH,
+        }
+    ),
     Role.ANALYST: frozenset(
         {
             Permission.ME_READ,
@@ -138,6 +164,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             Permission.PORTFOLIO_WRITE,
             Permission.RISK_LIMITS_READ,
             Permission.GAS_DAY_RECORD,
+            Permission.SCHEDULING_OPTIMIZE,
             Permission.SCENARIO_CREATE,
             Permission.OPTIMIZATION_RUN,
             Permission.REVIEW_READ,
@@ -179,10 +206,11 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
 #: Data-scope prefix of an explicit permission grant (``PERM:risk.limits.read``).
 EXPLICIT_GRANT_PREFIX = "PERM:"
 #: Read permissions an administrator may grant one person beyond their roles, through a data
-#: scope, so that operations or finance staff read positions or limits only when named.
+#: scope, so that operations, finance or compliance staff read positions, limits or the
+#: immutable audit trail only when named (never write or user-management authority).
 #: A ``*`` scope never grants a permission.
 EXPLICITLY_GRANTABLE: frozenset[Permission] = frozenset(
-    {Permission.PORTFOLIO_READ, Permission.RISK_LIMITS_READ}
+    {Permission.PORTFOLIO_READ, Permission.RISK_LIMITS_READ, Permission.AUDIT_READ}
 )
 
 

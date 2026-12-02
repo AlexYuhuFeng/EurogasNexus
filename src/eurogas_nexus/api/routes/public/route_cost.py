@@ -318,6 +318,25 @@ def _note_book_changed(session, contract_id: str, reason: str) -> None:
     capture_desk(session, contract_ids=[contract_id])
 
 
+def _require_portfolio_write(request: Request) -> None:
+    """Require ``portfolio.write`` for authenticated non-legacy callers so RESEARCHER
+    and REVIEWER identities cannot create, edit, retire, or reinstate contracts."""
+
+    from eurogas_nexus.security.authorization import Permission, authorize
+
+    principal = getattr(request.state, "identity", None)
+    if principal is None or getattr(principal, "auth_method", "") == "legacy_public_token":
+        return
+    if not authorize(principal, Permission.PORTFOLIO_WRITE).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "permission_denied",
+                "permission": Permission.PORTFOLIO_WRITE.value,
+            },
+        )
+
+
 @router.post("/api/route-cost/upstream-contracts")
 def upsert_upstream_contract(body: UpstreamContractUpsertRequest, request: Request) -> dict:
     """Persist an upstream resource contract for decision-support workflows.
@@ -389,6 +408,7 @@ def upsert_upstream_contract(body: UpstreamContractUpsertRequest, request: Reque
     # access: a caller-supplied name is never trusted (finding C13), and a
     # request with no principal is refused before the write could be attempted.
     principal = require_acting_actor(request)
+    _require_portfolio_write(request)
     _refuse_unknown_sale_modes(body.eligible_sale_modes)
 
     if not _db_is_configured():
@@ -732,6 +752,7 @@ def _contract_lifecycle(
 ):
     from datetime import UTC, datetime
 
+    _require_portfolio_write(request)
     if not _db_is_configured():
         raise HTTPException(status_code=503, detail={"code": "runtime_db_not_configured"})
     actor = getattr(getattr(request.state, "identity", None), "principal_id", None) or "api"

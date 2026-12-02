@@ -30,9 +30,10 @@ import { visibleModes } from "../src/app/navigation/modeNavigation.ts";
  */
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   VIEWER: ["agent.read", "capability.read", "market.read", "me.read", "portfolio.read", "review.read", "runtime.read", "source.read"],
-  SCHEDULER: ["agent.read", "capability.read", "gas_day.record", "market.read", "me.read", "portfolio.read", "review.read", "runtime.read", "source.read"],
+  SCHEDULER: ["agent.read", "capability.read", "gas_day.record", "market.read", "me.read", "portfolio.read", "review.read", "runtime.read", "scheduling.optimize", "source.read"],
   REVIEWER: ["agent.read", "capability.read", "market.read", "me.read", "portfolio.read", "review.read", "review.record", "risk.limits.read", "runtime.read", "source.read"],
-  ANALYST: ["agent.read", "agent.research", "analysis.query", "capability.invoke", "capability.read", "gas_day.record", "market.read", "me.read", "optimization.run", "portfolio.read", "portfolio.write", "review.read", "risk.limits.read", "runtime.read", "scenario.create", "source.read"],
+  RESEARCHER: ["agent.read", "agent.research", "analysis.query", "capability.invoke", "capability.read", "market.read", "me.read", "optimization.run", "portfolio.read", "review.read", "risk.limits.read", "runtime.read", "scenario.create", "scheduling.optimize", "source.read"],
+  ANALYST: ["agent.read", "agent.research", "analysis.query", "capability.invoke", "capability.read", "gas_day.record", "market.read", "me.read", "optimization.run", "portfolio.read", "portfolio.write", "review.read", "risk.limits.read", "runtime.read", "scenario.create", "scheduling.optimize", "source.read"],
   OPERATOR: ["agent.read", "agent.research", "capability.invoke", "capability.read", "market.read", "me.read", "review.read", "runtime.read", "source.backfill", "source.certification.manage", "source.credentials.write", "source.read", "source.run"],
   ADMIN: ["api_keys.manage", "audit.read", "capability.read", "identity.manage", "identity.read", "me.read", "runtime.read", "source.backfill", "source.certification.manage", "source.credentials.write", "source.read", "source.run"],
 };
@@ -64,7 +65,7 @@ function user(roles: string[], declared: string[] = []): CurrentUserDTO {
   };
 }
 
-const ROLES = ["VIEWER", "REVIEWER", "ANALYST", "OPERATOR", "ADMIN"];
+const ROLES = ["VIEWER", "SCHEDULER", "REVIEWER", "RESEARCHER", "ANALYST", "OPERATOR", "ADMIN"];
 
 test("composition grants nothing, like the work modes", () => {
   assert.equal(ROLE_COMPOSITION_GRANTS_AUTHORITY, false);
