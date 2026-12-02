@@ -27,7 +27,12 @@ research analytics, compiled numerical inner loops, and high-frequency quote upd
 ## Decision
 
 1. **Embedded in-process DuckDB OLAP (`duckdb>=1.2,<2`, MIT)**:
-   - Added as a hash-pinned runtime dependency with zero transitive dependencies.
+   - Added as a hash-pinned optional `[research]` / `[dev]` dependency (alongside `pyarrow`) with
+     zero transitive dependencies. Keeping `duckdb` in the `research`/`dev` extras ensures the
+     0-CVE `python:3.11-alpine` runtime and demo containers (`deploy/runtime/Dockerfile.api`,
+     `Dockerfile`) install 100% prebuilt `musllinux` wheels (including `highspy` and `numpy`)
+     without C++ compilation, while glibc Linux, macOS, Windows, and CI environments run full
+     vectorized DuckDB OLAP queries.
    - Runs strictly **in-process** (`:memory:` or read-only Parquet scans) inside
      `src/eurogas_nexus/application/research/duckdb_olap.py`; it is **never** a persistent
      system of record (PostgreSQL/Alembic remains the sole transactional store of record) and
