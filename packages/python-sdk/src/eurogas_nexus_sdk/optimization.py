@@ -8,10 +8,11 @@ contexts are passed through verbatim.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from eurogas_nexus_sdk import _http
 from eurogas_nexus_sdk._transport import ResponseMeta, SdkResult
@@ -559,6 +560,72 @@ def fetch_optimization_run(
         data=OptimizationRunDTO.model_validate(payload["data"]),
         meta=ResponseMeta.model_validate(payload["meta"]),
     )
+
+
+class StorageExtrinsicDeltaDTO(BaseModel):
+    """Per-period initial delta hedge recommendation from extrinsic storage valuation."""
+
+    model_config = ConfigDict(extra="allow")
+
+    period_id: str
+    net_sell_mwh: float
+
+
+class StorageExtrinsicResultDTO(BaseModel):
+    """Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation."""
+
+    model_config = ConfigDict(extra="allow")
+
+    intrinsic_value_gbp: float
+    rolling_intrinsic_value_gbp: float
+    lsmc_total_value_gbp: float
+    extrinsic_rolling_intrinsic_gbp: float
+    extrinsic_lsmc_gbp: float
+    extrinsic_value_gbp: float
+    total_value_gbp: float
+    extrinsic_share_pct: float
+    delta_hedge_mwh: list[StorageExtrinsicDeltaDTO] = Field(default_factory=list)
+    path_value_p10_gbp: float
+    path_value_p50_gbp: float
+    path_value_p90_gbp: float
+    lsmc_paths: int
+    rolling_intrinsic_paths: int
+    inventory_grid_points: int
+    solve_ms: float
+    method: str = "highs_rolling_intrinsic_and_lsmc_v1"
+
+
+def optimize_storage_extrinsic(
+    base_url: str,
+    *,
+    facility: dict | BaseModel,
+    periods: Sequence[dict | BaseModel],
+    curve_params: dict | BaseModel | None = None,
+    lsmc_paths: int = 512,
+    rolling_intrinsic_paths: int = 64,
+    inventory_grid_points: int = 15,
+    seed: int = 42,
+    timeout: float = 30.0,
+) -> SdkResult[StorageExtrinsicResultDTO]:
+    """Compute Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC storage extrinsic value."""
+
+    payload: dict = {
+        "facility": _as_dict(facility),
+        "periods": [_as_dict(p) for p in periods],
+        "lsmc_paths": lsmc_paths,
+        "rolling_intrinsic_paths": rolling_intrinsic_paths,
+        "inventory_grid_points": inventory_grid_points,
+        "seed": seed,
+        "decision_context": "SANDBOX_SCENARIO",
+    }
+    if curve_params is not None:
+        payload["curve_params"] = _as_dict(curve_params)
+    data, meta = _post_envelope(
+        _url(base_url, "optimization/storage-extrinsic"),
+        payload,
+        timeout=timeout,
+    )
+    return SdkResult(data=StorageExtrinsicResultDTO.model_validate(data), meta=meta)
 
 
 def _as_dict(value: object) -> dict:

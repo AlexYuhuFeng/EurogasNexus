@@ -1,0 +1,636 @@
+"""Unified synchronous and asynchronous Eurogas Nexus API clients (Wave 13).
+
+Provides an institutional client architecture matching modern financial/developer SDKs:
+
+* **Per-instance configuration & isolation**: ``base_url``, ``api_token``, ``principal``,
+  ``identity_bearer``, ``timeout``, and ``retry_policy`` live on the client instance rather
+  than global ``os.environ``, enabling concurrent multi-environment or multi-principal calls.
+* **Persistent HTTP keep-alive connection pooling**: backed by a dedicated ``httpx.Client``
+  or ``httpx.AsyncClient`` (usable as a context manager ``with NexusClient(...) as client:``).
+* **Automatic ETag / 304 conditional caching & jittered retries**: pairs directly with the
+  server's ``ConditionalReadMiddleware`` and ``Retry-After`` rate-limit headers.
+* **Lazy pagination**: ``iter_pages`` (sync) and ``async for page in client.iter_pages(...)``
+  stream keyset-paged datasets without buffering 100 pages into memory.
+* **Ergonomic domain namespaces**: ``client.health``, ``client.market``, ``client.portfolio``,
+  ``client.optimization``, ``client.lng``, ``client.fundamentals``, ``client.physical``,
+  ``client.research``, ``client.monitoring``, ``client.sources``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Iterator, Sequence
+from typing import Any
+
+import httpx
+
+from eurogas_nexus_sdk._http import (
+    DEFAULT_RETRY_POLICY,
+    EtagCache,
+    RetryPolicy,
+    async_send_with_client,
+    build_auth_headers,
+    send_with_client,
+)
+from eurogas_nexus_sdk._transport import (
+    ResponseMeta,
+    SdkPageLimitError,
+    SdkResult,
+    api_url,
+    parse_envelope,
+)
+from eurogas_nexus_sdk.health_client import HealthPayload
+from eurogas_nexus_sdk.lng import LngMilpResultDTO
+from eurogas_nexus_sdk.optimization import StorageExtrinsicResultDTO
+
+
+def _clean_params(params: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not params:
+        return None
+    cleaned = {k: v for k, v in params.items() if v is not None}
+    return cleaned or None
+
+
+class _SyncNamespace:
+    def __init__(self, client: NexusClient) -> None:
+        self._client = client
+
+
+class _HealthNamespace(_SyncNamespace):
+    def live(self) -> HealthPayload:
+        data, _meta = self._client.get_envelope("health/live")
+        return HealthPayload.model_validate(data)
+
+    def ready(self) -> HealthPayload:
+        data, _meta = self._client.get_envelope("health/ready")
+        return HealthPayload.model_validate(data)
+
+
+class _MarketNamespace(_SyncNamespace):
+    def quotes(
+        self, *, hub: str | None = None, product: str | None = None
+    ) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope(
+            "market/quotes", params=_clean_params({"hub": hub, "product": product})
+        )
+        return SdkResult(data=list(data), meta=meta)
+
+    def prices(self, *, hubs: Sequence[str] | None = None) -> SdkResult[dict[str, Any]]:
+        params = {"hubs": ",".join(hubs)} if hubs else None
+        data, meta = self._client.get_envelope("market/prices", params=params)
+        return SdkResult(data=dict(data), meta=meta)
+
+    def fx(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("market/fx")
+        return SdkResult(data=list(data), meta=meta)
+
+    def observations(
+        self,
+        *,
+        hub: str | None = None,
+        from_utc: str | None = None,
+        to_utc: str | None = None,
+        limit: int = 500,
+    ) -> SdkResult[list[dict[str, Any]]]:
+        rows, meta = self._client.get_pages(
+            "market/observations",
+            params=_clean_params(
+                {"hub": hub, "from_utc": from_utc, "to_utc": to_utc, "limit": limit}
+            ),
+        )
+        return SdkResult(data=rows, meta=meta)
+
+
+class _PortfolioNamespace(_SyncNamespace):
+    def position_ladder(
+        self, *, months: int = 12, reporting_currency: str | None = None
+    ) -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope(
+            "portfolio/position-ladder",
+            params=_clean_params({"months": months, "reporting_currency": reporting_currency}),
+        )
+        return SdkResult(data=dict(data), meta=meta)
+
+    def live_summary(self) -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope("portfolio/live-summary")
+        return SdkResult(data=dict(data), meta=meta)
+
+    def books(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("portfolio/books")
+        return SdkResult(data=list(data), meta=meta)
+
+
+class _OptimizationNamespace(_SyncNamespace):
+    def storage_dispatch(
+        self,
+        *,
+        facility: dict[str, Any],
+        periods: list[dict[str, Any]],
+        inventory_step_mwh: float | None = None,
+        timeout: float = 30.0,
+    ) -> SdkResult[dict[str, Any]]:
+        payload: dict[str, Any] = {
+            "facility": facility,
+            "periods": periods,
+            "decision_context": "SANDBOX_SCENARIO",
+        }
+        if inventory_step_mwh is not None:
+            payload["inventory_step_mwh"] = inventory_step_mwh
+        data, meta = self._client.post_envelope(
+            "optimization/storage-dispatch", payload, timeout=timeout
+        )
+        return SdkResult(data=dict(data), meta=meta)
+
+    def storage_extrinsic(
+        self,
+        *,
+        facility: dict[str, Any],
+        periods: list[dict[str, Any]],
+        curve_params: dict[str, Any] | None = None,
+        lsmc_paths: int = 512,
+        rolling_intrinsic_paths: int = 64,
+        inventory_grid_points: int = 15,
+        seed: int = 42,
+        timeout: float = 30.0,
+    ) -> SdkResult[StorageExtrinsicResultDTO]:
+        payload: dict[str, Any] = {
+            "facility": facility,
+            "periods": periods,
+            "lsmc_paths": lsmc_paths,
+            "rolling_intrinsic_paths": rolling_intrinsic_paths,
+            "inventory_grid_points": inventory_grid_points,
+            "seed": seed,
+            "decision_context": "SANDBOX_SCENARIO",
+        }
+        if curve_params is not None:
+            payload["curve_params"] = curve_params
+        data, meta = self._client.post_envelope(
+            "optimization/storage-extrinsic", payload, timeout=timeout
+        )
+        return SdkResult(data=StorageExtrinsicResultDTO.model_validate(data), meta=meta)
+
+
+class _LngNamespace(_SyncNamespace):
+    def terminals(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("lng/terminals")
+        return SdkResult(data=list(data), meta=meta)
+
+    def cargo_plans(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("lng/cargoes/plans")
+        return SdkResult(data=list(data), meta=meta)
+
+    def optimize_fleet_milp(
+        self,
+        *,
+        cargoes: list[dict[str, Any]],
+        terminals: list[dict[str, Any]],
+        voyage_options: list[dict[str, Any]],
+        horizon_days: int = 30,
+        max_anchorage_wait_days: int = 7,
+        must_deliver_all: bool = True,
+        eur_usd_fx: float = 1.08,
+        timeout: float = 30.0,
+    ) -> SdkResult[LngMilpResultDTO]:
+        data, meta = self._client.post_envelope(
+            "lng/milp/optimize",
+            {
+                "cargoes": cargoes,
+                "terminals": terminals,
+                "voyage_options": voyage_options,
+                "horizon_days": horizon_days,
+                "max_anchorage_wait_days": max_anchorage_wait_days,
+                "must_deliver_all": must_deliver_all,
+                "eur_usd_fx": eur_usd_fx,
+            },
+            timeout=timeout,
+        )
+        return SdkResult(data=LngMilpResultDTO.model_validate(data), meta=meta)
+
+
+class _FundamentalsNamespace(_SyncNamespace):
+    def storage(self, *, region: str = "eu") -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope("fundamentals/storage", params={"region": region})
+        return SdkResult(data=dict(data), meta=meta)
+
+    def flows(self) -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope("fundamentals/flows")
+        return SdkResult(data=dict(data), meta=meta)
+
+    def lng(self) -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope("fundamentals/lng")
+        return SdkResult(data=dict(data), meta=meta)
+
+
+class _PhysicalNamespace(_SyncNamespace):
+    def flows(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("physical/flows")
+        return SdkResult(data=list(data), meta=meta)
+
+    def outages(self, *, horizon_days: int = 14) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope(
+            "physical/outages", params={"horizon_days": horizon_days}
+        )
+        return SdkResult(data=list(data), meta=meta)
+
+
+class _ResearchNamespace(_SyncNamespace):
+    def spreads_board(self, *, hubs: Sequence[str] | None = None) -> SdkResult[dict[str, Any]]:
+        params = {"hubs": ",".join(hubs)} if hubs else None
+        data, meta = self._client.get_envelope("research/spreads/board", params=params)
+        return SdkResult(data=dict(data), meta=meta)
+
+
+class _MonitoringNamespace(_SyncNamespace):
+    def summary(self) -> SdkResult[dict[str, Any]]:
+        data, meta = self._client.get_envelope("monitoring/summary")
+        return SdkResult(data=dict(data), meta=meta)
+
+    def alerts(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("monitoring/alerts")
+        return SdkResult(data=list(data), meta=meta)
+
+
+class _SourcesNamespace(_SyncNamespace):
+    def list(self) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = self._client.get_envelope("sources")
+        return SdkResult(data=list(data), meta=meta)
+
+
+class NexusClient:
+    """Pooled synchronous Eurogas Nexus API client with retry, ETag 304 cache & typed namespaces.
+
+    Example::
+
+        with NexusClient("https://demo.eurogasnexus.com", api_token="...") as client:
+            quotes = client.market.quotes(hub="TTF")
+            records = quotes.to_records()
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        api_token: str | None = None,
+        principal: str | None = None,
+        identity_bearer: str | None = None,
+        timeout: float = 15.0,
+        retry_policy: RetryPolicy | None = None,
+        enable_etag_cache: bool = True,
+        etag_cache_size: int = 512,
+        fallback_to_env: bool = True,
+        transport: httpx.BaseTransport | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = float(timeout)
+        self.retry_policy = retry_policy if retry_policy is not None else DEFAULT_RETRY_POLICY
+        self._base_headers = {
+            **build_auth_headers(
+                api_token=api_token,
+                principal=principal,
+                identity_bearer=identity_bearer,
+                fallback_to_env=fallback_to_env,
+            ),
+            **(headers or {}),
+        }
+        self.etag_cache: EtagCache | None = (
+            EtagCache(max_entries=etag_cache_size) if enable_etag_cache else None
+        )
+        self._http_client = httpx.Client(
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+            transport=transport,
+            follow_redirects=False,
+        )
+
+        self.health = _HealthNamespace(self)
+        self.market = _MarketNamespace(self)
+        self.portfolio = _PortfolioNamespace(self)
+        self.optimization = _OptimizationNamespace(self)
+        self.lng = _LngNamespace(self)
+        self.fundamentals = _FundamentalsNamespace(self)
+        self.physical = _PhysicalNamespace(self)
+        self.research = _ResearchNamespace(self)
+        self.monitoring = _MonitoringNamespace(self)
+        self.sources = _SourcesNamespace(self)
+
+    def close(self) -> None:
+        self._http_client.close()
+
+    def __enter__(self) -> NexusClient:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+        timeout: float | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        merged = {**self._base_headers, **(headers or {})}
+        kwargs: dict[str, Any] = {
+            "headers": merged,
+            "timeout": self.timeout if timeout is None else timeout,
+            "retry_policy": self.retry_policy,
+            "etag_cache": self.etag_cache,
+        }
+        if params is not None:
+            kwargs["params"] = params
+        if json is not None:
+            kwargs["json"] = json
+        return send_with_client(self._http_client, method, api_url(self.base_url, path), **kwargs)
+
+    def get_envelope(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> tuple[Any, ResponseMeta]:
+        resp = self.request("GET", path, params=params, timeout=timeout)
+        return parse_envelope(resp)
+
+    def post_envelope(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        *,
+        timeout: float | None = None,
+    ) -> tuple[Any, ResponseMeta]:
+        resp = self.request("POST", path, json=payload, timeout=timeout)
+        return parse_envelope(resp)
+
+    def iter_pages(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        max_pages: int = 100,
+        timeout: float | None = None,
+    ) -> Iterator[tuple[list[Any], ResponseMeta]]:
+        query = dict(params or {})
+        for _page in range(max_pages):
+            data, meta = self.get_envelope(path, params=query or None, timeout=timeout)
+            yield list(data), meta
+            continuation = (meta.model_extra or {}).get("continuation") or {}
+            if not continuation.get("has_more") or not continuation.get("cursor"):
+                return
+            query = {**(params or {}), "cursor": continuation["cursor"]}
+        raise SdkPageLimitError(
+            f"more than {max_pages} pages; ask for a narrower from_utc/to_utc range"
+        )
+
+    def get_pages(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        max_pages: int = 100,
+        timeout: float | None = None,
+    ) -> tuple[list[Any], ResponseMeta]:
+        rows: list[Any] = []
+        first_meta: ResponseMeta | None = None
+        for page_rows, meta in self.iter_pages(
+            path, params=params, max_pages=max_pages, timeout=timeout
+        ):
+            first_meta = first_meta or meta
+            rows.extend(page_rows)
+        assert first_meta is not None
+        return rows, first_meta
+
+
+class _AsyncNamespace:
+    def __init__(self, client: AsyncNexusClient) -> None:
+        self._client = client
+
+
+class _AsyncHealthNamespace(_AsyncNamespace):
+    async def live(self) -> HealthPayload:
+        data, _meta = await self._client.get_envelope("health/live")
+        return HealthPayload.model_validate(data)
+
+    async def ready(self) -> HealthPayload:
+        data, _meta = await self._client.get_envelope("health/ready")
+        return HealthPayload.model_validate(data)
+
+
+class _AsyncMarketNamespace(_AsyncNamespace):
+    async def quotes(
+        self, *, hub: str | None = None, product: str | None = None
+    ) -> SdkResult[list[dict[str, Any]]]:
+        data, meta = await self._client.get_envelope(
+            "market/quotes", params=_clean_params({"hub": hub, "product": product})
+        )
+        return SdkResult(data=list(data), meta=meta)
+
+    async def prices(self, *, hubs: Sequence[str] | None = None) -> SdkResult[dict[str, Any]]:
+        params = {"hubs": ",".join(hubs)} if hubs else None
+        data, meta = await self._client.get_envelope("market/prices", params=params)
+        return SdkResult(data=dict(data), meta=meta)
+
+
+class _AsyncPortfolioNamespace(_AsyncNamespace):
+    async def position_ladder(
+        self, *, months: int = 12, reporting_currency: str | None = None
+    ) -> SdkResult[dict[str, Any]]:
+        data, meta = await self._client.get_envelope(
+            "portfolio/position-ladder",
+            params=_clean_params({"months": months, "reporting_currency": reporting_currency}),
+        )
+        return SdkResult(data=dict(data), meta=meta)
+
+
+class _AsyncOptimizationNamespace(_AsyncNamespace):
+    async def storage_extrinsic(
+        self,
+        *,
+        facility: dict[str, Any],
+        periods: list[dict[str, Any]],
+        curve_params: dict[str, Any] | None = None,
+        lsmc_paths: int = 512,
+        rolling_intrinsic_paths: int = 64,
+        inventory_grid_points: int = 15,
+        seed: int = 42,
+        timeout: float = 30.0,
+    ) -> SdkResult[StorageExtrinsicResultDTO]:
+        payload: dict[str, Any] = {
+            "facility": facility,
+            "periods": periods,
+            "lsmc_paths": lsmc_paths,
+            "rolling_intrinsic_paths": rolling_intrinsic_paths,
+            "inventory_grid_points": inventory_grid_points,
+            "seed": seed,
+            "decision_context": "SANDBOX_SCENARIO",
+        }
+        if curve_params is not None:
+            payload["curve_params"] = curve_params
+        data, meta = await self._client.post_envelope(
+            "optimization/storage-extrinsic", payload, timeout=timeout
+        )
+        return SdkResult(data=StorageExtrinsicResultDTO.model_validate(data), meta=meta)
+
+
+class _AsyncLngNamespace(_AsyncNamespace):
+    async def optimize_fleet_milp(
+        self,
+        *,
+        cargoes: list[dict[str, Any]],
+        terminals: list[dict[str, Any]],
+        voyage_options: list[dict[str, Any]],
+        horizon_days: int = 30,
+        max_anchorage_wait_days: int = 7,
+        must_deliver_all: bool = True,
+        eur_usd_fx: float = 1.08,
+        timeout: float = 30.0,
+    ) -> SdkResult[LngMilpResultDTO]:
+        data, meta = await self._client.post_envelope(
+            "lng/milp/optimize",
+            {
+                "cargoes": cargoes,
+                "terminals": terminals,
+                "voyage_options": voyage_options,
+                "horizon_days": horizon_days,
+                "max_anchorage_wait_days": max_anchorage_wait_days,
+                "must_deliver_all": must_deliver_all,
+                "eur_usd_fx": eur_usd_fx,
+            },
+            timeout=timeout,
+        )
+        return SdkResult(data=LngMilpResultDTO.model_validate(data), meta=meta)
+
+
+class _AsyncFundamentalsNamespace(_AsyncNamespace):
+    async def storage(self, *, region: str = "eu") -> SdkResult[dict[str, Any]]:
+        data, meta = await self._client.get_envelope(
+            "fundamentals/storage", params={"region": region}
+        )
+        return SdkResult(data=dict(data), meta=meta)
+
+    async def flows(self) -> SdkResult[dict[str, Any]]:
+        data, meta = await self._client.get_envelope("fundamentals/flows")
+        return SdkResult(data=dict(data), meta=meta)
+
+
+class AsyncNexusClient:
+    """Pooled asynchronous Eurogas Nexus API client for high-concurrency ``asyncio`` workloads."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        api_token: str | None = None,
+        principal: str | None = None,
+        identity_bearer: str | None = None,
+        timeout: float = 15.0,
+        retry_policy: RetryPolicy | None = None,
+        enable_etag_cache: bool = True,
+        etag_cache_size: int = 512,
+        fallback_to_env: bool = True,
+        transport: httpx.AsyncBaseTransport | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.timeout = float(timeout)
+        self.retry_policy = retry_policy if retry_policy is not None else DEFAULT_RETRY_POLICY
+        self._base_headers = {
+            **build_auth_headers(
+                api_token=api_token,
+                principal=principal,
+                identity_bearer=identity_bearer,
+                fallback_to_env=fallback_to_env,
+            ),
+            **(headers or {}),
+        }
+        self.etag_cache: EtagCache | None = (
+            EtagCache(max_entries=etag_cache_size) if enable_etag_cache else None
+        )
+        self._http_client = httpx.AsyncClient(
+            limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+            transport=transport,
+            follow_redirects=False,
+        )
+
+        self.health = _AsyncHealthNamespace(self)
+        self.market = _AsyncMarketNamespace(self)
+        self.portfolio = _AsyncPortfolioNamespace(self)
+        self.optimization = _AsyncOptimizationNamespace(self)
+        self.lng = _AsyncLngNamespace(self)
+        self.fundamentals = _AsyncFundamentalsNamespace(self)
+
+    async def aclose(self) -> None:
+        await self._http_client.aclose()
+
+    async def __aenter__(self) -> AsyncNexusClient:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        await self.aclose()
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+        timeout: float | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        merged = {**self._base_headers, **(headers or {})}
+        kwargs: dict[str, Any] = {
+            "headers": merged,
+            "timeout": self.timeout if timeout is None else timeout,
+            "retry_policy": self.retry_policy,
+            "etag_cache": self.etag_cache,
+        }
+        if params is not None:
+            kwargs["params"] = params
+        if json is not None:
+            kwargs["json"] = json
+        return await async_send_with_client(
+            self._http_client, method, api_url(self.base_url, path), **kwargs
+        )
+
+    async def get_envelope(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> tuple[Any, ResponseMeta]:
+        resp = await self.request("GET", path, params=params, timeout=timeout)
+        return parse_envelope(resp)
+
+    async def post_envelope(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        *,
+        timeout: float | None = None,
+    ) -> tuple[Any, ResponseMeta]:
+        resp = await self.request("POST", path, json=payload, timeout=timeout)
+        return parse_envelope(resp)
+
+    async def iter_pages(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        max_pages: int = 100,
+        timeout: float | None = None,
+    ) -> AsyncIterator[tuple[list[Any], ResponseMeta]]:
+        query = dict(params or {})
+        for _page in range(max_pages):
+            data, meta = await self.get_envelope(path, params=query or None, timeout=timeout)
+            yield list(data), meta
+            continuation = (meta.model_extra or {}).get("continuation") or {}
+            if not continuation.get("has_more") or not continuation.get("cursor"):
+                return
+            query = {**(params or {}), "cursor": continuation["cursor"]}
+        raise SdkPageLimitError(
+            f"more than {max_pages} pages; ask for a narrower from_utc/to_utc range"
+        )

@@ -4,16 +4,17 @@
 
 Generated from the source of `eurogas_nexus_sdk`. Each function takes the server origin (`base_url`, for example `http://127.0.0.1:8000`, without `/api`) as its first argument and returns pydantic models or plain JSON. Authentication headers come from environment variables; see [Authentication](AUTHENTICATION.md). Errors are raised as `NexusAPIError` (an `httpx.HTTPStatusError`), `httpx.TransportError`, `pydantic.ValidationError` or `SdkProtocolError`; see [Troubleshooting](TROUBLESHOOTING.md).
 
-`eurogas_nexus_sdk` re-exports `fetch_health`, `HealthPayload`, `SdkResult`, `ResponseMeta` and `SdkProtocolError`. Everything else is imported from its module.
+`eurogas_nexus_sdk` re-exports `NexusClient`, `AsyncNexusClient`, `RetryPolicy`, `EtagCache`, `iter_pages`, `post_envelope`, `close_default_client`, `fetch_health`, `HealthPayload`, `SdkResult`, `ResponseMeta`, and `SdkProtocolError`. Everything else is imported from its module or accessed via `NexusClient` namespaces.
 
 Field-level descriptions are in each model's docstring: `help(eurogas_nexus_sdk.market.MarketQuote)`.
 
-Surface: 31 modules, 120 public functions, 120 public models. 5 functions have no docstring and 4 have no type annotations.
+Surface: 32 modules, 122 public functions, 128 public models. 5 functions have no docstring and 4 have no type annotations.
 
 | Module | Functions | Models | Purpose |
 |---|---|---|---|
 | [`analysis`](#analysis) | 4 | 3 | SDK client for governed analysis, reporting, and glossary context APIs. |
 | [`capacity_billing`](#capacity_billing) | 0 | 3 | Typed SDK carriers for ``POST /api/research/capacity-billing``. |
+| [`client`](#client) | 0 | 2 | Unified synchronous and asynchronous Eurogas Nexus API clients (Wave 13). |
 | [`contracts`](#contracts) | 2 | 2 | SDK client for /api/contracts. |
 | [`cost_observations`](#cost_observations) | 2 | 2 | SDK client for /api/cost-observations. |
 | [`credentials`](#credentials) | 1 | 1 | SDK client for provider credential metadata (read-only). |
@@ -22,13 +23,13 @@ Surface: 31 modules, 120 public functions, 120 public models. 5 functions have n
 | [`fundamentals`](#fundamentals) | 1 | 0 | Regional balance scenario client; the backend owns numerical calculations. |
 | [`glossary`](#glossary) | 3 | 2 | SDK client for /api/glossary. |
 | [`health_client`](#health_client) | 1 | 1 | SDK API client for health endpoint. |
-| [`lng`](#lng) | 2 | 2 | SDK client for /api/lng. |
+| [`lng`](#lng) | 3 | 6 | SDK client for /api/lng. |
 | [`lng_cargo_plan`](#lng_cargo_plan) | 4 | 3 | SDK client for a cargo in transit as one plan (``/api/lng/cargoes``). |
 | [`lng_economics_only`](#lng_economics_only) | 0 | 9 | Typed SDK carriers for ``POST /api/research/lng-economics-only``. |
 | [`market`](#market) | 19 | 9 | SDK client for /api/market. |
 | [`monitoring`](#monitoring) | 4 | 3 | SDK client for persisted monitoring alerts and DeepSeek interaction. |
 | [`native_physical`](#native_physical) | 4 | 3 | Typed native-unit physical observation reads for RFC 0005. |
-| [`optimization`](#optimization) | 8 | 16 | SDK client for the phase-two optimization and evidence APIs. |
+| [`optimization`](#optimization) | 9 | 18 | SDK client for the phase-two optimization and evidence APIs. |
 | [`physical`](#physical) | 6 | 3 | SDK client for /api/physical. |
 | [`portfolio`](#portfolio) | 4 | 3 | SDK client for read-only /api/portfolio endpoints. |
 | [`reference_network`](#reference_network) | 5 | 4 | SDK client for /api/reference-network. |
@@ -83,6 +84,17 @@ Models:
 - `CapacityBillingRequest` (12 fields). One explicit capacity-billing request.
 - `CapacityBillingBasis` (8 fields). Original explicit basis echoed by the backend.
 - `CapacityBillingResult` (24 fields). Typed result of one exact capacity-billing calculation.
+
+## client
+
+Unified synchronous and asynchronous Eurogas Nexus API clients (Wave 13).
+
+`from eurogas_nexus_sdk.client import ...`
+
+Models:
+
+- `NexusClient` (0 fields). Pooled synchronous Eurogas Nexus API client with retry, ETag 304 cache & typed namespaces.
+- `AsyncNexusClient` (0 fields). Pooled asynchronous Eurogas Nexus API client for high-concurrency ``asyncio`` workloads.
 
 ## contracts
 
@@ -267,18 +279,24 @@ SDK client for /api/lng.
 |---|---|---|---|
 | `fetch_lng_terminals` | `GET /api/lng/terminals` | `list[LngTerminal]` | Return all LNG regasification terminals. |
 | `fetch_lng_observations` | `GET /api/lng/observations` | `list[LngObservation]` | Return all LNG send-out and inventory observations. |
+| `optimize_lng_fleet_milp` | `POST /api/lng/milp/optimize` | `SdkResult[LngMilpResultDTO]` | Solve joint multi-cargo LNG MILP routing, boil-off balance, and Switching Price frontier. |
 
 Signatures:
 
 ```python
 fetch_lng_terminals(base_url: str) -> list[LngTerminal]
 fetch_lng_observations(base_url: str) -> list[LngObservation]
+optimize_lng_fleet_milp(base_url: str, *, cargoes: list[dict], terminals: list[dict], voyage_options: list[dict], horizon_days: int = 30, max_anchorage_wait_days: int = 7, must_deliver_all: bool = True, eur_usd_fx: float = 1.08, timeout: float = 30.0) -> SdkResult[LngMilpResultDTO]
 ```
 
 Models:
 
 - `LngTerminal` (13 fields). An LNG terminal returned by ``GET /api/lng/terminals``.
 - `LngObservation` (17 fields). One ALSI observation returned by ``GET /api/lng/observations``.
+- `LngMilpAssignmentDTO` (16 fields). One optimal multi-cargo berth/speed assignment with boil-off mass conservation.
+- `LngSwitchingPriceDTO` (14 fields). Break-even hub price & spread triggering cargo diversion to an alternative terminal.
+- `LngTerminalScheduleDTO` (6 fields). Daily mass-conserved unload, send-out, and ending tank inventory schedule.
+- `LngMilpResultDTO` (11 fields). HiGHS MILP LNG multi-cargo optimization and Switching Price frontier result.
 
 ## lng_cargo_plan
 
@@ -462,6 +480,7 @@ SDK client for the phase-two optimization and evidence APIs.
 | `optimize_nomination_window` | `POST /api/optimization/nomination-window` | `SdkResult[NominationWindowResultDTO]` | Assess nomination windows; returns accepted quantities only. |
 | `optimize_portfolio_network` | `POST /api/optimization/portfolio-network` | `SdkResult[PortfolioNetworkResultDTO]` | Optimize all DB-owned contracts and routes over a shared network. |
 | `fetch_optimization_run` | `GET /api/optimization/runs/{run_id}` | `SdkResult[OptimizationRunDTO]` | Return one persisted optimization run for evidence reconstruction. |
+| `optimize_storage_extrinsic` | `POST /api/optimization/storage-extrinsic` | `SdkResult[StorageExtrinsicResultDTO]` | Compute Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC storage extrinsic value. |
 
 Signatures:
 
@@ -474,6 +493,7 @@ optimize_storage_dispatch(base_url: str, *, facility: StorageFacilityInput | dic
 optimize_nomination_window(base_url: str, *, initial_quantity_mwh: float, instructions: list[NominationInstructionInput] | list[dict], windows: list[NominationWindowInput] | list[dict] | None = None, decision_context: Literal[SANDBOX_SCENARIO, RUNTIME_DECISION] = SANDBOX_SCENARIO, gas_day: datetime.date | str | None = None) -> SdkResult[NominationWindowResultDTO]
 optimize_portfolio_network(base_url: str, *, portfolio_id: str, gas_day: datetime.date | str, capacity_product: str = ANNUAL, firmness: str = FIRM, max_market_price_age_hours: float = 72.0) -> SdkResult[PortfolioNetworkResultDTO]
 fetch_optimization_run(base_url: str, run_id: str) -> SdkResult[OptimizationRunDTO]
+optimize_storage_extrinsic(base_url: str, *, facility: dict | pydantic.main.BaseModel, periods: collections.abc.Sequence[dict | pydantic.main.BaseModel], curve_params: dict | pydantic.main.BaseModel | None = None, lsmc_paths: int = 512, rolling_intrinsic_paths: int = 64, inventory_grid_points: int = 15, seed: int = 42, timeout: float = 30.0) -> SdkResult[StorageExtrinsicResultDTO]
 ```
 
 Models:
@@ -494,6 +514,8 @@ Models:
 - `NominationWindowResultDTO` (5 fields). Output of the nomination-window assessment.
 - `PortfolioNetworkResultDTO` (13 fields). Output of the DB-composed portfolio network optimization.
 - `OptimizationRunDTO` (11 fields). Evidence record of one persisted optimization run.
+- `StorageExtrinsicDeltaDTO` (2 fields). Per-period initial delta hedge recommendation from extrinsic storage valuation.
+- `StorageExtrinsicResultDTO` (17 fields). Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation.
 
 ## physical
 

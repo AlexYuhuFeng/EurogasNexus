@@ -130,3 +130,28 @@ def test_sdk_credential_provider_dto_matches_provider_status_payload() -> None:
     }
     sdk_fields = set(CredentialProviderDTO.model_fields)
     assert sdk_fields <= payload_keys, f"SDK drift: {sdk_fields - payload_keys}"
+
+
+def test_sdk_storage_extrinsic_dto_matches_backend_result() -> None:
+    from dataclasses import fields
+
+    from eurogas_nexus_sdk.optimization import StorageExtrinsicResultDTO
+
+    from eurogas_nexus.optimization.storage_extrinsic import StorageExtrinsicResult
+
+    backend_keys = {item.name for item in fields(StorageExtrinsicResult)}
+    sdk_fields = set(StorageExtrinsicResultDTO.model_fields)
+    assert sdk_fields <= backend_keys, f"SDK drift: {sdk_fields - backend_keys}"
+
+
+def test_sdk_lng_milp_dto_matches_backend_result() -> None:
+    from dataclasses import fields
+
+    from eurogas_nexus_sdk.lng import LngMilpResultDTO
+
+    from eurogas_nexus.domain.lng.milp_optimizer import LngMilpResult
+
+    backend_keys = {item.name for item in fields(LngMilpResult)}
+    sdk_fields = set(LngMilpResultDTO.model_fields)
+    assert sdk_fields <= backend_keys, f"SDK drift: {sdk_fields - backend_keys}"
+
