@@ -166,7 +166,13 @@ class LadderResult:
     mark_to_market: float | None = None
     unpriced_rows: int = 0
     var_95_1d: float | None = None
+    var_99_1d: float | None = None
+    cvar_975_1d: float | None = None
     var_observations: int = 0
+    var_method: str | None = None
+    pca_factors: list[dict[str, object]] = field(default_factory=list)
+    component_cvar_975_by_hub: dict[str, float] = field(default_factory=dict)
+    fx_correlation_included: bool = False
     warnings: list[str] = field(default_factory=list)
     #: The same warnings as stable codes with their parameters (``{"code", "params"}``), so a
     #: client says them in the reader's language; ``warnings`` keeps the English sentence.
@@ -239,7 +245,15 @@ class LadderResult:
             else round(self.mark_to_market, 2),
             "unpriced_rows": self.unpriced_rows,
             "var_95_1d": None if self.var_95_1d is None else round(self.var_95_1d, 2),
+            "var_99_1d": None if self.var_99_1d is None else round(self.var_99_1d, 2),
+            "cvar_975_1d": None if self.cvar_975_1d is None else round(self.cvar_975_1d, 2),
             "var_observations": self.var_observations,
+            "var_method": self.var_method,
+            "pca_factors": [dict(item) for item in self.pca_factors],
+            "component_cvar_975_by_hub": {
+                hub: round(val, 2) for hub, val in self.component_cvar_975_by_hub.items()
+            },
+            "fx_correlation_included": self.fx_correlation_included,
             "reporting_currency": self.reporting_currency,
             "warnings": list(self.warnings),
             "notes": [dict(item) for item in self.notes],
@@ -466,29 +480,18 @@ def mark_to_market(
     return (total if valued else None), missing
 
 
-def historical_var(
+def _historical_scenarios(
     net_mwh_by_hub: Mapping[str, float],
     daily_closes_by_hub: Mapping[str, Mapping[date, float]],
     *,
-    confidence: float = 0.95,
-    min_observations: int = VAR_MIN_OBSERVATIONS,
     fx_by_hub: Mapping[str, float] | None = None,
     contracts_by_hub: Mapping[str, Mapping[date, Contract]] | None = None,
-) -> tuple[float | None, int]:
-    """One-day historical-simulation VaR of the open position (a positive loss figure).
-
-    Each hub's closes are one product from one source (``position_inputs.hub_close_series``).
-    Uses the days on which every hub with a position has a close on that day and the day
-    before. Two closes more than ``MAX_VAR_GAP_DAYS`` apart are not a one-day move (missing
-    data), and with ``contracts_by_hub`` two closes of different contracts of a rolling
-    product are not one either (``domain.market.returns.contract_move``, the spread lab's
-    roll rule): neither pair is a scenario. Without ``fx_by_hub`` the hubs must quote in one
-    currency. Returns ``(None, n)`` with fewer than ``min_observations`` scenarios.
-    """
+) -> tuple[list[float] | None, int]:
+    """Build daily P&L scenario vector across common trading days (None if FX missing)."""
 
     hubs = [hub for hub, mwh in net_mwh_by_hub.items() if abs(mwh) > 1e-9]
     if not hubs:
-        return 0.0, 0
+        return [], 0
     if fx_by_hub is None:
         _single_currency(hubs)
     fx = {hub: 1.0 if fx_by_hub is None else fx_by_hub.get(hub) for hub in hubs}
@@ -520,11 +523,43 @@ def historical_var(
         scenarios.append(
             sum(net_mwh_by_hub[hub] * move * fx[hub] for hub, move in zip(hubs, moves, strict=True))
         )
-    if len(scenarios) < min_observations:
-        return None, len(scenarios)
+    return scenarios, len(scenarios)
+
+
+def historical_var(
+    net_mwh_by_hub: Mapping[str, float],
+    daily_closes_by_hub: Mapping[str, Mapping[date, float]],
+    *,
+    confidence: float = 0.95,
+    min_observations: int = VAR_MIN_OBSERVATIONS,
+    fx_by_hub: Mapping[str, float] | None = None,
+    contracts_by_hub: Mapping[str, Mapping[date, Contract]] | None = None,
+) -> tuple[float | None, int]:
+    """One-day historical-simulation VaR of the open position (a positive loss figure).
+
+    Each hub's closes are one product from one source (``position_inputs.hub_close_series``).
+    Uses the days on which every hub with a position has a close on that day and the day
+    before. Two closes more than ``MAX_VAR_GAP_DAYS`` apart are not a one-day move (missing
+    data), and with ``contracts_by_hub`` two closes of different contracts of a rolling
+    product are not one either (``domain.market.returns.contract_move``, the spread lab's
+    roll rule): neither pair is a scenario. Without ``fx_by_hub`` the hubs must quote in one
+    currency. Returns ``(None, n)`` with fewer than ``min_observations`` scenarios.
+    """
+
+    hubs = [hub for hub, mwh in net_mwh_by_hub.items() if abs(mwh) > 1e-9]
+    if not hubs:
+        return 0.0, 0
+    scenarios, n_obs = _historical_scenarios(
+        net_mwh_by_hub,
+        daily_closes_by_hub,
+        fx_by_hub=fx_by_hub,
+        contracts_by_hub=contracts_by_hub,
+    )
+    if scenarios is None or n_obs < min_observations:
+        return None, n_obs
     ordered_pnl = sorted(scenarios)
     index = max(0, math.floor((1 - confidence) * len(ordered_pnl)) - 1)
-    return max(0.0, -ordered_pnl[index]), len(scenarios)
+    return max(0.0, -ordered_pnl[index]), n_obs
 
 
 def ladder_report(
@@ -534,23 +569,32 @@ def ladder_report(
     horizon_end: date,
     marks: Mapping[tuple[str, str], float] | None = None,
     daily_closes_by_hub: Mapping[str, Mapping[date, float]] | None = None,
+    daily_closes_by_hub_tenor: Mapping[tuple[str, str], Mapping[date, float]] | None = None,
+    daily_fx_by_currency: Mapping[str, Mapping[date, float]] | None = None,
     fx_by_hub: Mapping[str, float] | None = None,
     reporting_currency: str | None = None,
     tenor_shocks: Mapping[tuple[str, str], float] | None = None,
     today: date | None = None,
     close_contracts_by_hub: Mapping[str, Mapping[date, Contract]] | None = None,
+    close_contracts_by_hub_tenor: (
+        Mapping[tuple[str, str], Mapping[date, Contract]] | None
+    ) = None,
     valuation: ForwardValuation | None = None,
+    ewma_lambda: float | None = 0.94,
 ) -> LadderResult:
     """The ladder, its mark-to-market and VaR, with each row's marks date and state.
 
-    With ``daily_closes_by_hub`` and ``today``, every row carries ``marks_as_of`` (its hub's
-    newest daily close, the day its marks fall back to and VaR ends on) and ``state`` by the
-    one business-day rule (``domain.monitoring.freshness.close_state``); the totals carry
-    ``marks_as_of`` and ``marks_state`` of the least current hub held, so a mark-to-market
-    or VaR on old closes says so (QA-R-07).
+    With ``daily_closes_by_hub_tenor`` (tenor-level daily closes per ``(hub, YYYY-MM)``),
+    computes Full-Curve Filtered Historical Simulation VaR (95% and 99%), CVaR (ES 97.5%),
+    3-factor Curve PCA and joint FX correlation — including portfolios with offsetting
+    calendar spreads (e.g. long Winter / short Summer at one hub).
+
+    With ``daily_closes_by_hub`` only, falls back to flat-hub historical simulation and
+    refuses VaR when a hub has offsetting delivery months (``VAR_OFFSETTING_MONTHS``).
     """
 
     from eurogas_nexus.domain.monitoring.freshness import close_state, marks_as_of
+    from eurogas_nexus.domain.risk.curve_var import CurveExposure, compute_full_curve_var
 
     rows = build_ladder(legs, horizon_start=horizon_start, horizon_end=horizon_end)
     result = LadderResult(rows=rows, reporting_currency=reporting_currency)
@@ -572,6 +616,40 @@ def ladder_report(
         result.mark_to_market, result.unpriced_rows = value, missing
         if missing:
             result.note(LEG_MONTHS_NOT_VALUED, count=missing)
+
+    if daily_closes_by_hub_tenor is not None:
+        exposures = [
+            CurveExposure(hub=row.hub, month=row.month, mwh=row.price_exposure_mwh)
+            for row in rows
+            if abs(row.price_exposure_mwh) > 1e-9
+        ]
+        curve_var = compute_full_curve_var(
+            exposures,
+            daily_closes_by_hub_tenor,
+            fx_by_hub=fx_by_hub,
+            daily_fx_by_currency=daily_fx_by_currency,
+            contracts_by_hub_tenor=close_contracts_by_hub_tenor,
+            reporting_currency=reporting_currency,
+            ewma_lambda=ewma_lambda,
+            min_observations=VAR_MIN_OBSERVATIONS,
+            max_gap_days=MAX_VAR_GAP_DAYS,
+        )
+        result.var_95_1d = curve_var.var_95_1d
+        result.var_99_1d = curve_var.var_99_1d
+        result.cvar_975_1d = curve_var.cvar_975_1d
+        result.var_observations = curve_var.observations
+        result.var_method = curve_var.method
+        result.pca_factors = [item.as_dict() for item in curve_var.pca_factors]
+        result.component_cvar_975_by_hub = dict(curve_var.component_cvar_975_by_hub)
+        result.fx_correlation_included = curve_var.fx_correlation_included
+        if result.var_95_1d is None:
+            result.note(
+                VAR_SHORT_HISTORY,
+                count=result.var_observations,
+                minimum=VAR_MIN_OBSERVATIONS,
+            )
+        return result
+
     if daily_closes_by_hub is not None:
         net_by_hub: dict[str, float] = {}
         long_hubs: set[str] = set()
@@ -588,16 +666,35 @@ def ladder_report(
             hubs = ", ".join(sorted(offsetting_hubs))
             result.note(VAR_OFFSETTING_MONTHS, hubs=hubs)
             return result
-        result.var_95_1d, result.var_observations = historical_var(
+        held_hubs = [hub for hub, mwh in net_by_hub.items() if abs(mwh) > 1e-9]
+        if not held_hubs:
+            result.var_95_1d = 0.0
+            result.var_99_1d = 0.0
+            result.cvar_975_1d = 0.0
+            result.var_observations = 0
+            result.var_method = "hs_flat_hub"
+            return result
+        scenarios, n_obs = _historical_scenarios(
             net_by_hub,
             daily_closes_by_hub,
             fx_by_hub=fx_by_hub,
             contracts_by_hub=close_contracts_by_hub,
         )
-        if result.var_95_1d is None:
+        result.var_observations = n_obs
+        result.var_method = "hs_flat_hub"
+        if scenarios is None or n_obs < VAR_MIN_OBSERVATIONS:
+            result.var_95_1d = None
             result.note(
                 VAR_SHORT_HISTORY,
                 count=result.var_observations,
                 minimum=VAR_MIN_OBSERVATIONS,
             )
+        else:
+            ordered_pnl = sorted(scenarios)
+            idx_95 = max(0, math.floor(0.05 * n_obs) - 1)
+            idx_99 = max(0, math.floor(0.01 * n_obs) - 1)
+            tail_975 = max(1, math.ceil(0.025 * n_obs))
+            result.var_95_1d = max(0.0, -ordered_pnl[idx_95])
+            result.var_99_1d = max(0.0, -ordered_pnl[idx_99])
+            result.cvar_975_1d = max(0.0, -sum(ordered_pnl[:tail_975]) / tail_975)
     return result
