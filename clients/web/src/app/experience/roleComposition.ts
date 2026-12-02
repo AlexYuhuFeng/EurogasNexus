@@ -201,7 +201,7 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   compliance: {
     id: "compliance",
     landing: task("deals", "review"),
-    shortlist: [task("deals", "review"), task("deals", "contracts"), task("research", "reports")],
+    shortlist: [task("deals", "review"), task("deals", "contracts"), task("research", "reports"), page("access")],
     panels: {},
     todayRows: ["needs_me", "market"],
     stripAudience: "compliance",
@@ -387,6 +387,7 @@ export function placeVisible(ref: PlaceRef, user: CurrentUserDTO | null | undefi
     return modeTask !== null && modeTaskVisible(modeTask, user);
   }
   if (ref.page === "settings" || ref.page === "manual" || ref.page === "glossary") return true;
+  if (ref.page === "access" && hasPermission(user, "audit.read")) return true;
   // Administration pages: only for an identity with an administration capability.
   return compositionSeesAdministration(compositionFromProfile(user?.experience));
 }

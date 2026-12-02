@@ -76,6 +76,7 @@ class Capability(StrEnum):
     PROVIDER_CERTIFICATION_MANAGE = "provider.certification.manage"
 
     GAS_DAY_RECORD = "gas_day.record"
+    SCHEDULING_OPTIMIZE = "scheduling.optimize"
 
     RUNTIME_READ = "runtime.read"
 
@@ -109,6 +110,7 @@ CAPABILITY_PERMISSIONS: dict[Capability, frozenset[Permission]] = {
     Capability.PROVIDER_CREDENTIAL_MANAGE: frozenset({Permission.SOURCE_CREDENTIALS_WRITE}),
     Capability.PROVIDER_CERTIFICATION_MANAGE: frozenset({Permission.SOURCE_CERTIFICATION_MANAGE}),
     Capability.GAS_DAY_RECORD: frozenset({Permission.GAS_DAY_RECORD}),
+    Capability.SCHEDULING_OPTIMIZE: frozenset({Permission.SCHEDULING_OPTIMIZE}),
     Capability.RUNTIME_READ: frozenset({Permission.RUNTIME_READ}),
     Capability.ACCESS_READ: frozenset({Permission.IDENTITY_READ}),
     Capability.ACCESS_MANAGE: frozenset({Permission.IDENTITY_MANAGE}),
@@ -126,6 +128,7 @@ COMMERCIAL_CAPABILITIES: frozenset[Capability] = frozenset(
         Capability.PORTFOLIO_READ,
         Capability.PORTFOLIO_ASSUMPTION_WRITE,
         Capability.GAS_DAY_RECORD,
+        Capability.SCHEDULING_OPTIMIZE,
         Capability.SCENARIO_DESIGN,
         Capability.OPTIMIZATION_RUN,
         Capability.DECISION_EVIDENCE_READ,
@@ -273,6 +276,7 @@ ASSIGNMENT_HOME: dict[FunctionalAssignment, tuple[str, str]] = {
 
 #: Home-office codes and their local time zone (display only today).
 OFFICE_TIME_ZONES: dict[str, str] = {
+    "EU": "Europe/Amsterdam",
     "UK": "Europe/London",
     "CA": "America/Toronto",
     "SG": "Asia/Singapore",

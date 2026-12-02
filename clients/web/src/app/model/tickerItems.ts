@@ -1247,10 +1247,18 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
   };
 }
 
-const ROLE_RANK: Record<string, number> = { VIEWER: 0, SCHEDULER: 1, REVIEWER: 2, ANALYST: 3, OPERATOR: 4, ADMIN: 5 };
+const ROLE_RANK: Record<string, number> = {
+  VIEWER: 0,
+  SCHEDULER: 1,
+  REVIEWER: 2,
+  RESEARCHER: 3,
+  ANALYST: 4,
+  OPERATOR: 5,
+  ADMIN: 6,
+};
 
 /**
- * Whether the person may acknowledge an alert: the governed write's own rule (ANALYST floor,
+ * Whether the person may acknowledge an alert: the governed write's own rule (RESEARCHER floor,
  * inside the commercial-data boundary; `security/permissions.py`). Offered only then (D5); the
  * server decides regardless.
  */
@@ -1259,5 +1267,5 @@ export function canAcknowledgeAlerts(user: CurrentUserDTO | null | undefined): b
   const commercial = user.experience ? user.experience.commercial_capabilities.length > 0 : (user.roles ?? [user.role]).some((role) => role !== "ADMIN");
   if (!commercial) return false;
   const roles = user.roles?.length ? user.roles : [user.role];
-  return roles.some((role) => (ROLE_RANK[String(role).toUpperCase()] ?? -1) >= ROLE_RANK.ANALYST);
+  return roles.some((role) => (ROLE_RANK[String(role).toUpperCase()] ?? -1) >= ROLE_RANK.RESEARCHER);
 }

@@ -52,7 +52,7 @@ EXPECTED: dict[str, dict[str, bool]] = {
     "tester": {"market": True, "book_write": True, "review_record": True, "admin": True},
     "demo.trader": {"market": True, "book_write": True, "review_record": False, "admin": False},
     "demo.nl.trader": {"market": True, "book_write": True, "review_record": False, "admin": False},
-    "demo.analyst": {"market": True, "book_write": True, "review_record": False, "admin": False},
+    "demo.analyst": {"market": True, "book_write": False, "review_record": False, "admin": False},
     "demo.risk": {"market": True, "book_write": False, "review_record": True, "admin": False},
     "demo.manager": {"market": True, "book_write": False, "review_record": True, "admin": False},
     "demo.finance": {"market": True, "book_write": False, "review_record": False, "admin": False},

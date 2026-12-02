@@ -51,6 +51,19 @@ def risk_function_refusal(identity: Any, *, what: str) -> dict[str, str] | None:
                 f"identity also holds {', '.join(front)}. Sign in with a risk identity."
             ),
         }
+    functions = {
+        str(fn).strip().upper()
+        for fn in (getattr(identity, "job_functions", ()) or ())
+        if str(fn).strip()
+    }
+    if functions and "LEGAL_COMPLIANCE" in functions and "RISK_MANAGER" not in functions:
+        return {
+            "code": "risk_function_required",
+            "message": (
+                f"{what} are maintained by market/credit risk, not legal & compliance. "
+                "Compliance reviews contracts and audit records without altering risk limits."
+            ),
+        }
     return None
 
 

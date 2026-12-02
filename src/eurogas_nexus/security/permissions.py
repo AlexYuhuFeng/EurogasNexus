@@ -271,9 +271,9 @@ ROUTE_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     # produces a schedule), while reading the declaration that the assessment is measured against
     # keeps the READ floor - a trader must be able to see the deadline being traded against.
     ("/api/optimization/nomination-windows", Permission.READ),
-    # What Planning starts from: the book's contracts (portfolio scope and portfolio.read apply
-    # in the route), the declared windows and the storage masters. A read; nothing is submitted.
-    ("/api/optimization/planning-inputs", Permission.GOVERNED),
+    # What Planning starts from: the book's contracts (portfolio scope and scheduling.optimize
+    # apply in the route), the declared windows and the storage masters. A read; nothing is sent.
+    ("/api/optimization/planning-inputs", Permission.WRITE),
     ("/api/route-cost/tso-tariffs", Permission.READ),
     # TAR-1: public tariff versions, their publishers and capacity windows (reference data).
     ("/api/tariffs", Permission.READ),
@@ -506,11 +506,11 @@ METHOD_ROUTE_PERMISSIONS: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/api/functional-runs/{run_id}/replay", Permission.GOVERNED),
     ("POST", "/api/optimization/capacity", Permission.GOVERNED),
     ("POST", "/api/optimization/contracts", Permission.GOVERNED),
-    ("POST", "/api/optimization/nomination-window", Permission.GOVERNED),
+    ("POST", "/api/optimization/nomination-window", Permission.WRITE),
     ("POST", "/api/optimization/portfolio-network", Permission.GOVERNED),
     ("POST", "/api/optimization/resource-pool", Permission.GOVERNED),
     ("POST", "/api/optimization/route", Permission.GOVERNED),
-    ("POST", "/api/optimization/storage-dispatch", Permission.GOVERNED),
+    ("POST", "/api/optimization/storage-dispatch", Permission.WRITE),
     ("POST", "/api/research/allocation", Permission.GOVERNED),
     ("POST", "/api/research/backtest", Permission.GOVERNED),
     ("POST", "/api/research/capacity-billing", Permission.GOVERNED),
@@ -556,11 +556,11 @@ PERMISSION_ENFORCEMENT: dict[Permission, EnforcementStatus] = {
 ROLE_REQUIREMENTS: dict[Permission, str] = {
     Permission.PUBLIC: "VIEWER",
     Permission.READ: "VIEWER",
-    # Records desk status (the gas-day nomination and terminal steps). The gate admits a
-    # scheduler; the handler requires ``gas_day.record`` (SCHEDULER, ANALYST). Without this
-    # entry every such route answered 500 (persona review B2).
+    # Records desk status (the gas-day nomination and terminal steps) and runs
+    # scheduling/storage planning assessments. The gate admits a scheduler; each
+    # handler enforces ``gas_day.record``, ``scheduling.optimize``, or ``portfolio.write``.
     Permission.WRITE: "SCHEDULER",
-    Permission.GOVERNED: "ANALYST",
+    Permission.GOVERNED: "RESEARCHER",
     Permission.REVIEW: "REVIEWER",
     Permission.OPERATOR: "OPERATOR",
     Permission.ADMIN: "ADMIN",

@@ -166,17 +166,17 @@ password:
 
 | User name | Role | Job functions | Shows |
 |---|---|---|---|
-| `tester` | ADMIN, ANALYST, OPERATOR, REVIEWER | all | everything |
+| `tester` | ADMIN, ANALYST, OPERATOR, RESEARCHER, REVIEWER | all | everything |
 | `demo.trader` | ANALYST | Trader 1 (European gas & LNG desk) | desk, deals, European pipe & LNG books |
 | `demo.nl.trader` | ANALYST | Trader 2 (European gas & LNG desk) | desk, deals, European pipe & LNG books |
-| `demo.analyst` | ANALYST | HQ business analyst, quant researcher | research |
+| `demo.analyst` | RESEARCHER | HQ business analyst, quant researcher | research, spreads, models, reports (read/compute-only; no deal/contract writes) |
 | `demo.risk` | REVIEWER | Risk manager | limits, review; can change credit lines |
-| `demo.manager` | REVIEWER | Trader lead, management, reviewer | overview, review, all books |
+| `demo.manager` | RESEARCHER, REVIEWER | Trader lead, management, reviewer | overview, review, what-if scenarios, all books (no deal/contract writes) |
 | `demo.finance` | VIEWER | Finance and settlement | read-only book views |
-| `demo.compliance` | REVIEWER | Legal and compliance | review, decision record |
+| `demo.compliance` | REVIEWER | Legal and compliance | review, decision record, read-only audit log (`PERM:audit.read`); cannot change credit lines |
 | `demo.ops` | OPERATOR | Data operator | Source centre, ingestion runs |
 | `demo.originator` | ANALYST | Originator | deals: evaluate, routes and cargo bids, contracts |
-| `demo.operations` | SCHEDULER | Operations (deliveries, scheduling) | delivery, nomination deadlines, outages; records nomination and terminal-step status (nothing is sent) |
+| `demo.operations` | SCHEDULER | Operations (deliveries, scheduling) | delivery, nomination/storage planning (`scheduling.optimize`), outages; records nomination and terminal-step status (nothing is sent) |
 | `demo.admin` | ADMIN | Platform administrator | users, keys, audit; no commercial data, by design |
 
 Every feature works, writes included (contracts, scenarios, optimisation, reviews, limits,
@@ -207,11 +207,11 @@ EUROGAS_NEXUS_DEMO_TEST_ACCOUNTS=test_trader:12345678,test_nl_trader:12345678,te
 |---|---|---|
 | `test_trader` | `demo.trader` | ANALYST, Trader 1 (European Gas & LNG) |
 | `test_nl_trader` | `demo.nl.trader` | ANALYST, Trader 2 (European Gas & LNG) |
-| `test_analyst` | `demo.analyst` | ANALYST |
+| `test_analyst` | `demo.analyst` | RESEARCHER |
 | `test_risk` | `demo.risk` | REVIEWER, Risk manager |
-| `test_manager` | `demo.manager` | REVIEWER |
+| `test_manager` | `demo.manager` | RESEARCHER, REVIEWER |
 | `test_finance` | `demo.finance` | VIEWER |
-| `test_compliance` | `demo.compliance` | REVIEWER |
+| `test_compliance` | `demo.compliance` | REVIEWER (+ `PERM:audit.read`) |
 | `test_ops` | `demo.ops` | OPERATOR |
 | `test_admin` | `demo.admin` | ADMIN (only because the entry says `:admin`) |
 

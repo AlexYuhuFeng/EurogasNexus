@@ -66,8 +66,12 @@ def test_unknown_path_raises() -> None:
 def test_role_requirements_are_declared_per_permission() -> None:
     assert role_for_permission(Permission.PUBLIC) == "VIEWER"
     assert role_for_permission(Permission.READ) == "VIEWER"
-    assert role_for_permission(Permission.GOVERNED) == "ANALYST"
+    assert role_for_permission(Permission.WRITE) == "SCHEDULER"
+    assert role_for_permission(Permission.GOVERNED) == "RESEARCHER"
     assert role_for_permission(Permission.OPERATOR) == "OPERATOR"
+    assert permission_for_path("/api/optimization/planning-inputs", "GET") is Permission.WRITE
+    assert permission_for_path("/api/optimization/nomination-window", "POST") is Permission.WRITE
+    assert permission_for_path("/api/optimization/storage-dispatch", "POST") is Permission.WRITE
 
 
 def test_operator_permission_documents_planned_enforcement() -> None:

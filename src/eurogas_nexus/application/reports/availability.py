@@ -47,12 +47,14 @@ def _role_ok(principal) -> tuple[bool, str]:
     from eurogas_nexus.security.identity import role_allows
 
     role = getattr(principal, "role", "VIEWER")
-    if role_allows(role, "ANALYST"):
+    if role_allows(role, "RESEARCHER"):
         return True, ""
-    return False, T(f"Generating a report needs the analyst role; your role is "
-                    f"{str(role).lower()}. Ask an administrator, or open a stored report.",
-                    f"生成报告需要分析师角色；您的角色为 {str(role).lower()}。请联系管理员，"
-                    "或打开已存报告。")
+    return False, T(
+        f"Generating a report needs the researcher or analyst role; your role is "
+        f"{str(role).lower()}. Ask an administrator, or open a stored report.",
+        f"生成报告需要研究员或分析师角色；您的角色为 {str(role).lower()}。"
+        "请联系管理员，或打开已存报告。",
+    )
 
 
 def probe_sections(session, caller: Caller, now: datetime,

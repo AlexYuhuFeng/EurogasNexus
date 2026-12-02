@@ -751,7 +751,26 @@ def put_lng_terminal_terms(
 
     from eurogas_nexus.db.models import LngTerminalTermsRecord
     from eurogas_nexus.domain.ontology.markets import find_market
+    from eurogas_nexus.security.authorization import Permission as FinePermission
+    from eurogas_nexus.security.authorization import authorize, effective_roles
+    from eurogas_nexus.security.identity import Role
 
+    principal = getattr(request.state, "identity", None)
+    if (
+        principal is not None
+        and getattr(principal, "auth_method", "") != "legacy_public_token"
+        and not (
+            authorize(principal, FinePermission.PORTFOLIO_WRITE).allowed
+            or Role.OPERATOR in effective_roles(principal)
+        )
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "permission_denied",
+                "permission": FinePermission.PORTFOLIO_WRITE.value,
+            },
+        )
     if not terminal_id or len(terminal_id) > 64:
         raise HTTPException(status_code=422, detail={"code": "terminal_id_invalid"})
     values = body.model_dump()

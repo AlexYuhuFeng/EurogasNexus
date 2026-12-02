@@ -481,9 +481,34 @@ def optimize_contracts(body: ContractOptimizationRequest) -> dict:
     )
 
 
+def _require_scheduling_optimize(request: Request) -> None:
+    """Require ``scheduling.optimize`` for authenticated human/identity callers.
+
+    Legacy compatibility service-token callers keep their historical OPERATOR reach;
+    DB-backed or session identities must hold ``scheduling.optimize`` (SCHEDULER,
+    RESEARCHER or ANALYST).
+    """
+
+    from eurogas_nexus.security.authorization import Permission, authorize
+
+    principal = getattr(request.state, "identity", None)
+    if principal is None or getattr(principal, "auth_method", "") == "legacy_public_token":
+        return
+    if not authorize(principal, Permission.SCHEDULING_OPTIMIZE).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "permission_denied",
+                "permission": Permission.SCHEDULING_OPTIMIZE.value,
+            },
+        )
+
+
 @router.post("/storage-dispatch")
 @states_manual_inputs(include=("facility", "periods", "inventory_step_mwh"))
-def optimize_storage_dispatch(body: StorageDispatchOptimizationRequest) -> dict:
+def optimize_storage_dispatch(
+    body: StorageDispatchOptimizationRequest, request: Request
+) -> dict:
     """Assess multi-period storage inject/withdraw/hold dispatch.
 
     Assessment only: this endpoint never submits a storage booking or
@@ -491,6 +516,7 @@ def optimize_storage_dispatch(body: StorageDispatchOptimizationRequest) -> dict:
     and price inputs are delivered.
     """
 
+    _require_scheduling_optimize(request)
     if body.decision_context == "RUNTIME_DECISION":
         return _runtime_storage_dispatch(body)
     if body.facility is None or not body.periods:
@@ -527,7 +553,9 @@ def optimize_storage_dispatch(body: StorageDispatchOptimizationRequest) -> dict:
 
 
 @router.post("/nomination-window")
-def optimize_nomination_window(body: NominationWindowOptimizationRequest) -> dict:
+def optimize_nomination_window(
+    body: NominationWindowOptimizationRequest, request: Request
+) -> dict:
     """Assess nomination/renomination windows against submitted instructions.
 
     Assessment only: this endpoint returns accepted/adjusted quantities and
@@ -535,6 +563,7 @@ def optimize_nomination_window(body: NominationWindowOptimizationRequest) -> dic
     nomination windows are delivered.
     """
 
+    _require_scheduling_optimize(request)
     if body.decision_context == "RUNTIME_DECISION":
         return _runtime_nomination_window(body)
     from eurogas_nexus.optimization.nomination import (
@@ -923,6 +952,7 @@ def get_planning_inputs(
             status_code=403,
             detail={"code": "permission_denied", "permission": Permission.PORTFOLIO_READ.value},
         )
+    _require_scheduling_optimize(request)
     target_day = gas_day or date.fromisoformat(gas_day_label(datetime.now(UTC)))
     if not _db_is_configured():
         raise HTTPException(status_code=503, detail={"code": "runtime_db_not_configured"})
