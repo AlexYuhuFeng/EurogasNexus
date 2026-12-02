@@ -145,6 +145,10 @@ class MemoryCache:
     def ping(self) -> bool:
         return True
 
+    def publish(self, channel: str, message: bytes) -> bool:
+        """Best-effort publish (no-op for single-process MemoryCache)."""
+        return False
+
     def clear(self) -> None:
         with self._lock:
             self._values.clear()
@@ -234,6 +238,21 @@ class ValkeyCache:
             return bool(self._call(lambda client: client.ping()))
         except SharedCacheUnavailable:
             return False
+
+    def publish(self, channel: str, message: bytes) -> bool:
+        """Best-effort PubSub wake signal across sibling API workers (ADR Decision 42)."""
+        try:
+            self._call(lambda client: client.publish(KEY_PREFIX + channel, message))
+            return True
+        except SharedCacheUnavailable:
+            return False
+
+    def open_pubsub(self, channel: str):
+        """Return a subscribed Valkey PubSub handle for ``KEY_PREFIX + channel``."""
+        client = self._connection()
+        ps = client.pubsub(ignore_subscribe_messages=True)
+        ps.subscribe(KEY_PREFIX + channel)
+        return ps
 
 
 def configured_url(environ: Mapping[str, str] | None = None) -> str | None:

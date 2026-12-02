@@ -128,3 +128,13 @@ bundle it in an image or installer; a vendor-hosted offering with it needs the "
 term in its contract. This is an engineering reading of the licence text, not legal advice: the
 owner's counsel should confirm it before any vendor-hosted offering uses TimescaleDB.
 
+
+## Optimization solver and numerical core (2026-12-02, ADR Decision 42)
+
+Deterministic LP/MILP optimization and numerical computations use `highspy` (HiGHS 1.16, MIT)
+and `numpy` 2.4.6 (BSD-3-Clause, with PEP 639 `License-Expression` metadata; see
+`docs/architecture/decisions/2026-12-02-highs-lp-and-hotpath-acceleration.md`). Both packages
+pull zero additional transitive dependencies, permit proprietary commercial use and
+redistribution with notices kept, ship PEP 639 license texts in their wheels, and are hash-pinned
+in `requirements-runtime.lock` and `requirements.lock`. Both remain backend-only and are never
+added to the web or desktop client bundles.

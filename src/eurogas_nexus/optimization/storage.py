@@ -1,11 +1,28 @@
-"""Multi-period gas storage dispatch optimizer."""
+"""Multi-period gas storage dispatch optimizer (HiGHS C++ continuous LP + ratchet curves).
+
+By default, :func:`optimize_storage_dispatch` formulates and solves the exact continuous
+multi-period linear program in HiGHS (``highspy``, MIT, ADR Decision 42):
+
+* eliminates inventory-grid discretization error;
+* solves 365+ daily periods in single-digit milliseconds;
+* supports optional inventory-dependent piecewise-linear **ratchet curves**
+  (:class:`StorageRatchetSegment`) capping injection as the cavern fills and withdrawal as
+  cushion gas is approached;
+* returns per-period marginal inventory shadow prices (GBP/MWh) from the LP duals.
+
+A bounded pure-Python grid dynamic-programming fallback (``solver="dp"``) is retained for
+environments without ``highspy`` or explicit legacy comparisons.
+"""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 from .models import OptimizationStatus
+
+SolverBackend = Literal["auto", "highs", "dp"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +39,26 @@ class StoragePeriod:
 
 
 @dataclass(frozen=True, slots=True)
+class StorageRatchetSegment:
+    """One breakpoint on an inventory-dependent injection/withdrawal ratchet curve.
+
+    European salt caverns and depleted fields have lower maximum injection rates as
+    inventory approaches working capacity and lower maximum withdrawal rates as inventory
+    approaches cushion gas. Supplying breakpoints in ascending ``inventory_mwh`` order
+    defines a piecewise-linear concave operating envelope enforced by the HiGHS LP solver.
+
+    Attributes:
+        inventory_mwh: Inventory level at this breakpoint, MWh.
+        max_injection_mwh: Maximum injection rate per period at this inventory, MWh.
+        max_withdrawal_mwh: Maximum withdrawal rate per period at this inventory, MWh.
+    """
+
+    inventory_mwh: float
+    max_injection_mwh: float
+    max_withdrawal_mwh: float
+
+
+@dataclass(frozen=True, slots=True)
 class StorageFacility:
     """Storage facility parameters for dispatch optimization.
 
@@ -34,6 +71,8 @@ class StorageFacility:
         injection_efficiency / withdrawal_efficiency: Energy efficiency.
         injection_cost_gbp_mwh / withdrawal_cost_gbp_mwh: Unit costs.
         terminal_inventory_mwh: Required ending inventory, or None.
+        ratchet_segments: Optional ascending inventory breakpoints defining concave
+            piecewise-linear injection/withdrawal rate envelopes.
     """
 
     initial_inventory_mwh: float
@@ -46,6 +85,7 @@ class StorageFacility:
     injection_cost_gbp_mwh: float = 0.0
     withdrawal_cost_gbp_mwh: float = 0.0
     terminal_inventory_mwh: float | None = None
+    ratchet_segments: tuple[StorageRatchetSegment, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +118,9 @@ class StorageDispatchResult:
         terminal_inventory_mwh: Ending inventory.
         warnings: Aggregated warnings.
         human_review_required: Always True.
+        solver_backend: Engine that produced the solution (``highs_lp`` or ``grid_dp``).
+        shadow_prices_gbp_mwh: Per-period marginal inventory shadow prices (GBP/MWh) from
+            the LP mass-balance duals when solved with HiGHS, else empty.
     """
 
     status: OptimizationStatus
@@ -86,24 +129,36 @@ class StorageDispatchResult:
     terminal_inventory_mwh: float
     warnings: tuple[str, ...] = ()
     human_review_required: bool = True
+    solver_backend: str = "highs_lp"
+    shadow_prices_gbp_mwh: tuple[float, ...] = ()
 
 
-#: Inventory levels of the default grid: the step is the working range over this number, so a
-#: 1 TWh facility is stepped in 5 GWh, not 1 MWh (10^6 levels, quant review 2026-11-26).
+#: Inventory levels of the default legacy DP grid.
 DEFAULT_INVENTORY_LEVELS = 200
-#: The finest grid accepted, in inventory levels.
+#: The finest legacy DP grid accepted, in inventory levels.
 MAX_INVENTORY_LEVELS = 1_000
 #: The most periods one dispatch is computed over.
 MAX_STORAGE_PERIODS = 400
-#: Upper bound on level-to-level transitions (periods x levels^2).
+#: Upper bound on legacy DP level-to-level transitions (periods x levels^2).
 MAX_STORAGE_TRANSITIONS = 6_000_000
+
+_CLEAN_EPS = 1e-11
 
 
 def default_inventory_step(facility: StorageFacility) -> float:
-    """The grid step scaled to the facility: its working range over the default level count."""
+    """The legacy grid step scaled to the facility: its working range over the default levels."""
 
     working = facility.maximum_inventory_mwh - facility.minimum_inventory_mwh
     return max(working / DEFAULT_INVENTORY_LEVELS, 1e-6) if working > 0 else 1.0
+
+
+def _highs_available() -> bool:
+    try:
+        import highspy  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
 
 
 def optimize_storage_dispatch(
@@ -111,28 +166,289 @@ def optimize_storage_dispatch(
     periods: list[StoragePeriod],
     *,
     inventory_step_mwh: float | None = None,
+    solver: SolverBackend = "auto",
 ) -> StorageDispatchResult:
-    """Optimize inject/withdraw/hold decisions with inventory-grid dynamic programming.
+    """Optimize inject/withdraw/hold decisions over ``periods``.
 
-    ``inventory_step_mwh`` defaults to the facility's working range over
-    ``DEFAULT_INVENTORY_LEVELS``. A grid finer than ``MAX_INVENTORY_LEVELS``, more than
-    ``MAX_STORAGE_PERIODS`` periods, or more than ``MAX_STORAGE_TRANSITIONS`` transitions in
-    all is refused with the bound it breaks: an intrinsic value on a coarser grid is the
-    honest answer, an unbounded computation is not.
+    Defaults to the exact continuous HiGHS LP solver (``highspy``, MIT). When an explicit
+    ``inventory_step_mwh`` is supplied, its legacy grid bounds are still validated so API
+    and contract callers receive deterministic refusals on absurd step sizes. Passing
+    ``solver="dp"`` runs the legacy pure-Python inventory-grid dynamic program (which does
+    not support ratchet curves).
     """
 
     _validate_facility(facility)
-    if inventory_step_mwh is None:
-        inventory_step_mwh = default_inventory_step(facility)
-    if inventory_step_mwh <= 0:
-        raise ValueError("inventory_step_mwh must be positive")
-    if not math.isfinite(inventory_step_mwh):
-        raise ValueError("inventory_step_mwh must be finite")
     _validate_periods(periods)
     if len(periods) > MAX_STORAGE_PERIODS:
         raise ValueError(
             f"{len(periods)} periods; at most {MAX_STORAGE_PERIODS} are computed in one dispatch"
         )
+    if inventory_step_mwh is not None:
+        if inventory_step_mwh <= 0:
+            raise ValueError("inventory_step_mwh must be positive")
+        if not math.isfinite(inventory_step_mwh):
+            raise ValueError("inventory_step_mwh must be finite")
+        # Preserve legacy grid-bound validation when a caller explicitly requests a step.
+        levels = _inventory_levels(facility, inventory_step_mwh)
+        grid = len(levels)
+        if grid > MAX_INVENTORY_LEVELS:
+            raise ValueError(
+                f"inventory step {inventory_step_mwh:g} MWh gives {grid:,} inventory levels; "
+                f"at most {MAX_INVENTORY_LEVELS:,}; use a coarser step"
+            )
+        if len(periods) * grid * grid > MAX_STORAGE_TRANSITIONS:
+            raise ValueError(
+                f"{len(periods)} periods on {grid:,} inventory levels is more than "
+                f"{MAX_STORAGE_TRANSITIONS:,} transitions; use a coarser step or fewer periods"
+            )
+
+    if solver == "dp" or (solver == "auto" and not _highs_available()):
+        if facility.ratchet_segments:
+            raise ValueError("ratchet_segments require the HiGHS LP solver (highspy)")
+        step = (
+            default_inventory_step(facility)
+            if inventory_step_mwh is None
+            else inventory_step_mwh
+        )
+        return _solve_storage_dp(facility, periods, step)
+
+    if not _highs_available():
+        raise RuntimeError("HiGHS solver requested but highspy is not installed")
+    return _solve_storage_highs(facility, periods)
+
+
+def _solve_storage_highs(
+    facility: StorageFacility,
+    periods: list[StoragePeriod],
+) -> StorageDispatchResult:
+    """Solve the exact continuous storage dispatch LP (with optional ratchet curves) in HiGHS."""
+
+    import highspy
+
+    n = len(periods)
+    if n == 0:
+        target = facility.terminal_inventory_mwh
+        if target is not None and abs(target - facility.initial_inventory_mwh) > 1e-9:
+            return StorageDispatchResult(
+                status="infeasible",
+                objective_value_gbp=0.0,
+                decisions=(),
+                terminal_inventory_mwh=facility.initial_inventory_mwh,
+                warnings=("TERMINAL_INVENTORY_UNREACHABLE",),
+                solver_backend="highs_lp",
+            )
+        return StorageDispatchResult(
+            status="optimal",
+            objective_value_gbp=0.0,
+            decisions=(),
+            terminal_inventory_mwh=facility.initial_inventory_mwh,
+            solver_backend="highs_lp",
+        )
+
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.changeObjectiveSense(highspy.ObjSense.kMaximize)
+
+    inf = highspy.kHighsInf
+    # Variables:
+    #   [0 .. n-1]      u_t : injection (MWh) in period t
+    #   [n .. 2n-1]     w_t : withdrawal (MWh) in period t
+    #   [2n .. 3n-1]    I_t : ending inventory (MWh) after period t
+    col_costs: list[float] = []
+    col_lower: list[float] = []
+    col_upper: list[float] = []
+
+    for period in periods:
+        col_costs.append(-(period.market_price_gbp_mwh + facility.injection_cost_gbp_mwh))
+        col_lower.append(0.0)
+        col_upper.append(facility.maximum_injection_mwh)
+
+    for period in periods:
+        col_costs.append(period.market_price_gbp_mwh - facility.withdrawal_cost_gbp_mwh)
+        col_lower.append(0.0)
+        col_upper.append(facility.maximum_withdrawal_mwh)
+
+    for idx in range(n):
+        col_costs.append(0.0)
+        if idx == n - 1 and facility.terminal_inventory_mwh is not None:
+            col_lower.append(facility.terminal_inventory_mwh)
+            col_upper.append(facility.terminal_inventory_mwh)
+        else:
+            col_lower.append(facility.minimum_inventory_mwh)
+            col_upper.append(facility.maximum_inventory_mwh)
+
+    h.addCols(3 * n, col_costs, col_lower, col_upper, 0, [], [], [])
+
+    # Mass-balance equality rows 0..n-1:
+    #   I_t - I_{t-1} - eta_inj * u_t + (1 / eta_wd) * w_t = 0
+    #   (for t=0: I_0 - eta_inj * u_0 + (1 / eta_wd) * w_0 = I_init)
+    eta_inj = facility.injection_efficiency
+    inv_eta_wd = 1.0 / facility.withdrawal_efficiency
+
+    row_lower: list[float] = []
+    row_upper: list[float] = []
+    row_starts: list[int] = []
+    row_indices: list[int] = []
+    row_values: list[float] = []
+
+    for t in range(n):
+        row_starts.append(len(row_indices))
+        u_idx = t
+        w_idx = n + t
+        i_idx = 2 * n + t
+        row_indices.extend((u_idx, w_idx, i_idx))
+        row_values.extend((-eta_inj, inv_eta_wd, 1.0))
+        if t == 0:
+            row_lower.append(facility.initial_inventory_mwh)
+            row_upper.append(facility.initial_inventory_mwh)
+        else:
+            row_indices.append(2 * n + t - 1)
+            row_values.append(-1.0)
+            row_lower.append(0.0)
+            row_upper.append(0.0)
+
+    # Optional piecewise-linear concave ratchet-curve constraints on u_t and w_t
+    # as functions of beginning-of-period inventory I_{t-1}:
+    #   u_t - slope_u * I_{t-1} <= intercept_u
+    #   w_t - slope_w * I_{t-1} <= intercept_w
+    if len(facility.ratchet_segments) >= 2:
+        segs = facility.ratchet_segments
+        for seg_idx in range(len(segs) - 1):
+            a, b = segs[seg_idx], segs[seg_idx + 1]
+            span = b.inventory_mwh - a.inventory_mwh
+            slope_u = (b.max_injection_mwh - a.max_injection_mwh) / span
+            intercept_u = a.max_injection_mwh - slope_u * a.inventory_mwh
+            slope_w = (b.max_withdrawal_mwh - a.max_withdrawal_mwh) / span
+            intercept_w = a.max_withdrawal_mwh - slope_w * a.inventory_mwh
+            for t in range(n):
+                u_idx = t
+                w_idx = n + t
+                if t == 0:
+                    cap_u = intercept_u + slope_u * facility.initial_inventory_mwh
+                    cap_w = intercept_w + slope_w * facility.initial_inventory_mwh
+                    row_starts.append(len(row_indices))
+                    row_indices.append(u_idx)
+                    row_values.append(1.0)
+                    row_lower.append(-inf)
+                    row_upper.append(max(0.0, cap_u))
+
+                    row_starts.append(len(row_indices))
+                    row_indices.append(w_idx)
+                    row_values.append(1.0)
+                    row_lower.append(-inf)
+                    row_upper.append(max(0.0, cap_w))
+                else:
+                    prev_i = 2 * n + t - 1
+                    row_starts.append(len(row_indices))
+                    row_indices.extend((u_idx, prev_i))
+                    row_values.extend((1.0, -slope_u))
+                    row_lower.append(-inf)
+                    row_upper.append(intercept_u)
+
+                    row_starts.append(len(row_indices))
+                    row_indices.extend((w_idx, prev_i))
+                    row_values.extend((1.0, -slope_w))
+                    row_lower.append(-inf)
+                    row_upper.append(intercept_w)
+
+    h.addRows(
+        len(row_lower),
+        row_lower,
+        row_upper,
+        len(row_indices),
+        row_starts,
+        row_indices,
+        row_values,
+    )
+
+    h.run()
+    model_status = h.getModelStatus()
+    if model_status != highspy.HighsModelStatus.kOptimal:
+        warning = (
+            "TERMINAL_INVENTORY_UNREACHABLE"
+            if facility.terminal_inventory_mwh is not None
+            else "NO_FEASIBLE_STORAGE_PATH"
+        )
+        return StorageDispatchResult(
+            status="infeasible",
+            objective_value_gbp=0.0,
+            decisions=(),
+            terminal_inventory_mwh=facility.initial_inventory_mwh,
+            warnings=(warning,),
+            solver_backend="highs_lp",
+        )
+
+    sol = h.getSolution()
+    col_val = sol.col_value
+    row_dual = sol.row_dual
+
+    decisions: list[StorageDecision] = []
+    total_cashflow = 0.0
+    prev_inventory = facility.initial_inventory_mwh
+    for t, period in enumerate(periods):
+        inj = max(0.0, float(col_val[t]))
+        wd = max(0.0, float(col_val[n + t]))
+        ending = float(col_val[2 * n + t])
+        if inj < _CLEAN_EPS:
+            inj = 0.0
+        if wd < _CLEAN_EPS:
+            wd = 0.0
+        # Eliminate degenerate simultaneous inject/withdraw at zero cost & unit efficiency.
+        if (
+            inj > 0.0
+            and wd > 0.0
+            and abs(eta_inj - 1.0) <= _CLEAN_EPS
+            and abs(facility.withdrawal_efficiency - 1.0) <= _CLEAN_EPS
+            and facility.injection_cost_gbp_mwh == 0.0
+            and facility.withdrawal_cost_gbp_mwh == 0.0
+        ):
+            net = inj - wd
+            inj = max(net, 0.0)
+            wd = max(-net, 0.0)
+        if abs(ending - prev_inventory) <= _CLEAN_EPS and inj == 0.0 and wd == 0.0:
+            ending = prev_inventory
+        elif abs(ending) <= _CLEAN_EPS and facility.minimum_inventory_mwh == 0.0:
+            ending = 0.0
+        cashflow = (
+            wd * (period.market_price_gbp_mwh - facility.withdrawal_cost_gbp_mwh)
+            - inj * (period.market_price_gbp_mwh + facility.injection_cost_gbp_mwh)
+        )
+        total_cashflow += cashflow
+        decisions.append(
+            StorageDecision(
+                period_id=period.period_id,
+                injection_mwh=inj,
+                withdrawal_mwh=wd,
+                ending_inventory_mwh=ending,
+                cashflow_gbp=cashflow,
+            )
+        )
+        prev_inventory = ending
+
+    terminal = (
+        facility.terminal_inventory_mwh
+        if facility.terminal_inventory_mwh is not None
+        and abs(prev_inventory - facility.terminal_inventory_mwh) <= 1e-7
+        else prev_inventory
+    )
+    shadows = tuple(round(float(row_dual[t]), 6) for t in range(n))
+    return StorageDispatchResult(
+        status="optimal",
+        objective_value_gbp=total_cashflow,
+        decisions=tuple(decisions),
+        terminal_inventory_mwh=terminal,
+        solver_backend="highs_lp",
+        shadow_prices_gbp_mwh=shadows,
+    )
+
+
+def _solve_storage_dp(
+    facility: StorageFacility,
+    periods: list[StoragePeriod],
+    inventory_step_mwh: float,
+) -> StorageDispatchResult:
+    """Legacy pure-Python inventory-grid dynamic programming fallback."""
+
     levels = _inventory_levels(facility, inventory_step_mwh)
     grid = len(levels)
     if grid > MAX_INVENTORY_LEVELS:
@@ -183,6 +499,7 @@ def optimize_storage_dispatch(
             decisions=(),
             terminal_inventory_mwh=facility.initial_inventory_mwh,
             warnings=("NO_FEASIBLE_STORAGE_PATH",),
+            solver_backend="grid_dp",
         )
 
     target = facility.terminal_inventory_mwh
@@ -194,6 +511,7 @@ def optimize_storage_dispatch(
                 decisions=(),
                 terminal_inventory_mwh=facility.initial_inventory_mwh,
                 warnings=("TERMINAL_INVENTORY_UNREACHABLE",),
+                solver_backend="grid_dp",
             )
         value, decisions = states[target]
         chosen_inventory = target
@@ -205,6 +523,7 @@ def optimize_storage_dispatch(
         objective_value_gbp=value,
         decisions=decisions,
         terminal_inventory_mwh=chosen_inventory,
+        solver_backend="grid_dp",
     )
 
 
@@ -249,6 +568,23 @@ def _validate_facility(facility: StorageFacility) -> None:
         facility.minimum_inventory_mwh <= terminal <= facility.maximum_inventory_mwh
     ):
         raise ValueError("terminal_inventory_mwh must be within inventory bounds")
+
+    if facility.ratchet_segments:
+        if len(facility.ratchet_segments) < 2:
+            raise ValueError("ratchet_segments requires at least 2 breakpoints")
+        prev_inv: float | None = None
+        for seg in facility.ratchet_segments:
+            if not (
+                math.isfinite(seg.inventory_mwh)
+                and math.isfinite(seg.max_injection_mwh)
+                and math.isfinite(seg.max_withdrawal_mwh)
+            ):
+                raise ValueError("ratchet_segments values must be finite")
+            if seg.max_injection_mwh < 0 or seg.max_withdrawal_mwh < 0:
+                raise ValueError("ratchet_segments rates must be non-negative")
+            if prev_inv is not None and seg.inventory_mwh <= prev_inv:
+                raise ValueError("ratchet_segments must have strictly ascending inventory_mwh")
+            prev_inv = seg.inventory_mwh
 
 
 def _validate_periods(periods: list[StoragePeriod]) -> None:

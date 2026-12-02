@@ -1132,3 +1132,26 @@ Schedule for compliance: `docs/compliance/RETENTION_SCHEDULE.md`. Runbooks:
 Not yet: automatic failover (Patroni needs a consensus store; one-command failover meets the
 pilot's target), write-once retention on the bucket (the store's setting, documented), Parquet
 cold tier and monthly partitions (Decision 24's triggers stand), the 50 GB drill (pilot hardware).
+
+
+## Decision 42: Native C++ LP/MILP optimization (HiGHS), SQL read pushdown, and Valkey stream wake
+
+Accepted 2026-12-02 (owner approved Tier 1–Tier 3 performance & quantitative roadmap). Full record:
+[decisions/2026-12-02-highs-lp-and-hotpath-acceleration.md](decisions/2026-12-02-highs-lp-and-hotpath-acceleration.md).
+Adds two permissive runtime dependencies (`highspy`, MIT; `numpy>=2.4,<3` / `2.4.6`, BSD-3-Clause
+with PEP 639 metadata) with zero additional transitive dependencies and no new
+infrastructure services (reusing Valkey from Decision 40 as an optional wake signal).
+
+- **Optimization engines**: `optimization/storage.py` replaces the pure-Python $O(T \cdot G^2)$
+  discretized DP default with an exact continuous HiGHS LP supporting piecewise-linear Ratchet
+  Curves (`StorageRatchetSegment`) and marginal shadow prices (`solver="dp"` retained as explicit
+  fallback); `optimization/network_flow.py` replaces pure-Python Bellman-Ford with HiGHS LP
+  (including an exact zero-margin second pass) and nodal shadow prices.
+- **Hot read paths**: `application/projections/daily_closes.py` pushes source-family entitlement
+  into SQL and caches unit conversion factors outside the row loop; `market_reads.py` replaces
+  $O(Q \times C)$ previous-close matching with an indexed lookup; `optimization.py` bounds
+  portfolio-network market observation scans by the staleness window.
+- **Live updates**: `api/stream_hub.py` optionally publishes/subscribes a lightweight wake token
+  on Valkey (`egn:stream:wake`) when `EUROGAS_NEXUS_SHARED_CACHE_URL` is set, waking sibling API
+  workers immediately while keeping polling authoritative.
+
