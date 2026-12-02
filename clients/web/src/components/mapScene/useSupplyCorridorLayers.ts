@@ -1,0 +1,115 @@
+import { useEffect, useRef, type RefObject } from "react";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import type { CorridorLine } from "@/app/mapCorridors";
+import { chevronAt } from "@/app/mapScene";
+import { SITUATION_COLOURS } from "@/app/mapSituation";
+import { upsertSource } from "./mapGeoJsonSource";
+
+interface SupplyCorridorLayersOptions {
+  mapRef: RefObject<MapLibreMap | null>;
+  mapReady: boolean;
+  activeLayers: string[];
+  effectiveTheme: "light" | "dark";
+  corridorDrawn: CorridorLine[];
+  toMapCoordinates: (lon: number, lat: number) => [number, number];
+  onSelectCorridor?: (id: string) => void;
+}
+
+/**
+ * Installs and updates European import supply corridor lines, schematic dashed lines,
+ * directional landing arrowheads, and interactive click hit-areas.
+ */
+export function useSupplyCorridorLayers({
+  mapRef,
+  mapReady,
+  activeLayers,
+  effectiveTheme,
+  corridorDrawn,
+  toMapCoordinates,
+  onSelectCorridor,
+}: SupplyCorridorLayersOptions) {
+  const corridorSelectRef = useRef(onSelectCorridor);
+  corridorSelectRef.current = onSelectCorridor;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const features = corridorDrawn.flatMap((line) => {
+      const props = { id: line.id, in_service: line.inService, schematic: line.schematic, width: line.width };
+      const chevron = line.inService ? chevronAt(line.coordinates, 30) : null;
+      return [
+        {
+          type: "Feature" as const,
+          properties: { ...props, part: "line" },
+          geometry: { type: "LineString" as const, coordinates: line.coordinates.map(([lon, lat]) => toMapCoordinates(lon, lat)) },
+        },
+        ...(chevron
+          ? [{
+              type: "Feature" as const,
+              properties: { ...props, part: "arrow" },
+              geometry: { type: "LineString" as const, coordinates: chevron.map(([lon, lat]) => toMapCoordinates(lon, lat)) },
+            }]
+          : []),
+      ];
+    });
+    const flowColour = SITUATION_COLOURS[effectiveTheme].flow;
+    const grey = effectiveTheme === "dark" ? "#71717a" : "#a1a1aa";
+    const colour = ["case", ["get", "in_service"], flowColour, grey];
+    const before = map.getLayer("node-clusters") ? "node-clusters" : undefined;
+    if (upsertSource(map, "supply-corridors", { type: "FeatureCollection", features })) {
+      for (const [id, schematic] of [["supply-corridors", false], ["supply-corridors-schematic", true]] as const) {
+        map.addLayer(
+          {
+            id,
+            type: "line",
+            source: "supply-corridors",
+            filter: ["all", ["==", ["get", "schematic"], schematic], ["==", ["get", "part"], "line"]],
+            layout: { "line-cap": "butt", "line-join": "round" },
+            paint: {
+              "line-color": colour as never,
+              "line-width": ["get", "width"],
+              "line-opacity": ["case", ["get", "in_service"], 0.85, 0.6],
+              ...(schematic ? { "line-dasharray": [2.5, 2] } : {}),
+            },
+          },
+          before,
+        );
+      }
+      map.addLayer(
+        {
+          id: "supply-corridor-arrows",
+          type: "line",
+          source: "supply-corridors",
+          filter: ["==", ["get", "part"], "arrow"],
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": colour as never, "line-width": 2, "line-opacity": 0.9 },
+        },
+        before,
+      );
+      map.addLayer({
+        id: "supply-corridor-hit",
+        type: "line",
+        source: "supply-corridors",
+        filter: ["==", ["get", "part"], "line"],
+        paint: { "line-color": "rgba(0,0,0,0)", "line-width": 12 },
+      });
+      map.on("click", "supply-corridor-hit", (event) => {
+        const id = event.features?.[0]?.properties?.id;
+        if (id) corridorSelectRef.current?.(String(id));
+      });
+      map.on("mouseenter", "supply-corridor-hit", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "supply-corridor-hit", () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
+    const visible = activeLayers.includes("corridors") ? "visible" : "none";
+    for (const id of ["supply-corridors", "supply-corridors-schematic", "supply-corridor-arrows", "supply-corridor-hit"]) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, "visibility", visible);
+      if (id !== "supply-corridor-hit") map.setPaintProperty(id, "line-color", colour as never);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers, corridorDrawn, effectiveTheme, mapReady]);
+}

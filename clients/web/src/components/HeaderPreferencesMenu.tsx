@@ -183,56 +183,62 @@ export function HeaderPreferencesMenu({
             </span>
           </div>
 
-          <div className="topbar-menu-group" role="group" aria-label={t("settings.language")}>
+          <div className="topbar-menu-group is-segmented" role="group" aria-label={t("settings.language")}>
             <span className="topbar-menu-group-label">{t("settings.language")}</span>
-            {LOCALES.map((locale) => (
-              <button
-                key={locale.code}
-                type="button"
-                role="menuitemradio"
-                lang={locale.code}
-                aria-checked={language.toLowerCase() === locale.code.toLowerCase()}
-                onClick={() => select(() => onLanguageChange(locale.code))}
-              >
-                {locale.nativeName}
-              </button>
-            ))}
+            <div className="topbar-menu-pill-track">
+              {LOCALES.map((locale) => (
+                <button
+                  key={locale.code}
+                  type="button"
+                  role="menuitemradio"
+                  lang={locale.code}
+                  aria-checked={language.toLowerCase() === locale.code.toLowerCase()}
+                  onClick={() => select(() => onLanguageChange(locale.code))}
+                >
+                  {locale.nativeName}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="topbar-menu-group" role="group" aria-label={t("settings.appearance")}>
+          <div className="topbar-menu-group is-segmented" role="group" aria-label={t("settings.appearance")}>
             <span className="topbar-menu-group-label">{t("settings.appearance")}</span>
-            {(["system", "light", "dark"] as ThemeMode[]).map((themeMode) => (
-              <button
-                key={themeMode}
-                type="button"
-                role="menuitemradio"
-                aria-checked={mode === themeMode}
-                onClick={() => select(() => onModeChange(themeMode))}
-              >
-                {t(`theme.${themeMode}`)}
-              </button>
-            ))}
+            <div className="topbar-menu-pill-track">
+              {(["system", "light", "dark"] as ThemeMode[]).map((themeMode) => (
+                <button
+                  key={themeMode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={mode === themeMode}
+                  onClick={() => select(() => onModeChange(themeMode))}
+                >
+                  {t(`theme.${themeMode}`)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="topbar-menu-group" role="group" aria-label={t("preferences.density")}>
+          <div className="topbar-menu-group is-segmented" role="group" aria-label={t("preferences.density")}>
             <span className="topbar-menu-group-label">{t("preferences.density")}</span>
-            {DENSITIES.map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                role="menuitemradio"
-                aria-checked={density === choice}
-                data-density-choice={choice}
-                onClick={() =>
-                  select(() => {
-                    useDensityStore.getState().setDensity(choice);
-                    saveRemotePreference("density", choice);
-                  })
-                }
-              >
-                {t(`preferences.density.${choice}`)}
-              </button>
-            ))}
+            <div className="topbar-menu-pill-track">
+              {DENSITIES.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={density === choice}
+                  data-density-choice={choice}
+                  onClick={() =>
+                    select(() => {
+                      useDensityStore.getState().setDensity(choice);
+                      saveRemotePreference("density", choice);
+                    })
+                  }
+                >
+                  {t(`preferences.density.${choice}`)}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="topbar-menu-group lifecycle" role="group" aria-label={t("topbar.account_actions")}>

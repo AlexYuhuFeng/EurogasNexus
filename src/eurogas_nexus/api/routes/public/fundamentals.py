@@ -95,6 +95,7 @@ def daily_settlements(
             MarketObservationRecord.product,
             MarketObservationRecord.price,
             MarketObservationRecord.period_start_utc,
+            MarketObservationRecord.period_end_utc,
             MarketObservationRecord.observed_at_utc,
             MarketObservationRecord.source_system,
             MarketObservationRecord.metadata_json,
@@ -112,6 +113,7 @@ def daily_settlements(
             "code": row.product.split(" ", 1)[0],
             "price": float(row.price),
             "start": _aware(row.period_start_utc),
+            "end": _aware(row.period_end_utc) if row.period_end_utc is not None else None,
             "day": _aware(row.observed_at_utc).date(),
             "source_system": row.source_system,
         }
@@ -122,7 +124,10 @@ def daily_settlements(
     for row in filter_entitled_rows(current_principal(request), candidates):
         key = (row["code"], row["day"])
         trade_start = datetime.combine(row["day"], time.min, tzinfo=UTC)
-        if row["start"] < trade_start:
+        if row["end"] is not None:
+            if row["end"] <= trade_start:
+                continue
+        elif row["start"] < trade_start:
             continue
         held = chosen.get(key)
         if held is None or row["start"] < held["start"]:

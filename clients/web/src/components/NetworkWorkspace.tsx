@@ -212,9 +212,14 @@ export function NetworkWorkspace({
   };
   // The data-maintenance line (for those who run the sources) still counts what is placed.
   const summary = situationSummary(liveSituation(rawSituation, nowMs));
-  // The book view always draws our positions, our cargoes and the outages that can stop them.
+  // Market & vessels view surfaces third-party AIS vessels alongside market flows and outages
+  // for swap and cargo trading; Our book focuses strictly on own positions, own cargoes, regas
+  // slots and book-impacting outages without third-party vessel clutter.
   const mapLayers = useMemo(
-    () => (mapView === "book" ? [...new Set([...activeLayers, "positions", "cargoes", "outages"])] : activeLayers),
+    () =>
+      mapView === "book"
+        ? [...new Set([...activeLayers.filter((layer) => layer !== "vessels"), "positions", "cargoes", "outages"])]
+        : [...new Set([...activeLayers, "vessels"])],
     [activeLayers, mapView],
   );
   // Expanded: the whole Network instrument (toolbar, map, panel as a drawer) fills the app

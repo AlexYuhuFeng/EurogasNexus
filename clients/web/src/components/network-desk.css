@@ -931,22 +931,7 @@
   }
 
   .map-disruption.is-pulse .map-disruption-ring {
-    opacity: 0.6;
-    animation: map-disruption-pulse calc(var(--ds-duration-slow) * 10) var(--ds-ease-in-out) infinite;
-  }
-
-  @keyframes map-disruption-pulse {
-    0% { transform: scale(0.6); opacity: 0.7; }
-    70% { transform: scale(1.6); opacity: 0; }
-    100% { transform: scale(1.6); opacity: 0; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .map-disruption.is-pulse .map-disruption-ring {
-      animation: none;
-      transform: none;
-      opacity: 0.9;
-    }
+    opacity: 0.85;
   }
 
   /* ------------------------------------------------------------ callouts */
