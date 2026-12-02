@@ -56,13 +56,22 @@ class _SyncNamespace:
 
 
 class _HealthNamespace(_SyncNamespace):
-    def live(self) -> HealthPayload:
-        data, _meta = self._client.get_envelope("health/live")
-        return HealthPayload.model_validate(data)
+    def status(self) -> HealthPayload:
+        resp = self._client.request("GET", "health", timeout=5.0)
+        resp.raise_for_status()
+        return HealthPayload.model_validate(resp.json())
 
-    def ready(self) -> HealthPayload:
-        data, _meta = self._client.get_envelope("health/ready")
-        return HealthPayload.model_validate(data)
+    def live(self) -> dict[str, Any]:
+        resp = self._client.request("GET", "health/live", timeout=5.0)
+        resp.raise_for_status()
+        payload = resp.json()
+        return dict(payload["data"] if isinstance(payload, dict) and "data" in payload else payload)
+
+    def ready(self) -> dict[str, Any]:
+        resp = self._client.request("GET", "health/ready", timeout=5.0)
+        resp.raise_for_status()
+        payload = resp.json()
+        return dict(payload["data"] if isinstance(payload, dict) and "data" in payload else payload)
 
 
 class _MarketNamespace(_SyncNamespace):
@@ -409,13 +418,22 @@ class _AsyncNamespace:
 
 
 class _AsyncHealthNamespace(_AsyncNamespace):
-    async def live(self) -> HealthPayload:
-        data, _meta = await self._client.get_envelope("health/live")
-        return HealthPayload.model_validate(data)
+    async def status(self) -> HealthPayload:
+        resp = await self._client.request("GET", "health", timeout=5.0)
+        resp.raise_for_status()
+        return HealthPayload.model_validate(resp.json())
 
-    async def ready(self) -> HealthPayload:
-        data, _meta = await self._client.get_envelope("health/ready")
-        return HealthPayload.model_validate(data)
+    async def live(self) -> dict[str, Any]:
+        resp = await self._client.request("GET", "health/live", timeout=5.0)
+        resp.raise_for_status()
+        payload = resp.json()
+        return dict(payload["data"] if isinstance(payload, dict) and "data" in payload else payload)
+
+    async def ready(self) -> dict[str, Any]:
+        resp = await self._client.request("GET", "health/ready", timeout=5.0)
+        resp.raise_for_status()
+        payload = resp.json()
+        return dict(payload["data"] if isinstance(payload, dict) and "data" in payload else payload)
 
 
 class _AsyncMarketNamespace(_AsyncNamespace):

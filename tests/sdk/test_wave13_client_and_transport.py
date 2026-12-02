@@ -179,14 +179,12 @@ def test_async_nexus_client_concurrent_reads_and_etag_304() -> None:
             )
         return httpx.Response(
             200,
-            json=_envelope(
-                {
-                    "status": "ok",
-                    "service": "eurogas-nexus",
-                    "version": "1.0.0-beta",
-                    "profile": "release",
-                }
-            ),
+            json={
+                "status": "ok",
+                "scope": "liveness",
+                "version": "1.0.0-beta",
+                "profile": "release",
+            },
             request=request,
         )
 
@@ -202,7 +200,7 @@ def test_async_nexus_client_concurrent_reads_and_etag_304() -> None:
                 client.market.quotes(hub="TTF"),
                 client.health.live(),
             )
-            return q1.data, q2.data, health.status
+            return q1.data, q2.data, str(health["status"])
 
     d1, d2, status = asyncio.run(_run())
     assert d1 == [{"hub": "TTF", "mid": 40.5}]
