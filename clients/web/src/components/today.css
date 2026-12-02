@@ -3,7 +3,8 @@
  */
 
 @layer ds-components {
-  .today {
+  .today,
+  .today-loading-frames {
     display: grid;
     gap: var(--ds-space-3);
     min-width: 0;

@@ -8444,5 +8444,8 @@
   "regas.cost.cargo": "按报价的船货成本",
   "regas.cost.max_bid": "档期最高出价",
   "regas.cost.carbon_fsru": "FSRU 二氧化碳转嫁",
-  "regas.hedges.note": "后续步骤；由交易员在执行工具中确认"
+  "regas.hedges.note": "后续步骤；由交易员在执行工具中确认",
+  "excel.copy": "复制到 Excel",
+  "excel.copied": "已复制",
+  "excel.copy_title": "以制表符分隔的纯数值格式复制到剪贴板，可直接粘贴至 Excel"
 }

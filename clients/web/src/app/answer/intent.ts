@@ -14,9 +14,10 @@
 import { monthLabel } from "./gasDay.ts";
 import { normalizeTyped } from "./numbers.ts";
 import { canonicalHub } from "../hubAliases.ts";
+import { EUROPEAN_GAS_HUBS } from "../masterData/hubs.ts";
 
 /** The hubs the bar recognises by name, with the balancing zone their outages carry. */
-export const HUBS = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF"] as const;
+export const HUBS = EUROPEAN_GAS_HUBS;
 export type Hub = (typeof HUBS)[number];
 
 /** Country names and codes (EN and ZH) to the codes storage and LNG reads use. */

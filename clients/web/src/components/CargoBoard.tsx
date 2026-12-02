@@ -41,7 +41,7 @@ import { formatDeliveryMonth, resolveTimeZone } from "@/app/time/timeFormat";
 import { formatAmount, plainDecimal } from "@/app/time/valueFormat";
 import { useInstantFormatter } from "@/app/time/useInstant";
 import { useTimePreferenceStore } from "@/stores/timePreference";
-import { Button, DataGrid, EmptyState, Instant, Segmented, StatusBadge, UpdatingMark, type DataGridColumn } from "@/components/ui";
+import { Button, CopyExcelButton, DataGrid, EmptyState, Instant, Segmented, StatusBadge, UpdatingMark, type DataGridColumn } from "@/components/ui";
 import { PanelHelp } from "@/components/ui/PanelHelp";
 import { CargoPlanSheet, EtaBasis, type PlanSection } from "@/components/CargoPlanView";
 import "./cargo-board.css";
@@ -326,12 +326,39 @@ export function CargoBoard({ t, language, canRecordHedges, onOpenNetback }: { t:
         </div>
         <div className="cargo-board-actions">
           {!nothing && (
-            <Segmented
-              label={t("lng.cargo.unit_label")}
-              options={ENERGY_DISPLAY_UNITS.map((value) => ({ value, label: value, title: t(`lng.cargo.unit.${value}`) }))}
-              value={unit}
-              onChange={setUnit}
-            />
+            <>
+              <Segmented
+                label={t("lng.cargo.unit_label")}
+                options={ENERGY_DISPLAY_UNITS.map((value) => ({ value, label: value, title: t(`lng.cargo.unit.${value}`) }))}
+                value={unit}
+                onChange={setUnit}
+              />
+              <CopyExcelButton
+                t={t}
+                tableId="cargo-board"
+                disabled={lines.length === 0}
+                getTable={() => ({
+                  headers: [
+                    t("lng.cargo.col.cargo"),
+                    t("contracts.kind_field.vessel_name"),
+                    t("lng.cargo.col.route"),
+                    t("lng.cargo.col.hub"),
+                    t("lng.cargo.col.eta"),
+                    `${t("lng.cargo.col.delivered")} (${unit})`,
+                    t("lng.cargo.col.status"),
+                  ],
+                  rows: lines.map((line) => [
+                    line.cargo_id,
+                    line.vessel_name ?? "",
+                    `${line.load_port ?? ""} -> ${line.slot?.terminal ?? line.destination_terminal ?? ""}`,
+                    line.hub ?? "",
+                    line.eta_utc ?? "",
+                    line.delivered_mwh != null ? convertEnergy(line.delivered_mwh, unit) : null,
+                    line.error ?? line.slot_status ?? "",
+                  ]),
+                })}
+              />
+            </>
           )}
           <Button variant="quiet" onClick={board.refresh} loading={board.updating}>{t("lng.cargo.refresh")}</Button>
         </div>

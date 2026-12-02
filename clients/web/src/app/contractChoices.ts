@@ -10,12 +10,13 @@
 
 import type { RouteCandidateDTO } from "@/api/client";
 import { HUB_ALIASES } from "./hubAliases.ts";
+import { EUROPEAN_GAS_HUBS } from "./masterData/hubs.ts";
 
 /**
  * European gas hubs, in desk order (matches the backend's market registry). The Danish hub is
  * one hub, ETF (its EEX name), which OTC and Energinet call GTF; it is not TTF.
  */
-export const GAS_HUBS = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF"] as const;
+export const GAS_HUBS = EUROPEAN_GAS_HUBS;
 
 /** Hubs whose code alone is ambiguous to a reader carry a named label (`contracts.hub.<code>`). */
 const NAMED_HUBS: ReadonlySet<string> = new Set(["ETF"]);

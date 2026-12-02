@@ -6,7 +6,7 @@ import { hubCurrency } from "@/app/contractChoices";
 import { ReportExport } from "./ReportExport";
 import { MethodNote } from "./MethodNote";
 import { MarksAsOf, marksRowAttributes } from "./MarksAsOf";
-import { DataGrid, EmptyState, ExampleFrame, Field, Fold, KeyFigure, Segmented, Select, Skeleton, Toolbar, useExampleView, type DataGridColumn } from "@/components/ui";
+import { CopyExcelButton, DataGrid, EmptyState, ExampleFrame, Field, Fold, KeyFigure, Segmented, Select, Skeleton, Toolbar, useExampleView, type DataGridColumn } from "@/components/ui";
 import { examplePositionLadder } from "@/app/experience/examples";
 import {
   barShare,
@@ -181,14 +181,43 @@ export function PositionLadderPanel({ t }: { t: Translate }) {
           label={t("position.title")}
           className="position-toolbar"
           end={
-            <ReportExport t={t}
-              path="/portfolio/position-ladder"
-              params={{
-                months: String(months),
-                  ...(groupBy !== "hub" ? { group_by: groupBy } : {}),
-                  ...(currency ? { reporting_currency: currency } : {}),
-              }}
-            />
+            <>
+              <CopyExcelButton
+                t={t}
+                tableId="position-ladder"
+                disabled={!ladder || ladder.rows.length === 0}
+                getTable={() => ({
+                  headers: [
+                    t("position.month"),
+                    t("position.hub"),
+                    `${t("position.physical")} (MWh)`,
+                    `${t("position.financial")} (MWh)`,
+                    `${t("position.net")} (MWh)`,
+                    t("position.hedged"),
+                    t("position.mark"),
+                    t("risk.marks.column"),
+                  ],
+                  rows: (ladder?.rows ?? []).map((row) => [
+                    ladderMonthLabel(row.month),
+                    row.hub,
+                    row.physical_mwh,
+                    row.financial_mwh,
+                    netPosition(row),
+                    row.hedge_ratio,
+                    row.mark_quote ?? row.mark,
+                    row.marks_as_of ?? "",
+                  ]),
+                })}
+              />
+              <ReportExport t={t}
+                path="/portfolio/position-ladder"
+                params={{
+                  months: String(months),
+                    ...(groupBy !== "hub" ? { group_by: groupBy } : {}),
+                    ...(currency ? { reporting_currency: currency } : {}),
+                }}
+              />
+            </>
           }
         >
           <Field inline label={t("position.horizon")}>

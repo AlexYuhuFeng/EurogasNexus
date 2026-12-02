@@ -11,6 +11,8 @@
  * Pure: no DOM, tested with `node --test`.
  */
 
+import { CORE_EUROPEAN_HUBS } from "../masterData/hubs.ts";
+
 /** MWh in one therm (100,000 Btu): 1 GBP/MWh is 2.9307107 p/th. */
 export const MWH_PER_THERM = 0.029307107;
 
@@ -75,7 +77,7 @@ function latestByMonth(rows: readonly CurveRow[], hub: string): Map<string, Curv
 export function curveHubs(rows: readonly CurveRow[]): string[] {
   const counts = new Map<string, number>();
   for (const row of rows) if (row.hub && MONTH.test(row.tenor)) counts.set(row.hub.toUpperCase(), (counts.get(row.hub.toUpperCase()) ?? 0) + 1);
-  const order = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV"];
+  const order: readonly string[] = CORE_EUROPEAN_HUBS;
   return [...counts].filter(([, count]) => count >= 2).map(([hub]) => hub)
     .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
 }

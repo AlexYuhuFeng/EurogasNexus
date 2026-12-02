@@ -806,7 +806,26 @@ export function TodayScreen({ today, loading, error, t, language, nowMs, onRefre
   if (!today) {
     return (
       <div className="today" data-today="loading">
-        {loading ? <Skeleton label={t("today.loading")} rows={6} /> : <EmptyState reason={t("today.failed")} next={error ?? undefined} action={<Button onClick={onRefresh}>{t("market.refresh")}</Button>} />}
+        {loading ? (
+          <div className="today-loading-frames" aria-busy="true" aria-label={t("today.loading")}>
+            <section className="today-row">
+              <div className="today-row-head"><h2>{t("today.row.market")}</h2></div>
+              <Skeleton label={t("today.loading")} rows={2} />
+            </section>
+            {canSeeBook && (
+              <section className="today-row">
+                <div className="today-row-head"><h2>{t("today.row.book")}</h2></div>
+                <Skeleton label={t("today.loading")} rows={2} />
+              </section>
+            )}
+            <section className="today-row">
+              <div className="today-row-head"><h2>{t("today.row.fundamentals")}</h2></div>
+              <Skeleton label={t("today.loading")} rows={2} />
+            </section>
+          </div>
+        ) : (
+          <EmptyState reason={t("today.failed")} next={error ?? undefined} action={<Button onClick={onRefresh}>{t("market.refresh")}</Button>} />
+        )}
       </div>
     );
   }

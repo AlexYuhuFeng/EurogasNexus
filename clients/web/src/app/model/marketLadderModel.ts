@@ -1,4 +1,5 @@
 import type { MarketQuoteDTO } from "@/api/client";
+import { CORE_EUROPEAN_HUBS } from "../masterData/hubs.ts";
 
 /**
  * The market ladder: products as rows (nearest delivery first), a Bid Vol | Bid | Offer |
@@ -178,4 +179,4 @@ export function formatLadderVolume(sideValue: LadderSide | null): string {
   return Math.round(sideValue.volume).toLocaleString("en-GB");
 }
 
-export const LADDER_DEFAULT_HUBS = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV"];
+export const LADDER_DEFAULT_HUBS: readonly string[] = CORE_EUROPEAN_HUBS;

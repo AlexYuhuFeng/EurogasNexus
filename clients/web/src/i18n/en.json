@@ -8444,5 +8444,8 @@
   "regas.cost.cargo": "Cargo under the offer",
   "regas.cost.max_bid": "Maximum bid for the slot",
   "regas.cost.carbon_fsru": "FSRU CO2 pass-through",
-  "regas.hedges.note": "later step; a trader confirms in the execution tool"
+  "regas.hedges.note": "later step; a trader confirms in the execution tool",
+  "excel.copy": "Copy for Excel",
+  "excel.copied": "Copied",
+  "excel.copy_title": "Copy plain numbers as tab-separated values for Excel"
 }

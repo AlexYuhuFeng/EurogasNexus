@@ -96,6 +96,10 @@
     align-self: center;
   }
 
+  .trader-panel-head [data-copy-excel] {
+    margin-inline-start: auto;
+  }
+
   .trader-meta {
     color: var(--ds-text-3);
     font-size: var(--ds-text-sm);

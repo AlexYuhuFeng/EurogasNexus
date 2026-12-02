@@ -15,9 +15,11 @@ import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { useTranslation } from "react-i18next";
 import { formatMeasure, plainDecimal } from "@/app/time/valueFormat";
 
+import { SELL_DOWN_HUBS } from "@/app/masterData/hubs";
+
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-const HUBS = ["NBP", "TTF", "THE", "PEG", "ZTP", "PSV", "PVB", "CEGH"];
+const HUBS = SELL_DOWN_HUBS;
 
 /**
  * Tomorrow's sell-down: how much of the hub's flowing supply to sell day-ahead and how much

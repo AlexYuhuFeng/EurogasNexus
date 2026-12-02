@@ -26,6 +26,14 @@
   color: var(--ds-pnl-neg);
 }
 
+.spreads-board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+}
+
 .spreads-describe {
   display: grid;
   gap: var(--ds-space-2);
