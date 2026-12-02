@@ -138,3 +138,15 @@ pull zero additional transitive dependencies, permit proprietary commercial use 
 redistribution with notices kept, ship PEP 639 license texts in their wheels, and are hash-pinned
 in `requirements-runtime.lock` and `requirements.lock`. Both remain backend-only and are never
 added to the web or desktop client bundles.
+
+
+## Embedded analytical OLAP engine (2026-12-02, ADR Decision 43)
+
+In-process multi-year spread, seasonal quantile, and correlation analytics use `duckdb` 1.5.6
+(MIT licence; see
+`docs/architecture/decisions/2026-12-02-duckdb-olap-rust-compute-and-cell-ui.md`). It pulls zero
+additional transitive dependencies, ships its PEP 639 MIT `LICENSE` text in the wheel, permits
+proprietary commercial use and redistribution with notices kept, and is hash-pinned in
+`requirements-runtime.lock` and `requirements.lock`. It runs strictly in-process over transient
+analytics datasets or Parquet snapshots and is never exposed as a network database service.
+

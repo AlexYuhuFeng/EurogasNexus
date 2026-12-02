@@ -92,3 +92,7 @@ artifacts/
 
 # Local autonomous-development harness, never customer/source distribution.
 /.automation/
+
+# Compiled Rust compute-kernel build artifacts (ADR Decision 43).
+crates/*/target/
+

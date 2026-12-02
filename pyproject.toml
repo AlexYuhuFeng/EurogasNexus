@@ -34,6 +34,8 @@ dependencies = [
     # (NumPy 2.4+, BSD-3-Clause with PEP 639 License-Expression metadata); see ADR Decision 42.
     "highspy>=1.8,<2",
     "numpy>=2.4,<3",
+    # Embedded in-process columnar OLAP engine (MIT, zero transitive deps); see ADR Decision 43.
+    "duckdb>=1.2,<2",
 ]
 
 [project.optional-dependencies]
