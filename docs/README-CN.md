@@ -136,21 +136,15 @@ Architecture V2 是绑定的目标架构与产品体验交互权威（ADR-0016�
   [后端访问清单](engineering/Architecture-V2/W0-02_BACKEND_ACCESS_INVENTORY.md)、
   [冲突协调与门禁](engineering/Architecture-V2/W0-03_ARCHITECTURE_RECONCILIATION.md)、
   [架构适应度缺口](engineering/Architecture-V2/W0-03_FITNESS_GAPS.md)、
-  [各波次记录的断言审计](engineering/Architecture-V2/W0-04_CLAIM_AUDIT_OF_THE_WAVE_RECORDS.md)。
+  `各波次记录的断言审计` (pruned)。
 - Wave 1 合同：[外壳与活动上下文](engineering/Architecture-V2/W1-01_SHELL_AND_ACTIVE_CONTEXT_CONTRACT.md)、
-  [工作区模式与面板](engineering/Architecture-V2/W1-02_WORKSPACE_PATTERN_AND_PANEL_REGISTRY.md)、
-  [检查器、AI 动作与命令面板](engineering/Architecture-V2/W1-03_INSPECTOR_AI_AND_COMMAND_CONTRACT.md)、
+  `工作区模式与面板` (pruned)、
+  `检查器、AI 动作与命令面板` (pruned)、
   [HostCapabilities](engineering/Architecture-V2/W1-04_HOST_CAPABILITIES_CONTRACT.md)、
   [规范化体验规格](engineering/Architecture-V2/W1-05_CANONICAL_EXPERIENCE_SPECS.md)。
 - Wave 2 合同：[有效访问与 ExperienceProfile](engineering/Architecture-V2/W2-01_EFFECTIVE_ACCESS_AND_EXPERIENCE_PROFILE.md)。
-- Wave 3 合同：[控制平面分离](engineering/Architecture-V2/W3-01_CONTROL_PLANE_SEPARATION.md)。
-- Wave 4 合同：[统一数据平台：Data Product 与 Analysis Snapshot](engineering/Architecture-V2/W4-01_UNIFIED_DATA_PLATFORM.md)。
-- Wave 5 合同：[应用投影](engineering/Architecture-V2/W5-01_APPLICATION_PROJECTIONS.md)。
-- Wave 6 合同：[决策案例与决策记录](engineering/Architecture-V2/W6-01_DECISION_CASE.md)。
-- Wave 7 合同：[标准 AI 动作成为产品界面](engineering/Architecture-V2/W7-01_CANONICAL_AI_ACTIONS.md)。
 - Wave 8 合同：[产品错误分类法](engineering/Architecture-V2/W8-01_ERROR_TAXONOMY.md) /
-  [统一任务模型](engineering/Architecture-V2/W8-02_UNIFIED_JOB_MODEL.md)。
-- Wave 9 合同：[外壳界面：检查器与命令面板](engineering/Architecture-V2/W9-01_SHELL_SURFACES_INSPECTOR_AND_PALETTE.md)。
+  `统一任务模型` (pruned)。
 
 ## 当前运维手册
 
@@ -195,15 +189,9 @@ Architecture V2 是绑定的目标架构与产品体验交互权威（ADR-0016�
 - [组合工作流](user/PORTFOLIO_WORKFLOW.md)
 - [决策复核](user/DECISION_REVIEW.md)
 - [数据状态与来源](user/DATA_STATUS_AND_PROVENANCE.md)
-- [商业 UAT 计划](uat/COMMERCIAL_UAT_PLAN.md)
 - [已申报付款可视化验收固定数据](uat/DECLARED_PAYMENT_VISUAL_ACCEPTANCE.md)
-- [交易员 UAT 脚本](uat/TRADER_UAT_SCRIPT.md)
-- [UAT 反馈模板](uat/UAT_FEEDBACK_TEMPLATE.md)
-- [RC 缺陷登记](uat/RC_DEFECT_REGISTER.md)
 - [AI 评估报告](uat/AI_EVALUATION_REPORT.md)
 - [无障碍报告](uat/ACCESSIBILITY_REPORT.md)
-- [I18N 报告](uat/I18N_REPORT.md)
-- [RC 验收报告](uat/RC_ACCEPTANCE_REPORT.md)
 
 ## 发布、安全与部署
 

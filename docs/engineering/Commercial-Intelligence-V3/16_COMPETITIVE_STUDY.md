@@ -9,9 +9,9 @@ means for Eurogas Nexus. The client and web experience got its own study.
 
 Both studies use public sources only, cite every product claim, and mark inferences.
 
-- [research/16A_PRODUCTS_AND_WORKFLOWS.md](research/16A_PRODUCTS_AND_WORKFLOWS.md): ten
+- `research/16A_PRODUCTS_AND_WORKFLOWS.md` (pruned): ten
   lessons, a gap matrix, what not to copy, 54 sources.
-- [research/16B_UI_UX_AND_DESIGN_SYSTEM.md](research/16B_UI_UX_AND_DESIGN_SYSTEM.md): twelve
+- `research/16B_UI_UX_AND_DESIGN_SYSTEM.md` (pruned): twelve
   recommendations ranked by user impact, today versus best practice per topic, what not to
   adopt, 53 sources.
 

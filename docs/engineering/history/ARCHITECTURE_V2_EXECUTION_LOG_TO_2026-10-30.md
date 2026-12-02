@@ -3527,7 +3527,7 @@ SSO/provider/production acceptance and native/UI work remain outstanding.
 
 ## 2026-10-23 — owner-authorized simulated integration acceptance
 
-See [simulated integration acceptance](../../release/acceptance/18_SIMULATED_INTEGRATION_ACCEPTANCE.md).
+See `simulated integration acceptance` (pruned).
 Real Linux release-container HTTP workflows passed again: roles77, sharing25,
 trader15. Refreshed synthetic browser sessions and restarted local Vite after
 fixture/service failures; strategy7 and ADMIN8 browser checks then passed.
