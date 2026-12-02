@@ -1155,3 +1155,22 @@ infrastructure services (reusing Valkey from Decision 40 as an optional wake sig
   on Valkey (`egn:stream:wake`) when `EUROGAS_NEXUS_SHARED_CACHE_URL` is set, waking sibling API
   workers immediately while keeping polling authoritative.
 
+
+## Decision 43: Embedded DuckDB OLAP, optional Rust compute kernel, and cell-granular batched UI
+
+Accepted 2026-12-02 (owner approved Tier 1–Tier 3 performance & quantitative roadmap). Full record:
+[decisions/2026-12-02-duckdb-olap-rust-compute-and-cell-ui.md](decisions/2026-12-02-duckdb-olap-rust-compute-and-cell-ui.md).
+Adds one permissive in-process analytical library (`duckdb>=1.2,<2`, MIT, zero transitive
+dependencies) with no new network service or persistent datastore (PostgreSQL/Alembic remains the
+sole store of record).
+
+- **Embedded OLAP (`application/research/duckdb_olap.py`)**: in-process DuckDB SQL over daily
+  closes and Parquet snapshots for multi-year cross-hub spread quantiles/z-scores, seasonal
+  Summer-Winter spreads, and pairwise rolling hub correlation matrices.
+- **Optional Rust compute kernel (`crates/eurogas-compute/`, `compute_kernel.py`)**: zero-dependency
+  Rust `cdylib` (`extern "C"`) accelerating EWMA volatility filtering, VaR/CVaR tail extraction,
+  and boil-off mass balance when compiled, with transparent bit-equivalent NumPy fallback.
+- **Cell-granular batched UI (`components/traderBoard/useBatchedBoard.ts`)**: 100ms coalescing
+  window + structural cell/row sharing + per-cell tick direction tracking in `TraderScreen.tsx`.
+
+

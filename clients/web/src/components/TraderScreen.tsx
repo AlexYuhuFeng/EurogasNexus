@@ -31,7 +31,6 @@ import {
   BOARD_HUBS,
   boardContracts,
   boardSimulation,
-  buildBoard,
   gasDayOf,
   hubPriceUnit,
   hubSpreadRows,
@@ -54,6 +53,7 @@ import {
   type FundamentalsInputs,
   type Translate,
 } from "./traderBoard/fundamentalSections";
+import { useBatchedBoard } from "./traderBoard/useBatchedBoard";
 import {
   Book,
   Events,
@@ -200,7 +200,7 @@ export function TraderScreen({ quotes, markets = [], quotesLoading = false, nowM
   const compact = compactPreference || short;
   const gasDay = gasDayOf(nowMs);
   const contracts = useMemo(() => boardContracts(gasDay), [gasDay]);
-  const cells = useMemo(() => buildBoard(quotes, contracts, HUBS, nowMs), [quotes, contracts, nowMs]);
+  const { cells } = useBatchedBoard(quotes, contracts, HUBS, nowMs);
   const format = useInstantFormatter();
   const formatTime = useMemo(() => (iso: string | null) => (iso ? format(iso, { date: "auto" })?.text ?? iso : "–"), [format]);
 
