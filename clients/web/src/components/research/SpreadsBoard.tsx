@@ -13,6 +13,7 @@ import { boardReasonText, cargoSearch, fullSpec, pricedOn, rangePosition, routeG
 import { unitLabel } from "@/app/model/instrumentPicker";
 import { useSimulatedPills } from "@/components/ui/SimulatedScope";
 import { PercentileStrip, Sparkline } from "@/components/ui/charts";
+import { CopyExcelButton } from "@/components/ui/CopyExcelButton";
 import { LiveValue } from "@/components/ui/LiveValue";
 import { followLink } from "./NextSteps";
 import { formatMeasure } from "@/app/time/valueFormat";
@@ -103,7 +104,34 @@ export function SpreadsBoard({ board, onOpen }: { board: SpreadBoardDTO; onOpen:
   const unit = board.unit;
   return (
     <section className="spreads-board" aria-label={t("spreads.board.title")} data-spread-board="true">
-      <h2 className="spreads-section-title">{t("spreads.board.title")}</h2>
+      <div className="spreads-board-head">
+        <h2 className="spreads-section-title">{t("spreads.board.title")}</h2>
+        <CopyExcelButton
+          t={t}
+          tableId="spreads-board"
+          disabled={board.locational.length === 0}
+          getTable={() => ({
+            headers: [
+              t("spreads.board.pair"),
+              `${t("spreads.board.ma_gross")} (${unit})`,
+              `${t("spreads.board.net")} (${unit})`,
+              `${t("spreads.board.da_gross")} (${unit})`,
+              `${t("spreads.board.da_net")} (${unit})`,
+            ],
+            rows: board.locational.map((row) => {
+              const ma = row.tenors.find((item) => item.tenor === "MA");
+              const da = row.tenors.find((item) => item.tenor === "DA");
+              return [
+                `${row.hub} - ${row.reference}`,
+                ma?.available ? ma.gross : null,
+                ma?.available ? ma.net : null,
+                da?.available ? da.gross : null,
+                da?.available ? da.net : null,
+              ];
+            }),
+          })}
+        />
+      </div>
 
       <div className="spreads-table-wrap" data-board="locational">
         <table className="spreads-table board-table">

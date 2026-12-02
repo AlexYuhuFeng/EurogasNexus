@@ -42,6 +42,7 @@ import type { StripAudience } from "../experience/roleComposition.ts";
 import type { WorkspacePageId } from "../../workspaceNavigation.ts";
 import type { ReportSubject } from "./reportsModel.ts";
 import { outageNativeSize } from "./traderEventsModel.ts";
+import { EUROPEAN_GAS_HUBS } from "../masterData/hubs.ts";
 
 /* ------------------------------------------------------------------ inputs */
 
@@ -300,7 +301,7 @@ export const WINDOW_CLOSING_MS = 60 * 60 * 1000;
 
 /* ------------------------------------------------------------------ zones and hubs */
 
-const HUB_CODES = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF"];
+const HUB_CODES: readonly string[] = EUROPEAN_GAS_HUBS;
 const NW_EUROPE_HUBS = new Set(["TTF", "NBP", "THE", "PEG", "ZTP", "ETF"]);
 const ZONE_TOKEN_HUBS: Record<string, readonly string[]> = {
   NO: ["NBP", "TTF", "THE", "ZTP"],

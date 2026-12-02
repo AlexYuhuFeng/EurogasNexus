@@ -8,8 +8,9 @@
 
 import type { NormaliseRequestDTO, NormaliseResponseDTO } from "../../api/comparablePrices.ts";
 import { canonicalHub } from "../hubAliases.ts";
+import { CORE_EUROPEAN_HUBS } from "../masterData/hubs.ts";
 
-export const BOARD_DEFAULT_HUBS: readonly string[] = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV"];
+export const BOARD_DEFAULT_HUBS: readonly string[] = CORE_EUROPEAN_HUBS;
 export const BOARD_HUBS_KEY = "egn.prices.board-hubs";
 export const MAX_BOARD_HUBS = 12;
 /** The reporting unit a native price is also shown in (display preferences come with CP-05). */

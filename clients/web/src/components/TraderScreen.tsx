@@ -56,7 +56,7 @@ import {
 } from "@/app/model/traderBoardModel";
 import { pnlClass } from "@/app/model/pnlColor";
 import { DEFAULT_SELECTION, selectionKey, type BoardSelection } from "@/app/model/traderDetailModel";
-import { Button, DataGrid, DirectionMark, EmptyState, Instant, KeyFigure, Segmented, StatusBadge, type DataGridColumn } from "@/components/ui";
+import { Button, CopyExcelButton, DataGrid, DirectionMark, EmptyState, Instant, KeyFigure, Segmented, StatusBadge, type DataGridColumn } from "@/components/ui";
 import { directionOf } from "@/components/ui/dataGridModel";
 import { TraderDetail } from "@/components/TraderDetail";
 import { boardEvents, calendarEvents, isAlertEvent, licensedSlot, type BoardEvent } from "@/app/model/traderEventsModel";
@@ -1154,6 +1154,30 @@ export function TraderScreen({ quotes, markets = [], quotesLoading = false, nowM
             <h2 id="trader-board-title">{t("board.prices_title")}</h2>
             <span className="trader-meta">{newest ? t("board.as_of", { time: formatTime(newest) }) : quotesLoading ? "" : t("board.no_prices")}</span>
             {staleCount > 0 ? <span className="trader-degraded" data-stale-count={staleCount}>{t("board.stale_count", { count: staleCount })}</span> : null}
+            <CopyExcelButton
+              t={t}
+              tableId="desk-board"
+              disabled={priced === 0}
+              getTable={() => ({
+                headers: [
+                  t("board.contract"),
+                  ...HUBS.flatMap((hub) => [
+                    `${hub} ${t("board.bid")} (${hubPriceUnit(hub)})`,
+                    `${hub} ${t("board.offer")} (${hubPriceUnit(hub)})`,
+                    `${hub} ${t("board.last")} (${hubPriceUnit(hub)})`,
+                    `${hub} ${t("board.chg")}`,
+                  ]),
+                ],
+                rows: contracts.map((contract) => [
+                  contract.label,
+                  ...HUBS.flatMap((hub) => {
+                    const cell = cells[contract.key]?.[hub];
+                    if (!cell || cell.status === "no_source" || cell.status === "unit") return [null, null, null, null];
+                    return [cell.bid, cell.offer, cell.last, cell.change];
+                  }),
+                ]),
+              })}
+            />
           </header>
           <div className="trader-panel-body">
             <SimulatedScope scope={scope} notice={t("board.all_simulated")}>

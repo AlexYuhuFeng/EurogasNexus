@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 
 import type { PreferencesDTO } from "../../api/client.ts";
 import { canonicalHub } from "../hubAliases.ts";
+import { EUROPEAN_GAS_HUBS } from "../masterData/hubs.ts";
 import { DEFAULT_STRIP_THRESHOLDS, type StripThresholds } from "../model/tickerItems.ts";
 
 /** Mirrors the vocabularies in `domain/settings/preferences.py`. */
@@ -32,7 +33,7 @@ export const STRIP_BUILT_IN: Record<StripChoiceKey | "strip_focus_hubs", string>
   strip_focus_hubs: "",
 };
 
-export const FOCUS_HUB_CHOICES = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF"] as const;
+export const FOCUS_HUB_CHOICES = EUROPEAN_GAS_HUBS;
 export const MAX_FOCUS_HUBS = 6;
 export const MAX_HIDDEN_ITEMS = 40;
 /** The server's pattern for one hide entry (`id@signature`). */

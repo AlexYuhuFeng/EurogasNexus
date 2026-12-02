@@ -17,6 +17,7 @@ export { EmptyState } from "./EmptyState";
 export { ExampleFrame, ExampleWhen, SeeExample, useExampleView } from "./ExampleView";
 export { Button, IconButton, buttonClass } from "./Button";
 export type { ButtonProps, ButtonVariant, ControlSize, IconButtonProps } from "./Button";
+export { CopyExcelButton } from "./CopyExcelButton";
 export type { StatusTone, StatusBadgeProps } from "./StatusBadge";
 export { KeyFigure } from "./KeyFigure";
 export type { FigureState, KeyFigureProps } from "./KeyFigure";

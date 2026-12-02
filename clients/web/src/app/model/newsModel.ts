@@ -7,11 +7,12 @@
  * A model note carries its "AI-generated" label; a rule note carries none.
  */
 import type { NewsCitationDTO, NewsFilterInput, NewsItemDTO, NewsNoteDTO } from "@/api/client";
+import { EUROPEAN_GAS_HUBS } from "../masterData/hubs.ts";
 
 export const NEWS_EVENT_TYPES = ["outage", "sanction", "policy", "weather", "strike", "geopolitical"] as const;
 export type NewsEventType = (typeof NEWS_EVENT_TYPES)[number];
 
-export const NEWS_HUBS = ["TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF"] as const;
+export const NEWS_HUBS = EUROPEAN_GAS_HUBS;
 
 export interface NoteCitation {
   id: string;
