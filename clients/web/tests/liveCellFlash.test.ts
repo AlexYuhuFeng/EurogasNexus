@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 
 import { directionOf, nextFlash } from "../src/components/ui/dataGridModel.ts";
 
@@ -41,7 +42,7 @@ test("the flash is neutral, uses the duration token, and the dead green ticker r
   assert.doesNotMatch(css, /--ds-(positive|negative|status-ok|status-breach|pnl)/, "the flash carries no direction colour");
   const tokens = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
   assert.match(tokens, /--ds-duration-flash: 400ms;/);
-  const app = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  const app = readAppCss();
   assert.doesNotMatch(app, /market-price-ticker|market-tick-update/);
 });
 

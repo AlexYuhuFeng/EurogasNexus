@@ -87,9 +87,9 @@ function declarations(text) {
 }
 
 /** Every rule a converted stylesheet must follow. Returns [{line, rule, text}]. */
-export function lintCss(text) {
+export function lintCss(text, sharedLocal = new Set()) {
   const decls = declarations(text);
-  const local = new Set(decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop));
+  const local = new Set([...sharedLocal, ...decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop)]);
   const problems = [];
   const flag = (d, rule) => problems.push({ line: d.line, rule, text: `${d.prop}: ${d.value}` });
   for (const d of decls) {
@@ -128,11 +128,21 @@ export function lintCss(text) {
 }
 
 export function measure() {
+  const allFiles = cssFiles();
+  // Partials imported together by src/styles/app.css share layout-scoped custom properties.
+  const appPartialLocals = new Set();
+  for (const file of allFiles) {
+    if (!rel(file).startsWith("src/styles/app/")) continue;
+    for (const d of declarations(readFileSync(file, "utf8"))) {
+      if (d.prop.startsWith("--")) appPartialLocals.add(d.prop);
+    }
+  }
   const counts = {};
-  for (const file of cssFiles()) {
+  for (const file of allFiles) {
     const key = rel(file);
     if (key === TOKEN_FILE) continue;
-    counts[key] = lintCss(readFileSync(file, "utf8")).length;
+    const shared = key.startsWith("src/styles/app/") ? appPartialLocals : undefined;
+    counts[key] = lintCss(readFileSync(file, "utf8"), shared).length;
   }
   return counts;
 }

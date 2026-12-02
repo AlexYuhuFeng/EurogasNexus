@@ -23,6 +23,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 
 import { contractPayloadReadiness } from "../src/app/contractPayload.ts";
 import { contractDraftFromRecord } from "../src/app/contractImport.ts";
@@ -563,9 +564,9 @@ test("the save builder sends no payment_terms, so omission preserves the stored 
 
   // The typed boundary documents the same rule: reads carry the field, the write input type
   // does not offer it, and the builder never mentions it.
-  const client = readWebSource("api/client.ts");
-  assert.match(client, /payment_terms\?: PaymentTermsDTO \| null;/);
-  assert.match(client, /\| "payment_terms"\n/);
+  const portfolioTypes = readWebSource("api/types/portfolio.ts");
+  assert.match(portfolioTypes, /payment_terms\?: PaymentTermsDTO \| null;/);
+  assert.match(portfolioTypes, /\| "payment_terms"\n/);
   assert.equal(readWebSource("app/contractPayload.ts").includes("payment_terms"), false);
 });
 
@@ -624,7 +625,7 @@ test("the workbench presents the read-only declaration inside the existing settl
 
   // Long evidence wraps: the fact rows and item heads declare safe wrapping, and the narrow
   // viewport stacks the label and value instead of overflowing.
-  const css = readWebSource("styles/app.css");
+  const css = readAppCss();
   assert.match(
     css,
     /\.contract-payment-facts dt,\s*\.contract-payment-facts dd \{[^}]*overflow-wrap: anywhere;/s,

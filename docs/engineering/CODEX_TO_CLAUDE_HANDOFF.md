@@ -1,10 +1,10 @@
 # Engineering Handoff to Claude (Updated 2026-12-02)
 
 > **Active Handoff Status (2026-12-02):** Ready for Claude takeover on next session.
-> Current `main` baseline: `80ba050d` + docs cleanup PR (all hosted CI runs green).
+> Current `main` baseline: `4dd8f8ae` + code structure slimming PR #87 (all hosted CI runs green).
 > Live Demo Server (Instabox, `0.0.0.0:8080`): deployed on 0-CVE `python:3.11-alpine` with `postgres` untouched and verified end-to-end.
 
-## 1. Completed & Merged on `main` (Waves 8–13)
+## 1. Completed & Merged on `main` (Waves 8–13 & Hygiene)
 
 | PR | Commit | Scope | Key Files / Highlights |
 |---|---|---|---|
@@ -16,7 +16,8 @@
 | **#83** | `e45c112b` | Wave 13: Unified SDK, Clean-Room ITP & Docs Sync | Pooled `NexusClient` / `AsyncNexusClient` (`packages/python-sdk/src/eurogas_nexus_sdk/client.py`, `_http.py`, `_transport.py`) with ETag 304 cache, jittered `RetryPolicy`, `iter_pages()`, `to_records()`, Wave 11 quant SDK DTOs; clean-room ENTSOG bilateral ITP reconciliation + H/L-Gas corridors + Rolling MAD (`itp_reconciliation.py`); synced API/SDK/Engineering docs & regenerated `docs/sdk/REFERENCE.md` (32 modules, 122 functions, 128 models) |
 | **#84** | `9d7b7329` | Docker 0-CVE Alpine Compatibility | Moved `duckdb>=1.2,<2` to `[research]` / `[dev]` optional extras (alongside `pyarrow`) because PyPI publishes no `musllinux` wheel for DuckDB while `highspy==1.16.0` & `numpy==2.4.6` both ship prebuilt `musllinux_1_2` wheels |
 | **#85** | `80ba050d` | Live-Discovered SDK Health Wire Fix | Fixed `NexusClient.health.status/live/ready()` to parse flat JSON responses from `/api/health*` |
-| **Docs PR** | current | Docs Prune & Claude Handoff | Removed 53 obsolete/unreferenced historical wave prompts, unaccepted `DRAFT-*.md` ADRs, dated reviews, and superseded UAT/acceptance dumps (509 → 456 Markdown files, 0 broken links) |
+| **#86** | `4dd8f8ae` | Docs Prune & Claude Handoff | Removed 53 obsolete/unreferenced historical wave prompts, unaccepted `DRAFT-*.md` ADRs, dated reviews, and superseded UAT/acceptance dumps (509 → 456 Markdown files, 0 broken links) |
+| **#87** | current | Web Code Structure Slimming | Modularized `api/client.ts` (8,671 → 2,569 lines) into 7 `api/types/*.ts` DTO modules, decomposed `styles/app.css` (8,250 → 10 lines) into 8 cascade-exact `styles/app/*.css` partials, and extracted 4 `mapScene/` hooks (`useIntensityLayers`, `useOverlayBlockers`, `useNetworkBaseLayers`, `useSelectionLayer`) from `GasNetworkMap.tsx` (2,349 → 1,538 lines) |
 
 **Live Instabox Demo Verification (`80ba050d`):**
 - `GET /api/health/ready` → `200 OK` (`runtime_db: ok`, `required_tables: ok`), Web SPA `GET /` → `200 OK`
@@ -35,7 +36,7 @@
 4. **ENTSOG Bilateral ITP Reconciliation & MAD Flags in Fundamentals/Network**: Wire `src/eurogas_nexus/domain/fundamentals/itp_reconciliation.py` into `application/projections/` and `/api/fundamentals/flows` so the UI surfaces bilateral TSO discrepancy alerts (>5%), H-Gas vs L-Gas toggle, supply-origin corridor rollups, and non-destructive Rolling MAD telemetry anomaly badges.
 
 ### P1 — Map Decomposition, Demo Historical Depth & DuckDB Research Endpoint
-5. **Finish `GasNetworkMap.tsx` Decomposition**: Continue extracting map layers into `clients/web/src/components/map/` (clean separation between market AIS/vessel layer vs firm inventory/cargo holdings; keep map clean without decorative non-informational animations; optimize initial map load latency).
+5. **Finish Remaining `GasNetworkMap.tsx` Polish (`components/mapScene/`)**: `useIntensityLayers`, `useOverlayBlockers`, `useNetworkBaseLayers`, and `useSelectionLayer` are now extracted (2,349 → 1,538 lines); remaining follow-up is extracting the fallback SVG renderer & map label layer if needed, plus tightening initial map load latency.
 6. **Seed Multi-Hub Historical Closes on Demo Server**: Seed sufficient multi-hub daily close history in `scripts/demo/` so `GET /api/portfolio/position-ladder` exercises `var_method="fhs_ewma_curve"` (Full-Curve FHS-VaR + CVaR 97.5% + 3-Factor PCA) live on Instabox instead of falling back to `hs_flat_hub`.
 7. **Expose DuckDB OLAP Research API (Optional Extra Guarded)**: Add an analytical spread/correlation endpoint backed by `src/eurogas_nexus/application/research/duckdb_olap.py` with clean NumPy fallback (or explicit 503 hint) on Alpine images that do not install `[research]`.
 8. **Excel Integration Polish**: Add one-click "Copy Power Query M Snippet" / CSV export with `meta.as_of_utc` & provenance header across `Desk → Board`, `Desk → Book`, and `Desk → Cargo`.

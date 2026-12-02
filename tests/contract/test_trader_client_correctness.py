@@ -18,7 +18,17 @@ APPLICATION_FILES = [
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig")
+    text = path.read_text(encoding="utf-8-sig")
+    if path == WEB / "api" / "client.ts":
+        type_files = sorted((WEB / "api" / "types").glob("*.ts"))
+        return "\n".join([text, *(p.read_text(encoding="utf-8-sig") for p in type_files)])
+    if path == WEB / "styles" / "app.css":
+        css_files = sorted((WEB / "styles" / "app").glob("*.css"))
+        return "\n".join([text, *(p.read_text(encoding="utf-8-sig") for p in css_files)])
+    if path == WEB / "components" / "GasNetworkMap.tsx":
+        scene_files = sorted((WEB / "components" / "mapScene").glob("*.ts"))
+        return "\n".join([text, *(p.read_text(encoding="utf-8-sig") for p in scene_files)])
+    return text
 
 
 def _read_application() -> str:

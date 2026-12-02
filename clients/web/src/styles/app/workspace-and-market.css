@@ -1,0 +1,1509 @@
+/* Multi-page workspace refactor */
+.cockpit-app {
+  --eg-left-rail: clamp(280px, 20vw, 360px);
+  --eg-right-rail: clamp(280px, 20vw, 360px);
+}
+
+.workspace-page {
+  display: none;
+}
+
+.cockpit-app:not(.workspace-network) {
+  overflow: auto;
+}
+
+.cockpit-app:not(.workspace-network) .cockpit-topbar {
+  margin: 0;
+}
+
+.cockpit-app:not(.workspace-network) .map-stage,
+.cockpit-app:not(.workspace-network) .scenario-rail,
+.cockpit-app:not(.workspace-network) .decision-rail {
+  display: none;
+}
+
+.cockpit-app:not(.workspace-network) .app-main {
+  display: block;
+  min-height: 0;
+  padding: 16px 16px 32px;
+}
+
+.cockpit-app:not(.workspace-network) .workspace-page {
+  display: block;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+/* Trading monitors: use the width for wider tables instead of empty margins. */
+@media (min-width: 1880px) {
+  .cockpit-app:not(.workspace-network) .workspace-page {
+    max-width: 1800px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .cockpit-app:not(.workspace-network) .workspace-page {
+    max-width: 2240px;
+  }
+}
+
+/* The map-first network page composes through the workspace renderer like every other page
+   (Wave 9 removed the shell's own interception of that route), so on that route the page element
+   has to be shown and to carry the viewport height the map shell expects. The default above hides
+   `.workspace-page` because the shell used to mount the map *beside* it: leaving that default
+   unoverridden hid the whole surface - the map, its rails, its own header and the page heading -
+   while the top bar still rendered, which is exactly how the empty main was reported. */
+.cockpit-app.workspace-network .workspace-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 0 2px 14px;
+  border-bottom: 1px solid var(--ds-border);
+  padding: 8px 2px 12px;
+}
+
+.workspace-page-header h1,
+.workspace-page-header h2 {
+  margin: 2px 0 0;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: 0;
+}
+
+.workspace-page-heading {
+  min-width: 150px;
+}
+
+.workspace-page-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace-page-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* Local task tabs are plain buttons inside the shared navigation primitive. The
+   single-class rules that used to live here (.workspace-page-tab) never matched
+   them, so the labels fell back to UA styling and wrapped per glyph on narrow
+   viewports - visible with space-less Mandarin labels at 390px. Keep every label
+   on one line and let the scrollable container carry the overflow. */
+.access-view-tabs,
+.agents-task-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.access-view-tabs::-webkit-scrollbar,
+.agents-task-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-page-tabs button,
+.access-view-tabs button,
+.agents-task-tabs button {
+  flex: 0 0 auto;
+  min-height: var(--ds-control);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ds-text-3);
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: 5px 9px;
+  white-space: nowrap;
+}
+
+.workspace-page-tabs button:hover,
+.access-view-tabs button:hover,
+.agents-task-tabs button:hover {
+  color: var(--ds-text-1);
+}
+
+.workspace-page-tabs button.active,
+.access-view-tabs button.active,
+.agents-task-tabs button.active {
+  border-bottom-color: var(--ds-ink);
+  color: var(--ds-text-1);
+}
+
+.workspace-page-tabs button:focus-visible,
+.access-view-tabs button:focus-visible,
+.agents-task-tabs button:focus-visible {
+  border-color: var(--ds-accent);
+  outline: 2px solid color-mix(in srgb, var(--ds-accent) 18%, transparent);
+  outline-offset: 2px;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workspace-panel {
+  min-width: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-1);
+  padding: 16px;
+}
+
+.workspace-panel h2 {
+  margin: 0 0 12px;
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: 0;
+}
+
+.workspace-panel.span-2 {
+  grid-column: span 2;
+}
+
+.workspace-panel.span-3 {
+  grid-column: span 3;
+}
+
+/* Any full-width row of a workspace grid (tabs, a summary line, a fold), not only a panel:
+   without it such a row sat in the first column and the next row beside it. */
+.workspace-grid > .span-3:not(.workspace-panel) {
+  grid-column: 1 / -1;
+}
+
+.four-column {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.three-column {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.economics-grid.wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.panel-copy {
+  margin: 0 0 14px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-base);
+  line-height: 1.55;
+}
+
+.efet-section-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.efet-section {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+  padding: 12px;
+}
+
+.efet-section.span-2 {
+  grid-column: span 2;
+}
+
+.efet-section label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+.efet-section input {
+  width: 100%;
+  min-width: 0;
+}
+
+.contract-intake-workbench {
+  align-items: start;
+}
+
+.contract-upload-zone,
+.contract-manual-editor,
+.contract-detail-preview {
+  min-width: 0;
+}
+
+.contract-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.contract-upload-actions > span {
+  min-width: min(320px, 100%);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-sm);
+  line-height: 18px;
+}
+
+.contract-source-evidence,
+.contract-warning-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.contract-source-evidence strong,
+.contract-warning-stack span {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-bg);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  line-height: 16px;
+  padding: 4px 8px;
+}
+
+.contract-warning-stack span {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+  color: var(--ds-status-watch);
+}
+
+.contract-detail-preview .metric-grid {
+  margin-top: 0;
+}
+
+.efet-clause-map {
+  align-items: start;
+}
+
+.beach-delivery-strip {
+  border-color: color-mix(in srgb, var(--ds-accent) 22%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--ds-accent) 7%, transparent), transparent 70%),
+    var(--ds-bg);
+}
+
+.cockpit-app .action-row button.secondary-button {
+  border-color: var(--ds-border);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+}
+
+.contract-action-row {
+  flex-wrap: wrap;
+}
+
+.contract-action-row > span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-sm);
+  line-height: 1.4;
+}
+
+.contract-library-panel {
+  align-content: start;
+}
+
+.contract-library-list {
+  display: grid;
+  gap: 8px;
+}
+
+.contract-library-row {
+  display: grid;
+  /* One shared column set for the header and every row; the last track is the row actions cell. */
+  grid-template-columns: var(--contract-library-columns);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+  color: var(--ds-text-2);
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.contract-library-row:hover {
+  border-color: color-mix(in srgb, var(--ds-accent) 35%, transparent);
+  background: var(--ds-surface);
+}
+
+.contract-library-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.contract-library-row strong {
+  min-width: 0;
+  color: var(--ds-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-library-row small,
+.contract-library-row em {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-style: normal;
+  line-height: 1.25;
+}
+
+.contract-task-workspace {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  overflow: hidden;
+}
+
+.contract-command-strip {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.8fr) minmax(460px, 1.7fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ds-border);
+  padding: 14px 16px;
+}
+
+.contract-command-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.contract-command-identity .eyebrow {
+  grid-column: 1 / -1;
+}
+
+.contract-command-identity > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-state {
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+  color: var(--ds-status-watch);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 7px;
+}
+
+.contract-state.ready {
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+  color: var(--ds-positive);
+}
+
+.contract-command-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+}
+
+.contract-command-facts div {
+  min-width: 0;
+  border-left: 1px solid var(--ds-border);
+  padding: 0 12px;
+}
+
+.contract-command-facts dt,
+.contract-command-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-command-facts dt {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.contract-command-facts dd {
+  margin-top: 4px;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+.contract-command-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contract-command-actions button {
+  min-height: var(--ds-control);
+  white-space: nowrap;
+}
+
+.contract-feedback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ds-control);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+  padding: 6px 16px;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.contract-feedback strong {
+  color: var(--ds-text-1);
+}
+
+.contract-task-tabs {
+  display: flex;
+  align-items: end;
+  gap: 22px;
+  min-height: var(--ds-control);
+  border-bottom: 1px solid var(--ds-border);
+  padding: 0 16px;
+  overflow-x: auto;
+}
+
+.contract-task-tabs button {
+  min-height: var(--ds-control);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-text-3);
+  padding: 0;
+  white-space: nowrap;
+}
+
+.contract-task-tabs button.active {
+  border-bottom-color: var(--ds-ink);
+  color: var(--ds-text-1);
+}
+
+.contract-terms-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(360px, 1fr) minmax(270px, 0.46fr);
+  min-width: 0;
+  min-height: 490px;
+}
+
+.contract-clause-nav {
+  display: grid;
+  align-content: start;
+  border-right: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+}
+
+.contract-clause-nav button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  border: 0;
+  border-bottom: 1px solid var(--ds-border);
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-text-2);
+  padding: 0 12px;
+  text-align: left;
+}
+
+.contract-clause-nav button span {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+}
+
+.contract-clause-nav button.active {
+  border-left-color: var(--ds-accent);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+}
+
+.contract-clause-editor {
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.contract-clause-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.contract-clause-editor legend {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+}
+
+.contract-clause-editor fieldset > p {
+  margin: 5px 0 18px;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-sm);
+  line-height: 1.45;
+}
+
+.contract-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.contract-field-grid label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.contract-field-grid label.span-2 {
+  grid-column: 1 / -1;
+}
+
+.contract-field-grid input,
+.contract-field-grid select {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ds-control);
+}
+
+.contract-model-boundary {
+  margin-top: 18px;
+  border-left: 3px solid var(--ds-status-watch);
+  background: color-mix(in srgb, var(--ds-status-watch) 8%, transparent);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  line-height: 1.45;
+  padding: 9px 11px;
+}
+
+.contract-decision-rail {
+  min-width: 0;
+  border-left: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+}
+
+.contract-decision-rail > section {
+  border-bottom: 1px solid var(--ds-border);
+  padding: 14px;
+}
+
+.contract-decision-rail p,
+.contract-decision-rail li {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  line-height: 1.45;
+}
+
+.contract-decision-rail ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.warning-text {
+  color: var(--ds-status-watch) !important;
+}
+
+.success-text {
+  color: var(--ds-positive) !important;
+}
+
+.contract-definition-list {
+  display: grid;
+  margin-top: 10px;
+}
+
+.contract-definition-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 10px;
+  border-top: 1px solid var(--ds-border);
+  padding: 9px 0;
+}
+
+.contract-definition-list > div:first-child {
+  border-top: 0;
+}
+
+.contract-definition-list span,
+.contract-definition-list strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ds-text-xs);
+}
+
+.contract-definition-list span {
+  color: var(--ds-text-3);
+}
+
+.contract-definition-list strong {
+  color: var(--ds-text-1);
+  text-align: right;
+}
+
+.contract-source-view,
+.contract-impact-view {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 420px;
+}
+
+.contract-source-view {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.contract-content-band {
+  min-width: 0;
+  border-right: 1px solid var(--ds-border);
+  padding: 20px;
+}
+
+.contract-content-band.span-2 {
+  grid-column: span 2;
+}
+
+.contract-support-note {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.contract-payment-terms {
+  min-width: 0;
+  margin-top: 20px;
+  border-top: 1px solid var(--ds-border);
+  padding-top: 14px;
+}
+
+.contract-payment-terms > .section-heading {
+  margin-bottom: 8px;
+}
+
+.contract-payment-schedule {
+  display: grid;
+  gap: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contract-payment-item {
+  min-width: 0;
+  border-top: 1px solid var(--ds-border);
+  padding: 10px 0;
+}
+
+.contract-payment-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.contract-payment-item-head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.contract-payment-direction {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.contract-payment-facts {
+  display: grid;
+  margin: 8px 0 0;
+}
+
+.contract-payment-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.contract-payment-facts dt,
+.contract-payment-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ds-text-xs);
+  line-height: 1.45;
+}
+
+.contract-payment-facts dt {
+  color: var(--ds-text-3);
+}
+
+.contract-payment-facts dd {
+  margin: 0;
+  color: var(--ds-text-1);
+  text-align: right;
+}
+
+.contract-impact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 16px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.contract-impact-grid > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  border-right: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--ds-border);
+  padding: 14px;
+}
+
+.contract-impact-grid span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.contract-impact-grid strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+.contract-library-view {
+  /* Single source of truth for the library's shared column tracks, inherited by the header and
+     every row. The header must never hold a competing list, or header cells drift away from their
+     values (05_CONTRACT_FLOW_RECHECK P2). The four data tracks are consumed by the row's load
+     control, which carries all four data cells; the last track is the row actions cell. */
+  --contract-library-columns:
+    minmax(240px, 1.55fr)
+    minmax(130px, 0.62fr)
+    minmax(120px, 0.62fr)
+    minmax(150px, 0.72fr)
+    minmax(120px, 1fr);
+  min-height: 420px;
+  padding: 18px;
+}
+
+.contract-library-header {
+  display: grid;
+  grid-template-columns: var(--contract-library-columns);
+  gap: 12px;
+  border-bottom: 1px solid var(--ds-border);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  padding: 10px 12px;
+}
+
+.contract-library-row.selected {
+  border-color: color-mix(in srgb, var(--ds-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+}
+
+.contract-boundary-note {
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-bg);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 1.4;
+  padding: 9px 16px;
+}
+
+@media (max-width: 1240px) {
+  .contract-command-strip {
+    grid-template-columns: minmax(220px, 0.8fr) minmax(380px, 1.5fr);
+  }
+
+  .contract-command-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .contract-terms-layout {
+    grid-template-columns: 190px minmax(360px, 1fr);
+  }
+
+  .contract-decision-rail {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--ds-border);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .contract-command-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .contract-command-facts,
+  .contract-impact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .contract-command-actions {
+    grid-column: auto;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .contract-terms-layout,
+  .contract-source-view,
+  .contract-impact-view {
+    grid-template-columns: 1fr;
+  }
+
+  .contract-clause-nav {
+    display: flex;
+    border-right: 0;
+    overflow-x: auto;
+  }
+
+  .contract-clause-nav button {
+    flex: 0 0 150px;
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+  }
+
+  .contract-clause-nav button.active {
+    border-bottom-color: var(--ds-accent);
+  }
+
+  .contract-decision-rail {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .contract-content-band,
+  .contract-content-band.span-2 {
+    grid-column: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .contract-library-header {
+    display: none;
+  }
+
+  .contract-library-view .contract-library-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .contract-command-facts,
+  .contract-field-grid,
+  .contract-impact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .contract-payment-facts > div {
+    grid-template-columns: 1fr;
+  }
+
+  .contract-payment-facts dd {
+    text-align: left;
+  }
+
+  .contract-field-grid label.span-2 {
+    grid-column: auto;
+  }
+
+  .contract-feedback {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .contract-command-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+
+  .contract-command-actions button {
+    width: 100%;
+    white-space: normal;
+  }
+
+  .contract-command-actions button:last-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .contract-clause-editor,
+  .contract-content-band,
+  .contract-library-view {
+    padding: 14px;
+  }
+
+  .contract-library-view .contract-library-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contract-library-load {
+    /* The single mobile track stacks the four data cells; the header is hidden at this width, so
+       no header/cell alignment is at stake. */
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contract-library-row-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.route-alpha-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.data-table {
+  display: grid;
+  gap: 0;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.data-table-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1.4fr 1fr 0.9fr;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--ds-row);
+  border-top: 1px solid var(--ds-border);
+  padding: 0 12px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-base);
+}
+
+.data-table-row:first-child {
+  border-top: 0;
+}
+
+.data-table-row.header {
+  min-height: var(--ds-row-header);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+}
+
+.market-terminal-board {
+  align-items: start;
+}
+
+.market-terminal-hero {
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--ds-accent) 10%, transparent), transparent 38%),
+    var(--ds-surface);
+}
+
+.market-terminal-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.market-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.market-live-status span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.market-live-status strong {
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-sm);
+}
+
+.market-source-pill {
+  width: fit-content;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-bg);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 16px;
+  padding: 4px 8px;
+}
+
+.market-source-pill.simulated {
+  border-color: color-mix(in srgb, var(--ds-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+  /* The accent blue on this pale tint measures ~4.16:1, below the 4.5:1 the
+     11px label needs. The identity stays in the border and tint; the text uses
+     the ink token, which is compliant in both themes. */
+  color: var(--ds-text-1);
+}
+
+.market-curve-lanes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.market-curve-lanes > div {
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  padding: 8px;
+}
+
+.market-curve-lanes strong,
+.market-curve-lanes span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-curve-lanes strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.market-curve-lanes span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 15px;
+}
+
+.market-source-matrix {
+  display: grid;
+  overflow: hidden;
+  margin-top: 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.market-source-matrix-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.market-source-matrix-title strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+.market-source-matrix-title span {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.market-source-matrix-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--ds-row);
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  padding: 0 10px;
+}
+
+.market-source-matrix-row:first-child {
+  border-top: 0;
+}
+
+.market-source-matrix-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-source-identity {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.market-source-identity > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.market-source-identity .matrix-simulation-marker {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  font-size: var(--ds-text-xs);
+  line-height: 14px;
+}
+
+.market-source-matrix-row.header {
+  min-height: var(--ds-row-header);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.market-terminal-note,
+.market-region-list small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 1.35;
+}
+
+.market-terminal-row.header,
+.market-region-list small {
+  font-family: var(--ds-font-ui);
+}
+
+.market-ticker-meta {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.market-ticker-meta .market-source-pill {
+  min-width: 0;
+  max-width: 65%;
+  overflow: hidden;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-price-delta {
+  flex: 0 0 auto;
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.market-price-delta.up {
+  color: var(--ds-positive);
+}
+
+.market-price-delta.down {
+  color: var(--ds-negative);
+}
+
+.market-terminal-table {
+  display: grid;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+}
+
+.market-terminal-row {
+  display: grid;
+  grid-template-columns: 0.55fr 1.5fr 1fr 0.85fr 0.8fr;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--ds-row);
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-base);
+  padding: 0 12px;
+}
+
+.market-terminal-row:first-child {
+  border-top: 0;
+}
+
+.market-terminal-row > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-terminal-row.header {
+  min-height: var(--ds-row-header);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.market-sparkline {
+  width: 100%;
+  height: var(--ds-space-8);
+}
+
+.market-sparkline polyline {
+  fill: none;
+  stroke: var(--ds-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.market-sparkline.empty {
+  height: 2px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-border);
+}
+
+.market-terminal-note {
+  margin: 10px 0 0;
+}
+
+.market-region-comparison,
+.market-source-quality {
+  align-self: stretch;
+}
+
+.market-region-list {
+  display: grid;
+  gap: 8px;
+}
+
+.market-region-list div {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  padding: 9px 10px;
+}
+
+.market-region-list span {
+  color: var(--ds-text-1);
+  font-weight: 600;
+}
+
+.market-region-list strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-md);
+  text-align: right;
+}
+
+.market-region-list small {
+  grid-column: 2;
+  text-align: right;
+}
+
+.market-fx-table .data-table-row {
+  grid-template-columns: 0.8fr 0.8fr 1fr 0.8fr;
+}
+
+.data-table-row.six {
+  grid-template-columns: 1fr 0.7fr 0.7fr 1fr 1fr 0.8fr;
+}
+
+.data-table-row.six > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.six-column {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.review-warning-list {
+  display: grid;
+  gap: 8px;
+}
+
+.review-warning-list span {
+  min-width: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+}
+
+.review-warning-list.compact {
+  gap: 6px;
+}
+
+.review-warning-list.compact span {
+  font-weight: 500;
+  line-height: 17px;
+  padding: 7px 9px;
+}
+
+.review-warning-list.compact strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  letter-spacing: 0;
+  margin-right: 6px;
+}
+
+.review-decision-form {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 10px;
+}
+
+.review-decision-form label {
+  display: grid;
+  gap: 4px;
+}
+
+.review-decision-form label span {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  letter-spacing: 0.04em;
+}
+
+.review-decision-form input,
+.review-decision-form select {
+  background: var(--ds-bg);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  color: var(--ds-text-2);
+  font: inherit;
+  font-size: var(--ds-text-base);
+  min-width: 0;
+  padding: 7px 9px;
+}
+
+.review-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.review-decision-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.review-decision-message {
+  margin-top: 8px;
+}
+
+.review-decision-badge {
+  font-weight: 600;
+}
+
+.review-decision-accepted {
+  color: var(--ds-positive);
+}
+
+.review-decision-rejected {
+  color: var(--ds-negative);
+}
+
+.review-decision-needs_attention {
+  color: var(--ds-status-watch);
+}
+
+.stream-status-badge {
+  align-items: center;
+  border-radius: var(--ds-radius-sm);
+  display: inline-flex;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 18px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.stream-status-badge.stream-live {
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-positive);
+}
+
+.stream-status-badge.stream-fallback {
+  background: var(--ds-status-watch-soft);
+  color: var(--ds-status-watch);
+}
+
+.runtime-health-refresh {
+  background: var(--ds-bg);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  color: var(--ds-text-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  margin: 8px 0 10px;
+  padding: 6px 12px;
+}
+
+.runtime-active-view {
+  grid-column: 1 / -1;
+}
+

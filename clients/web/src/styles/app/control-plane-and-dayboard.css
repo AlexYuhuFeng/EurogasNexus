@@ -1,0 +1,839 @@
+/* Release facts as label/value lines (#69): the shared .kv-list carries the layout. */
+.settings-about-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.settings-about-grid span {
+  font-size: var(--ds-text-sm);
+}
+
+@media (max-width: 900px) {
+  .settings-about-grid,
+  .release-compatibility-facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.research-table {
+  margin-top: 12px;
+}
+
+/* Architecture V2 control-plane restriction (Wave 3).
+   The administration surface is hidden from an identity without an
+   administration capability; a deep link renders this bounded notice instead of
+   a workspace whose requests the backend would refuse. */
+.restricted-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+}
+
+.restricted-surface-body {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.restricted-surface-note {
+  margin: 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+/* Architecture V2 unified job states (Wave 8 activity surface). Same badge shape
+   as the source/pipeline badges, so the activity list speaks the existing visual
+   language instead of introducing a fourth one. */
+.job-state {
+  width: fit-content;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+.job-state-succeeded {
+  border-color: color-mix(in srgb, var(--ds-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  color: var(--ds-accent);
+}
+
+.job-state-failed {
+  border-color: color-mix(in srgb, var(--ds-negative) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-negative) 10%, transparent);
+  color: var(--ds-negative);
+}
+
+.job-state-cancelled,
+.job-state-expired,
+.job-state-waiting_for_input {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+  color: var(--ds-status-watch);
+}
+
+.job-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Diagnostics bundle (Wave 10 consumer surface): the preview is the same data that would
+   leave the machine, so it is laid out as field/value rows rather than prose. */
+.diagnostics-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.diagnostics-guarantee,
+.diagnostics-note,
+.diagnostics-message {
+  margin: 0;
+  color: var(--ds-text-2);
+}
+
+.diagnostics-fields {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.diagnostics-fields > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.diagnostics-fields dt {
+  min-width: 12rem;
+}
+
+.diagnostics-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.diagnostics-unavailable ul {
+  margin: 4px 0 0;
+  padding-left: 1.1rem;
+}
+
+.job-timeline-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.job-timeline-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ds-text-sm);
+}
+
+.job-timeline-kind {
+  font-weight: 600;
+}
+
+.job-timeline-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: var(--ds-text-xs);
+  color: var(--ds-text-3);
+}
+
+.job-timeline-error {
+  color: var(--ds-negative);
+}
+
+.job-timeline-empty {
+  font-size: var(--ds-text-sm);
+  color: var(--ds-text-3);
+}
+
+/* The day board: the desk's clock, inside the Decision workspace.
+   The default is a compact, unframed strip - the states the desk checks at a glance sit in a
+   native details/summary control, and the evidence behind them is disclosed on request. The
+   summary is keyboard operable, so it carries a visible focus ring; rows inside the disclosure
+   stay buttons, and the countdown is styled apart from the declared instant it is measured
+   against. */
+.day-board {
+  display: block;
+  min-width: 0;
+  color: var(--ds-text-1);
+}
+
+.day-board-disclosure {
+  min-width: 0;
+}
+
+.day-board-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+  border-radius: var(--ds-radius-sm);
+  cursor: pointer;
+  list-style: none;
+  padding: 5px 8px;
+}
+
+.day-board-summary::-webkit-details-marker,
+.day-board-summary::marker {
+  content: "";
+  display: none;
+}
+
+.day-board-summary:hover {
+  background: var(--ds-surface-2);
+}
+
+.day-board-summary:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.day-board-summary-title {
+  font-size: var(--ds-text-base);
+}
+
+.day-board-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+.day-board-state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.day-board-state small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  letter-spacing: 0;
+}
+
+.day-board-state strong {
+  font-size: var(--ds-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.day-board-state.is-muted strong {
+  color: var(--ds-text-3);
+}
+
+.day-board-state.is-warn strong {
+  color: var(--ds-status-watch);
+}
+
+.day-board-state.is-negative strong {
+  color: var(--ds-negative);
+}
+
+.day-board-summary-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.day-board-chevron {
+  width: 0;
+  height: 0;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  border-left: 4px solid currentColor;
+  transition: transform var(--ds-duration-fast) ease;
+}
+
+.day-board-disclosure[open] .day-board-chevron {
+  transform: rotate(90deg);
+}
+
+.day-board-detail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 8px 2px;
+}
+
+/* The provenance line that stays with the evidence: which clock the deadlines belong to, which
+   clock the countdowns were measured against, and when the read happened. */
+.day-board-basis strong {
+  color: var(--ds-text-1);
+  font-family: var(--ds-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-board-section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  border-top: 1px solid var(--ds-border);
+  padding-top: 10px;
+}
+
+.day-board-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-board-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--ds-border);
+  border-left: 3px solid var(--ds-accent);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.day-board-row:hover {
+  border-left-color: var(--ds-ink);
+}
+
+.day-board-row:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 1px;
+}
+
+.day-board-row-main,
+.day-board-deadline,
+.day-board-limit,
+.day-board-evidence {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.day-board-row-main strong {
+  overflow-wrap: anywhere;
+}
+
+.day-board-row small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.day-board-row strong {
+  font-size: var(--ds-text-base);
+}
+
+.day-board-deadline strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.day-board-deadline em {
+  font-style: normal;
+  font-weight: 600;
+}
+
+.day-board-countdown small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 400;
+}
+
+.day-board-countdown.is-overdue {
+  color: var(--ds-negative);
+}
+
+.day-board-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0;
+  font-size: var(--ds-text-base);
+}
+
+.day-board-empty,
+.day-board-note,
+.day-board-pointer {
+  margin: 0;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.day-board-pointer button {
+  margin-left: 6px;
+}
+
+.day-board-unavailable {
+  display: grid;
+  gap: 2px;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.day-board-unavailable strong {
+  color: var(--ds-text-1);
+}
+
+@media (max-width: 1100px) {
+  .day-board-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* The forward-looking line, shown once the gas day's own window has closed: it states the instant
+   the desk is actually waiting for. Tabular numerals keep it aligned with the deadline above it. */
+.day-board-next-window {
+  font-variant-numeric: tabular-nums;
+}
+
+/* D4: the basemap state, stated over the map rather than left as a blank rectangle. It sits above
+   the canvas but below the interaction layers, and it never blocks the map itself. */
+.map-basemap-state {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  max-width: 340px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-border);
+  border-left: 3px solid var(--ds-accent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  color: var(--ds-text-1);
+  pointer-events: none;
+}
+
+.map-basemap-state.is-unavailable {
+  border-left-color: var(--ds-negative);
+}
+
+.map-basemap-state strong {
+  font-size: var(--ds-text-base);
+}
+
+.map-basemap-state small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+/* The licence note beside the basemap selector: an operator reads it where the choice is made. */
+.settings-map-licence {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.settings-map-licence strong {
+  color: var(--ds-text-1);
+}
+
+.settings-map-licence.is-restricted strong {
+  color: var(--ds-negative);
+}
+
+/* Editable access grants stay within their existing table cells. */
+.access-grant-editor {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.access-grant-editor select {
+  width: 100%;
+  min-width: 0;
+}
+.access-grant-editor > span {
+  font-size: var(--ds-text-sm);
+}
+
+/* Grant actions must remain reachable within narrow access table cells. */
+.data-table-row.six > .access-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+  white-space: normal;
+  padding-block: 6px;
+}
+.access-row-actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+.access-row-actions > span {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Compatibility notices remain readable beside the settings heading. */
+.settings-about-panel .panel-title-row { flex-wrap: wrap; align-items: flex-start; }
+.settings-about-panel .panel-title-row > div { min-width: 0; flex: 1 1 220px; }
+.settings-about-panel .status-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* EEX receipt-bound reference-index evidence: a full-width evidence panel inside
+   the existing market grid. Long exact decimals and hashes wrap instead of
+   widening the document on narrow viewports. */
+.market-reference-index-panel {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.reference-index-evidence {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.reference-index-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.reference-index-meta strong {
+  color: var(--ds-text-1);
+}
+
+.reference-index-list {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.reference-index-card {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  border: 1px solid var(--ds-border);
+  border-left: 3px solid var(--ds-accent);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  padding: 10px;
+}
+
+.reference-index-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.reference-index-card-heading > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.reference-index-card-heading strong,
+.reference-index-card-heading span {
+  overflow-wrap: anywhere;
+}
+
+.reference-index-card-heading span {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+}
+
+.reference-index-revision {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  padding: 2px 8px;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.reference-index-revision.is-unavailable {
+  color: var(--ds-status-watch);
+}
+
+.reference-index-exact {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.reference-index-exact > span,
+.reference-index-gbp-exact span,
+.reference-index-defaults > p {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+}
+
+.reference-index-exact p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.reference-index-exact p strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--ds-text-xl);
+}
+
+.reference-index-unit {
+  overflow-wrap: anywhere;
+}
+
+.reference-index-unavailable {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.reference-index-unavailable p {
+  margin: 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.reference-index-unavailable code,
+.reference-index-detail-grid code,
+.reference-index-facts code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.reference-index-defaults {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.reference-index-executable {
+  display: inline-block;
+  max-width: 100%;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  padding: 3px 8px;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reference-index-executable.is-reference-only {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+}
+
+.reference-index-executable.is-unverified {
+  border-color: var(--ds-status-watch);
+  color: var(--ds-status-watch);
+}
+
+.reference-index-gbp-exact {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reference-index-facts,
+.reference-index-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  min-width: 0;
+  margin: 0;
+}
+
+.reference-index-facts > div,
+.reference-index-detail-grid > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.reference-index-facts dt,
+.reference-index-detail-grid dt {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.reference-index-facts dd,
+.reference-index-detail-grid dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reference-index-facts small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+}
+
+.reference-index-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.reference-index-details {
+  min-width: 0;
+}
+
+.reference-index-details summary {
+  cursor: pointer;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+.reference-index-detail-grid {
+  margin-top: 8px;
+}
+
+.reference-index-muted {
+  color: var(--ds-text-2);
+}
+
+.reference-index-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.reference-index-pagination button {
+  min-height: var(--ds-control-sm);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-1);
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: 0 9px;
+}
+
+.reference-index-pagination button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.reference-index-total {
+  margin-left: auto;
+}
+
+.reference-index-empty {
+  display: grid;
+  gap: 4px;
+  border: 1px dashed var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  padding: 12px;
+}
+
+.reference-index-empty p {
+  margin: 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .reference-index-facts,
+  .reference-index-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reference-index-total {
+    margin-left: 0;
+  }
+}
+
+/* Dark theme: the generic danger red is too dark on the dark canvas at 11px (WCAG AA);
+   the dark palette's negative tone keeps the meaning at a readable contrast. */
+:root.dark .context-freshness.issue strong {
+  color: var(--ds-negative);
+}
+
+/* Settings: personal preferences and organisation defaults, one labelled row per setting. */
+.settings-preference-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.4fr);
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--ds-text-base);
+  font-weight: var(--ds-weight-regular);
+  color: var(--ds-text-1);
+}
+
+/* One label size and one control look per row: the select and the button read as the page's
+   other controls, the button sized to its text rather than stretched across the column. */
+.settings-preference-row > span:first-child,
+.settings-preference-row select {
+  font-size: var(--ds-text-base);
+  font-weight: var(--ds-weight-regular);
+  color: var(--ds-text-1);
+}
+
+.settings-preference-row > button {
+  justify-self: start;
+}
+
+.settings-language-set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  padding: 6px 10px;
+}
+
+.pnl-profit {
+  color: var(--pnl-profit);
+}
+
+.pnl-loss {
+  color: var(--pnl-loss);
+}
+

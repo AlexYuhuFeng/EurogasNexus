@@ -83,7 +83,11 @@ def test_no_client_request_builder_sends_a_refused_selection_field() -> None:
             assert field not in text, f"{name} sends the refused field {field}"
 
     # The request DTO the client types against declares only fields the platform accepts.
-    dto = API_CLIENT_TS.read_text(encoding="utf-8-sig")
+    type_files = sorted((API_CLIENT_TS.parent / "types").glob("*.ts"))
+    dto = "\n".join(
+        [API_CLIENT_TS.read_text(encoding="utf-8-sig")]
+        + [p.read_text(encoding="utf-8-sig") for p in type_files]
+    )
     block = dto.split("export interface AnalysisRequestDTO {", 1)[1].split("}", 1)[0]
     for field in REFUSED_SELECTION_FIELDS:
         assert field not in block, f"AnalysisRequestDTO declares the refused field {field}"

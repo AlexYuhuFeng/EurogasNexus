@@ -1,0 +1,1154 @@
+/* R26 trader information architecture */
+.topbar-trading-context {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--ds-space-2);
+}
+
+.topbar-trading-context label {
+  display: grid;
+  min-width: 104px;
+  gap: var(--ds-space-1);
+}
+
+.topbar-trading-context label > span,
+.context-freshness small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 12px;
+}
+
+.topbar-trading-context input,
+.topbar-trading-context select {
+  width: 100%;
+  min-height: var(--ds-control-sm);
+  padding: 0 var(--ds-space-2);
+  font-size: var(--ds-text-base);
+}
+
+.context-freshness {
+  display: grid;
+  min-width: 118px;
+  gap: var(--ds-space-1);
+  border-left: 1px solid var(--ds-border);
+  padding-left: var(--ds-space-2);
+}
+
+.context-freshness strong {
+  color: var(--ds-accent);
+  font-size: var(--ds-text-xs);
+  line-height: 14px;
+}
+
+.context-freshness.issue strong {
+  color: var(--ds-negative);
+}
+
+.home-context-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 12px;
+  border: 1px solid var(--ds-border);
+  background: var(--ds-border);
+}
+
+.home-context-strip > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  background: var(--ds-surface);
+  padding: 8px;
+}
+
+.home-context-strip small,
+.home-freshness-line,
+.resource-constraint-line span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 14px;
+}
+
+.home-context-strip strong {
+  overflow: hidden;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-context-strip .issue strong {
+  color: var(--ds-negative);
+}
+
+.home-context-strip .ready strong {
+  color: var(--ds-accent);
+}
+
+.home-freshness-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.freshness-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-negative);
+}
+
+.freshness-dot.ready {
+  background: var(--ds-accent);
+}
+
+.resource-contract-list .route-row {
+  gap: 4px;
+}
+
+.resource-constraint-line {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--ds-border);
+  padding-top: 5px;
+}
+
+.optimizer-control-panel .action-row button {
+  width: 100%;
+}
+
+.route-decision-card {
+  border: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+}
+
+.route-decision-card + .route-decision-card {
+  margin-top: 8px;
+}
+
+.route-decision-card summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  padding: 11px 12px;
+}
+
+.route-decision-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.route-decision-card summary > span,
+.route-decision-value {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.route-decision-card summary small,
+.route-decision-evidence span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 14px;
+}
+
+.route-decision-card summary strong {
+  overflow-wrap: anywhere;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+  line-height: 17px;
+}
+
+.route-decision-value {
+  text-align: right;
+}
+
+.route-decision-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  border-top: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-border);
+}
+
+.route-decision-metrics > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  background: var(--ds-bg);
+  padding: 8px 10px;
+}
+
+.route-decision-metrics small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.route-decision-metrics strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  line-height: 15px;
+}
+
+.route-decision-evidence {
+  display: grid;
+  gap: 4px;
+  padding: 9px 11px;
+}
+
+.route-decision-evidence strong {
+  color: var(--ds-negative);
+  font-size: var(--ds-text-xs);
+  line-height: 14px;
+}
+
+.source-category-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.source-category-chip {
+  display: inline-flex;
+  min-height: var(--ds-control-sm);
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  color: var(--ds-text-2);
+  cursor: pointer;
+  padding: 0 10px;
+}
+
+.source-category-chip.active {
+  border-color: var(--ds-ink);
+  background: var(--ds-ink);
+  color: var(--ds-on-ink);
+}
+
+.source-posture-grid.compact {
+  grid-template-columns: repeat(7, minmax(118px, 1fr));
+}
+
+.source-posture-grid.compact .source-posture-row {
+  min-height: 76px;
+}
+
+.source-operations-table-wrap {
+  max-height: 680px;
+  overflow: auto;
+  border: 1px solid var(--ds-border);
+}
+
+.source-operations-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.source-operations-table th,
+.source-operations-table td {
+  min-width: 0;
+  border-bottom: 1px solid var(--ds-border);
+  padding: 9px 10px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.source-operations-table th {
+  background: var(--ds-bg);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.source-operations-table th:nth-child(1) { width: 11%; }
+.source-operations-table th:nth-child(2) { width: 15%; }
+.source-operations-table th:nth-child(3) { width: 12%; }
+.source-operations-table th:nth-child(4) { width: 13%; }
+.source-operations-table th:nth-child(5) { width: 14%; }
+.source-operations-table th:nth-child(6) { width: 12%; }
+.source-operations-table th:nth-child(7) { width: 23%; }
+
+.source-operations-table tr.active td {
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+}
+
+.source-row-select,
+.source-diagnostic-action {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.source-row-select strong,
+.source-operations-table td > strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.source-row-select small,
+.source-operations-table td small {
+  display: block;
+  /* The muted token fails contrast at 10px on the selected row's tint; the body
+     token keeps the secondary hierarchy readable (axe: color-contrast). */
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+}
+
+.source-diagnostic-action {
+  color: var(--ds-accent);
+  font-size: var(--ds-text-xs);
+  line-height: 15px;
+}
+
+.source-detail-panel {
+  grid-column: auto;
+}
+
+.source-view-tabs,
+.runtime-view-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  scrollbar-width: none;
+}
+
+.source-view-tabs,
+.runtime-view-tabs {
+  grid-column: 1 / -1;
+}
+
+.source-view-tabs::-webkit-scrollbar,
+.runtime-view-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.source-view-tabs button,
+.runtime-view-tabs button {
+  position: relative;
+  min-width: 130px;
+  min-height: var(--ds-control);
+  flex: 1 0 auto;
+  border: 0;
+  border-right: 1px solid var(--ds-border);
+  background: transparent;
+  color: var(--ds-text-3);
+  cursor: pointer;
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+  padding: 0 14px;
+}
+
+.source-view-tabs button:last-child,
+.runtime-view-tabs button:last-child {
+  border-right: 0;
+}
+
+.source-view-tabs button::after,
+.runtime-view-tabs button::after {
+  position: absolute;
+  right: 12px;
+  bottom: -1px;
+  left: 12px;
+  height: 2px;
+  background: transparent;
+  content: "";
+}
+
+.source-view-tabs button:hover,
+.source-view-tabs button.active,
+.runtime-view-tabs button:hover,
+.runtime-view-tabs button.active {
+  color: var(--ds-text-1);
+}
+
+.source-view-tabs button.active::after,
+.runtime-view-tabs button.active::after {
+  background: var(--ds-accent);
+}
+
+.source-view-tabs button:focus-visible,
+.runtime-view-tabs button:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: -2px;
+}
+
+:root.dark .source-operations-table tr.active td {
+  background: color-mix(in srgb, var(--ds-accent) 8%, transparent);
+}
+
+@media (min-width: 1800px) {
+  .source-operations-table {
+    font-size: var(--ds-text-base);
+  }
+}
+
+@media (max-width: 1100px) {
+  .source-posture-grid.compact {
+    grid-template-columns: repeat(3, minmax(120px, 1fr));
+  }
+
+  
+
+  
+
+  
+
+  
+}
+
+@media (max-width: 900px) {
+  .home-context-strip,
+  .route-decision-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .source-detail-panel {
+    grid-column: 1 / -1;
+  }
+
+  
+
+  
+
+  
+}
+
+.source-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.source-chip-list span {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  padding: 5px 8px;
+}
+
+.credential-form select,
+.credential-form input {
+  min-height: var(--ds-control);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+  padding: 0 8px;
+}
+
+.credential-form button {
+  min-height: var(--ds-control);
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-accent);
+  color: var(--ds-on-accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.credential-form button:disabled,
+.credential-form input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@keyframes route-dash {
+  from {
+    stroke-dashoffset: 26;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fallback-flow-path,
+  .fallback-flow-segment {
+    animation: none;
+  }
+
+  .fallback-flow-pulse {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-main {
+    flex-direction: column;
+  }
+
+  .map-container {
+    min-height: 58vh;
+  }
+
+  .map-toolbar {
+    right: 16px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .map-price-strip {
+    top: 112px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .map-alert-stack {
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+
+  .map-toolbar input {
+    width: 100%;
+  }
+
+  .economics-grid,
+  .option-row {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    width: 100%;
+    min-width: 0;
+    max-height: none;
+    border-left: 0;
+    border-top: 1px solid var(--ds-border);
+  }
+
+  .app-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+body {
+  background: var(--ds-bg);
+  color: var(--ds-text-1);
+  font-family: var(--ds-font-ui);
+}
+
+.cockpit-app {
+  min-height: 100vh;
+  overflow: auto;
+  background: var(--ds-bg);
+  color: var(--ds-text-1);
+}
+
+.cockpit-app .cockpit-topbar {
+  position: static;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-areas: "workspace task search" "context context topbar-controls";
+  grid-template-columns: minmax(360px, 1.35fr) minmax(110px, auto) minmax(160px, 0.8fr);
+  min-height: 0;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-3);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface);
+}
+
+.cockpit-app .cockpit-topbar > .workspace-primary-tabs,
+.cockpit-app .cockpit-topbar > .workspace-pill {
+  grid-area: workspace;
+  min-width: 0;
+}
+
+.cockpit-app .cockpit-topbar > .workspace-local-task {
+  grid-area: task;
+  min-width: 0;
+}
+
+.cockpit-app .cockpit-topbar > .topbar-search {
+  grid-area: search;
+  min-width: 0;
+}
+
+.topbar-context-disclosure,
+.topbar-context-disclosure-content {
+  display: contents;
+}
+
+.topbar-context-disclosure > summary {
+  display: none;
+}
+
+.cockpit-app .topbar-context-disclosure-content > .topbar-trading-context {
+  grid-area: context;
+  min-width: 0;
+}
+
+.cockpit-app .topbar-context-disclosure-content > .header-controls {
+  grid-area: topbar-controls;
+  min-width: 0;
+}
+
+.cockpit-app .workspace-topbar-page {
+  grid-template-areas: "workspace workspace" "context topbar-controls";
+  grid-template-columns: minmax(0, 1fr) minmax(300px, auto);
+}
+
+.workspace-pill,
+.topbar-search {
+  min-height: var(--ds-control);
+  border: 1px solid var(--ds-border);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-1);
+}
+
+.cockpit-app .header-controls select,
+.cockpit-app .status-badge {
+  min-height: var(--ds-control);
+  border: 1px solid var(--ds-border);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-1);
+}
+
+:root.dark .workspace-pill,
+:root.dark .topbar-search,
+:root.dark .cockpit-app .header-controls select,
+:root.dark .cockpit-app .status-badge {
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  color: var(--ds-text-1);
+}
+
+.topbar-menu-glyph {
+  display: grid;
+  width: var(--ds-control);
+  height: var(--ds-control);
+  flex: 0 0 var(--ds-control);
+  place-items: center;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 72%, transparent);
+}
+
+.topbar-menu-glyph::before {
+  content: "\2630";
+  font-size: var(--ds-text-xl);
+  line-height: 1;
+}
+
+.cockpit-app .workspace-primary-tabs {
+  gap: var(--ds-space-1);
+  border-radius: var(--ds-radius-sm);
+  padding: var(--ds-space-1);
+}
+
+.cockpit-app .workspace-primary-tabs button {
+  min-height: var(--ds-control);
+  border-radius: var(--ds-radius-sm);
+  font-size: var(--ds-text-base);
+  padding: var(--ds-space-1) var(--ds-space-2);
+}
+
+.workspace-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-width: 0;
+  border-radius: var(--ds-radius-sm);
+  padding: 0 var(--ds-space-4) 0 var(--ds-space-2);
+}
+
+.workspace-pill-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.workspace-pill-copy > span,
+.eyebrow,
+.section-heading .eyebrow {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  line-height: 16px;
+}
+
+.panel-title-row > span {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  line-height: 16px;
+}
+
+.workspace-pill strong {
+  display: block;
+  margin-top: -2px;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.topbar-search {
+  width: 100%;
+  border-radius: var(--ds-radius-sm);
+  padding: 0 var(--ds-space-4);
+  font-size: var(--ds-text-base);
+  outline: none;
+}
+
+.topbar-search:focus,
+.cockpit-app input:focus,
+.cockpit-app select:focus,
+.cockpit-app textarea:focus,
+.cockpit-app button:focus-visible {
+  border-color: var(--ds-accent);
+  outline: 2px solid color-mix(in srgb, var(--ds-accent) 18%, transparent);
+  outline-offset: 2px;
+}
+
+.cockpit-app .header-controls {
+  gap: var(--ds-space-2);
+}
+
+.cockpit-app .header-controls select {
+  min-width: 52px;
+  border-radius: var(--ds-radius-sm);
+}
+
+.cockpit-app .status-badge {
+  border-radius: var(--ds-radius-sm);
+  color: var(--ds-text-1);
+}
+
+.cockpit-app .app-main {
+  min-height: 0;
+  flex: 1 1 auto;
+  background: var(--ds-bg);
+}
+
+.map-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cockpit-app .map-toolbar {
+  top: 84px;
+  right: auto;
+  left: 16px;
+  z-index: 42;
+  max-width: calc(100vw - 48px);
+  flex-wrap: wrap;
+}
+
+.cockpit-app .map-price-strip {
+  top: auto;
+  right: calc(var(--eg-right-rail) + 40px);
+  bottom: 18px;
+  left: calc(var(--eg-left-rail) + 40px);
+  z-index: 35;
+  grid-template-columns: repeat(5, minmax(112px, 1fr));
+}
+
+.cockpit-app .map-price-strip div,
+.cockpit-app .map-alert,
+.cockpit-app .panel {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-1);
+}
+
+:root.dark .cockpit-app .map-price-strip div,
+:root.dark .cockpit-app .map-alert,
+:root.dark .cockpit-app .panel {
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+}
+
+.cockpit-app .map-price-strip span,
+.cockpit-app .map-alert span,
+.cockpit-app .option-row span,
+.cockpit-app .glossary-row span,
+.cockpit-app .glossary-row p,
+.cockpit-app .glossary-context span,
+.cockpit-app .panel p,
+.cockpit-app .panel li,
+.cockpit-app .route-row span,
+.cockpit-app .metric-grid span {
+  color: var(--ds-text-2);
+}
+
+.cockpit-app .map-alert-stack {
+  right: 430px;
+  bottom: 88px;
+  z-index: 38;
+  width: min(420px, calc(100vw - 860px));
+}
+
+.scenario-rail,
+.decision-rail {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.cockpit-app .panel {
+  padding: 16px;
+}
+
+.scenario-intro h2,
+.cockpit-app .panel h2 {
+  margin: 0;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.scenario-intro p {
+  margin: 8px 0 0;
+  line-height: 20px;
+}
+
+.section-heading,
+.panel-title-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.section-heading strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-md);
+  font-weight: 600;
+}
+
+.cockpit-app .chip,
+.destination-switcher .chip,
+.context-shortcuts button,
+.glossary-row button,
+.analysis-panel button,
+.cockpit-app .action-row button,
+.credential-form button {
+  min-height: var(--ds-control);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-surface);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-1);
+  cursor: pointer;
+  font-size: var(--ds-text-base);
+  font-weight: 500;
+  padding: 0 12px;
+}
+
+.cockpit-app .chip.active,
+.cockpit-app .action-row button,
+.credential-form button {
+  border-color: var(--ds-ink);
+  background: var(--ds-ink);
+  color: var(--ds-on-ink);
+}
+
+.cockpit-app .action-row button:disabled,
+.credential-form button:disabled {
+  border-color: var(--ds-border);
+  background: var(--ds-bg);
+  color: var(--ds-text-3);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.cockpit-app input,
+.cockpit-app select,
+.cockpit-app textarea,
+.credential-form select,
+.credential-form input,
+.economics-grid input,
+.live-mark-row input,
+.glossary-panel input,
+.settings-panel select {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+  /* One border, the same as the buttons and pickers beside them: an extra inset line here drew
+     every input and select with a double frame (owner review 2026-11-26). */
+}
+
+.route-row,
+.metric-grid div,
+.option-row,
+.glossary-row,
+.analysis-result,
+.analysis-section,
+.glossary-context,
+.context-record-list div,
+.net-pnl-card,
+.route-alpha-card {
+  border-color: var(--ds-border);
+}
+
+.net-pnl-card,
+.route-alpha-card {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: linear-gradient(180deg, var(--ds-surface) 0%, var(--ds-bg) 100%);
+  padding: 16px;
+}
+
+.net-pnl-card span,
+.route-alpha-card span,
+.status-pill {
+  color: var(--ds-text-2);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+}
+
+.net-pnl-card strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-num);
+  font-weight: 600;
+  line-height: 40px;
+}
+
+.net-pnl-card small,
+.route-alpha-card small {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.route-alpha-card strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.status-pill {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-bg);
+  padding: 5px 10px;
+}
+
+.destination-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.two-column {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.two-column div {
+  display: grid;
+  min-height: 70px;
+  align-content: center;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-bg);
+  padding: 10px;
+}
+
+.cockpit-app .gas-map {
+  background: var(--ds-surface-2);
+}
+
+.cockpit-app .fallback-landmass {
+  fill: color-mix(in srgb, var(--ds-surface) 72%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 46%, transparent);
+  stroke-width: 3;
+}
+
+.cockpit-app .fallback-grid {
+  stroke: color-mix(in srgb, var(--ds-text-3) 32%, transparent);
+  stroke-width: 1;
+}
+
+.cockpit-app .fallback-edge {
+  stroke: var(--ds-border-strong);
+  stroke-width: 1.8;
+  stroke-opacity: 0.72;
+}
+
+.cockpit-app .fallback-edge.route,
+.cockpit-app .fallback-flow-path,
+.cockpit-app .fallback-flow-segment {
+  stroke: var(--ds-ink);
+}
+
+.cockpit-app .fallback-flow-shadow {
+  stroke: color-mix(in srgb, var(--ds-ink) 12%, transparent);
+}
+
+.cockpit-app .fallback-node circle {
+  fill: var(--ds-series-1);
+}
+
+.cockpit-app .fallback-node.hub circle {
+  fill: var(--ds-series-2);
+}
+
+.cockpit-app .fallback-node.lng circle {
+  fill: var(--ds-series-4);
+}
+
+.cockpit-app .fallback-node.interconnection circle {
+  fill: var(--ds-series-3);
+}
+
+.cockpit-app .fallback-node-label,
+.cockpit-app .fallback-empty,
+.cockpit-app .fallback-flow-label,
+.cockpit-app .fallback-flow-value {
+  fill: var(--ds-ink);
+  stroke: var(--ds-surface);
+}
+
+@media (max-width: 1200px) {
+  .cockpit-app .map-price-strip {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .cockpit-app {
+    overflow: auto;
+  }
+
+  .topbar-search,
+  .cockpit-app .header-controls {
+    grid-column: 1 / -1;
+  }
+
+  .map-stage,
+  .scenario-rail,
+  .decision-rail {
+    position: static;
+  }
+
+  .map-stage {
+    height: 58vh;
+    min-height: 420px;
+  }
+
+  .scenario-rail,
+  .decision-rail {
+    width: auto;
+    margin: 12px;
+  }
+
+  .cockpit-app .map-toolbar {
+    top: 12px;
+    left: 12px;
+  }
+
+  .cockpit-app .map-alert-stack {
+    right: 12px;
+    left: 12px;
+    bottom: 12px;
+    width: auto;
+  }
+}
+
+/* Light/dark map and cockpit state alignment */
+:root.dark .cockpit-app .fallback-landmass {
+  fill: color-mix(in srgb, var(--ds-surface-2) 76%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 42%, transparent);
+}
+
+:root.dark .cockpit-app .fallback-grid {
+  stroke: color-mix(in srgb, var(--ds-text-3) 24%, transparent);
+}
+
+:root.dark .cockpit-app .fallback-edge {
+  stroke: color-mix(in srgb, var(--ds-text-3) 92%, transparent);
+}
+
+:root.dark .cockpit-app .fallback-edge.route,
+:root.dark .cockpit-app .fallback-flow-path,
+:root.dark .cockpit-app .fallback-flow-segment {
+  stroke: var(--ds-series-2);
+}
+
+:root.dark .cockpit-app .fallback-flow-shadow {
+  stroke: color-mix(in srgb, var(--ds-series-2) 14%, transparent);
+}
+
+:root.dark .cockpit-app .fallback-flow-pulse {
+  fill: var(--ds-bg);
+  stroke: var(--ds-series-2);
+}
+
+:root.dark .cockpit-app .fallback-node-label,
+:root.dark .cockpit-app .fallback-empty,
+:root.dark .cockpit-app .fallback-flow-label,
+:root.dark .cockpit-app .fallback-flow-value {
+  stroke: var(--ds-bg);
+}
+
+:root.dark .cockpit-app .maplibregl-ctrl-group {
+  border: 1px solid var(--ds-border);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+}
+
+:root.dark .cockpit-app .maplibregl-ctrl button {
+  color: var(--ds-text-1);
+  filter: invert(1);
+}
+
+.cockpit-app .maplibregl-popup-content {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-pop);
+  color: var(--ds-text-1);
+}
+
+.cockpit-app .maplibregl-popup-tip {
+  border-top-color: var(--ds-surface);
+}
+
+:root.dark .cockpit-app .net-pnl-card,
+:root.dark .cockpit-app .route-alpha-card {
+  background: linear-gradient(180deg, var(--ds-surface) 0%, var(--ds-bg) 100%);
+}
+
+:root.dark .cockpit-app .two-column div {
+  background: var(--ds-surface);
+}
+

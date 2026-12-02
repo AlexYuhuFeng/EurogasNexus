@@ -131,13 +131,13 @@ clients/web/src/app/shell/             persistent application/map shell
 clients/web/src/app/workspaces/        workspace-to-page wiring
 clients/web/src/components/            domain page rendering
 clients/web/src/components/traderBoard/ 100ms batched structurally-shared trading board cells
-clients/web/src/components/map/        decomposed infrastructure map layers & drawers
+clients/web/src/components/mapScene/   decomposed infrastructure map layer hooks & controls
 clients/web/src/components/ui/         shared UI primitives (WorkspaceTabs, PanelHeader,
                                        StatusBadge, MetricStrip)
-clients/web/src/api/                   backend transport and DTOs
+clients/web/src/api/                   backend transport (client.ts) and domain DTO modules (api/types/)
 clients/web/src/stores/                API and preference state
 clients/web/src/i18n/                  English and Mandarin resources
-clients/web/src/styles/                global CSS (deliberate changes only)
+clients/web/src/styles/                global CSS (app.css imports ordered partials in styles/app/)
 ```
 
 The Web workspace is the single UI source for browser, Windows, and Linux

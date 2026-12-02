@@ -1,0 +1,78 @@
+/* A row of hand-off links under a page, without a panel or heading (#69). */
+.inline-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  padding: var(--ds-space-1) 0;
+}
+
+/* The measured-empty capacity board states its counts as one line (#69). */
+.capacity-kpi-strip.metric-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1) var(--ds-space-4);
+  margin-top: var(--ds-space-2);
+  padding: var(--ds-space-1) 0;
+}
+
+.capacity-kpi-strip.metric-inline > div {
+  display: flex;
+  gap: var(--ds-space-2);
+  align-items: baseline;
+  padding: 0;
+  border-right: 0;
+}
+
+/* An occasional tool folded under its name (#69). */
+.tool-fold {
+  margin: var(--ds-space-2) 0;
+}
+
+.tool-fold > summary {
+  padding: var(--ds-space-2) 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* A panel's standing explanation, folded (#69). */
+.panel-help {
+  margin: 0 0 var(--ds-space-2);
+}
+
+.panel-help > summary {
+  width: fit-content;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  cursor: pointer;
+}
+
+.panel-help[open] > summary {
+  margin-bottom: var(--ds-space-1);
+}
+
+.access-admin-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--ds-space-3);
+}
+
+
+/* Your API keys: the name field and its button on one row, the label above the box. */
+.personal-api-keys > h3 {
+  margin-top: 0;
+}
+
+.personal-api-key-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ds-space-2);
+  margin-bottom: var(--ds-space-2);
+}
+
+.personal-api-key-form label {
+  display: grid;
+  gap: var(--ds-space-1);
+  min-width: 0;
+}
