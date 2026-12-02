@@ -4,10 +4,13 @@
  * the one the page asks for.
  */
 import { api } from "@/api/client";
-import { DAILY_BALANCE_FIRST } from "@/components/DailyBalancePanel";
-import { LANDING_CODES, SHARE_DAYS } from "@/components/research/FlowsPanel";
-import { STORAGE_MULTIPLE_CODES } from "@/components/research/FundamentalsWorkbench";
-import { LNG_COUNTRY_CODES } from "@/components/research/LngByCountryPanel";
+import {
+  DAILY_BALANCE_FIRST,
+  LANDING_CODES,
+  LNG_COUNTRY_CODES,
+  SHARE_DAYS,
+  STORAGE_MULTIPLE_CODES,
+} from "@/app/masterData/warmUpDefaults";
 import { focusHubs } from "@/app/model/spreadsBoard";
 import type { WarmUpStep } from "@/app/data/warmUp";
 

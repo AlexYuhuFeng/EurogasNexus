@@ -1,29 +1,29 @@
+import { lazy, Suspense } from "react";
 import { tabLabels } from "@/components/ui/tabLabels";
 import type { AppController } from "@/app/hooks/useAppController";
-import { AccessCenter } from "@/components/AccessCenter";
 import { primaryWorkspaceForPage } from "@/app/navigation/productNavigation";
 import { headerModeForPage } from "@/app/experience/workspacePatterns";
 import { sourceRunReadiness, sourceRunReason } from "@/app/model/sourceRunModel";
-import { PageIntro, WorkspaceTabs } from "@/components/ui";
+import { PageIntro, Skeleton, WorkspaceTabs } from "@/components/ui";
 import type { WorkspacePageId } from "@/workspaceNavigation";
-import { GlossaryWiki } from "@/components/GlossaryWiki";
 import { openMapPlace } from "@/app/model/glossaryEntry";
-import { ManualWorkspace } from "@/components/ManualWorkspace";
-import { MarketPositioningWorkspace } from "@/components/MarketPositioningWorkspace";
 import { MarketCockpit } from "@/components/MarketCockpit";
 import { DESK_NETWORK_KEPT, DeskNetworkTask } from "@/components/DeskNetworkTask";
 import { Kept } from "@/app/data/keepAlive";
-import { PortfolioWorkspace } from "@/components/PortfolioWorkspace";
-import { DecisionWorkspace } from "@/components/DecisionWorkspace";
-import { ReviewWorkspace } from "@/components/ReviewWorkspace";
-import { RuntimeWorkspace } from "@/components/RuntimeWorkspace";
-import { ReportsWorkspace } from "@/components/ReportsWorkspace";
-import { FundamentalsWorkbench } from "@/components/research/FundamentalsWorkbench";
-import { SpreadsWorkbench } from "@/components/research/SpreadsWorkbench";
 import { pageTaskFromLocation } from "@/app/navigation/modeNavigation";
-import { SettingsCenter } from "@/components/SettingsCenter";
-import { SourceCenter } from "@/components/SourceCenter";
 import { useModeHeader } from "@/app/navigation/useModeHeader";
+
+const AccessCenter = lazy(() => import("@/components/AccessCenter").then((m) => ({ default: m.AccessCenter })));
+const GlossaryWiki = lazy(() => import("@/components/GlossaryWiki").then((m) => ({ default: m.GlossaryWiki })));
+const ManualWorkspace = lazy(() => import("@/components/ManualWorkspace").then((m) => ({ default: m.ManualWorkspace })));
+const PortfolioWorkspace = lazy(() => import("@/components/PortfolioWorkspace").then((m) => ({ default: m.PortfolioWorkspace })));
+const DecisionWorkspace = lazy(() => import("@/components/DecisionWorkspace").then((m) => ({ default: m.DecisionWorkspace })));
+const RuntimeWorkspace = lazy(() => import("@/components/RuntimeWorkspace").then((m) => ({ default: m.RuntimeWorkspace })));
+const ReportsWorkspace = lazy(() => import("@/components/ReportsWorkspace").then((m) => ({ default: m.ReportsWorkspace })));
+const FundamentalsWorkbench = lazy(() => import("@/components/research/FundamentalsWorkbench").then((m) => ({ default: m.FundamentalsWorkbench })));
+const SpreadsWorkbench = lazy(() => import("@/components/research/SpreadsWorkbench").then((m) => ({ default: m.SpreadsWorkbench })));
+const SettingsCenter = lazy(() => import("@/components/SettingsCenter").then((m) => ({ default: m.SettingsCenter })));
+const SourceCenter = lazy(() => import("@/components/SourceCenter").then((m) => ({ default: m.SourceCenter })));
 
 interface WorkspaceRendererProps {
   controller: AppController;
@@ -115,6 +115,7 @@ export function WorkspaceRenderer({ controller }: WorkspaceRendererProps) {
       {/* Desk → Network, kept once visited: shown by the Desk page's slot, parked elsewhere. */}
       <Kept id={DESK_NETWORK_KEPT}>{(active) => <DeskNetworkTask controller={controller} active={active} />}</Kept>
 
+      <Suspense fallback={<Skeleton label={t("board.loading")} rows={4} />}>
       {activePrimaryWorkspace.id === "portfolio" && (
         <PortfolioWorkspace controller={controller} />
       )}
@@ -297,6 +298,7 @@ export function WorkspaceRenderer({ controller }: WorkspaceRendererProps) {
           t={t}
         />
       )}
+      </Suspense>
     </section>
   );
 }

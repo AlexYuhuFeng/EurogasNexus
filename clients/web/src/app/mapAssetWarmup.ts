@@ -15,4 +15,5 @@ export function warmMapAssets(): void {
   const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const basemap = provider.styleUrl ? [provider.styleUrl[dark ? "dark" : "light"]] : outlineAssetUrls();
   for (const url of [mapLibreWorkerUrl, ...basemap]) void fetch(url).catch(() => undefined);
+  void import("@/components/NetworkWorkspace").catch(() => undefined);
 }

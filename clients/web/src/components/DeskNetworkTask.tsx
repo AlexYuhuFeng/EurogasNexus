@@ -1,9 +1,12 @@
+import { lazy, Suspense } from "react";
 import { api as apiClient, type EdgeDTO, type NodeDTO, type TodayNeedsMeItemDTO } from "@/api/client";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { readKey, useCachedRead } from "@/app/data/readCache";
 import type { AppController } from "@/app/hooks/useAppController";
 import { capacityOperatingBoardRead } from "@/app/model/capacityOperatingBoardRead";
-import { NetworkWorkspace } from "@/components/NetworkWorkspace";
+import { Skeleton } from "@/components/ui";
+
+const NetworkWorkspace = lazy(() => import("@/components/NetworkWorkspace").then((m) => ({ default: m.NetworkWorkspace })));
 
 /** The kept page id of Desk → Network (app/data/keepAlive.tsx). */
 export const DESK_NETWORK_KEPT = "desk-network";
@@ -41,57 +44,59 @@ export function DeskNetworkTask({ controller, active }: { controller: AppControl
     !api.error &&
     (ownNodes.loading || api.workspaceLoading || api.workspaceLoadsCommitted === 0);
   return (
-    <NetworkWorkspace
-      t={t}
-      nodes={nodes}
-      edges={edges}
-      routes={api.routes}
-      mode={theme.mode}
-      activeLayers={controls.activeLayers}
-      searchTerm={controls.searchTerm}
-      networkGeometryState={portfolio.networkGeometryState}
-      loading={loading}
-      onToggleLayer={controls.toggleLayer}
-      onDefaultLayers={controls.resetLayers}
-      // Parked while another page shows: nothing it opened stays above that page, and its
-      // timers and map rendering pause.
-      active={active}
-      language={controller.i18n.language}
-      needsMe={needsMe}
-      // The Capacity tab beside the map: the operating board joins the `flows` and
-      // `capacity` reads, so it states which of them answered from the store's own facts
-      // (`app/model/capacityOperatingBoardRead.ts`), as the Source Center does.
-      capacity={{
-        flows: api.flows,
-        capacity: api.capacity,
-        tsoAccess: api.tsoAccess,
-        tsoTariffs: api.tsoTariffs,
-        storage: api.storage,
-        lng: api.lng,
-        boardRead: capacityOperatingBoardRead(
-          {
-            flows: {
-              rows: api.flows.length,
-              error: api.endpointErrors.flows,
-              errorCode: api.endpointErrorCodes.flows,
+    <Suspense fallback={<Skeleton label={t("board.loading")} rows={4} />}>
+      <NetworkWorkspace
+        t={t}
+        nodes={nodes}
+        edges={edges}
+        routes={api.routes}
+        mode={theme.mode}
+        activeLayers={controls.activeLayers}
+        searchTerm={controls.searchTerm}
+        networkGeometryState={portfolio.networkGeometryState}
+        loading={loading}
+        onToggleLayer={controls.toggleLayer}
+        onDefaultLayers={controls.resetLayers}
+        // Parked while another page shows: nothing it opened stays above that page, and its
+        // timers and map rendering pause.
+        active={active}
+        language={controller.i18n.language}
+        needsMe={needsMe}
+        // The Capacity tab beside the map: the operating board joins the `flows` and
+        // `capacity` reads, so it states which of them answered from the store's own facts
+        // (`app/model/capacityOperatingBoardRead.ts`), as the Source Center does.
+        capacity={{
+          flows: api.flows,
+          capacity: api.capacity,
+          tsoAccess: api.tsoAccess,
+          tsoTariffs: api.tsoTariffs,
+          storage: api.storage,
+          lng: api.lng,
+          boardRead: capacityOperatingBoardRead(
+            {
+              flows: {
+                rows: api.flows.length,
+                error: api.endpointErrors.flows,
+                errorCode: api.endpointErrorCodes.flows,
+              },
+              capacity: {
+                rows: api.capacity.length,
+                error: api.endpointErrors.capacity,
+                errorCode: api.endpointErrorCodes.capacity,
+              },
+              loading: api.workspaceLoading,
+              committedPasses: api.workspaceLoadsCommitted,
+              retry: {
+                busy: api.endpointRetryBusy,
+                attempts: api.endpointRetryAttempts,
+                lastAttemptAtUtc: api.endpointRetryLastAttemptAtUtc,
+              },
             },
-            capacity: {
-              rows: api.capacity.length,
-              error: api.endpointErrors.capacity,
-              errorCode: api.endpointErrorCodes.capacity,
-            },
-            loading: api.workspaceLoading,
-            committedPasses: api.workspaceLoadsCommitted,
-            retry: {
-              busy: api.endpointRetryBusy,
-              attempts: api.endpointRetryAttempts,
-              lastAttemptAtUtc: api.endpointRetryLastAttemptAtUtc,
-            },
-          },
-          t,
-        ),
-        onRetryBoardRead: () => void api.retryFailedWorkspaceEndpoints(),
-      }}
-    />
+            t,
+          ),
+          onRetryBoardRead: () => void api.retryFailedWorkspaceEndpoints(),
+        }}
+      />
+    </Suspense>
   );
 }

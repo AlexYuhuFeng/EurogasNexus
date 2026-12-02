@@ -1,9 +1,7 @@
-import { PriceCharts } from "@/components/PriceCharts";
+import { lazy, Suspense, useEffect } from "react";
 import { openDeskBrief } from "@/components/DeskBriefDialog";
-import { useEffect } from "react";
 import { useNow } from "@/app/data/connection";
-import { Segmented, WorkspaceHeader } from "@/components/ui";
-import { MarketTerminal } from "@/components/MarketTerminal";
+import { Segmented, Skeleton, WorkspaceHeader } from "@/components/ui";
 import { DESK_NETWORK_KEPT } from "@/components/DeskNetworkTask";
 import { KeptSlot } from "@/app/data/keepAlive";
 import { warmMapAssets } from "@/app/mapAssetWarmup";
@@ -12,13 +10,16 @@ import { SimulatedScope, simulatedScopeOf } from "@/components/ui/SimulatedScope
 import { FirstUseHints } from "@/components/ui/FirstUseHints";
 import { FIRST_USE_HINTS } from "@/app/experience/firstUseHints";
 import { SourceApprovalNotice } from "@/components/PublicSourceApprovals";
-import { CargoBoard } from "@/components/CargoBoard";
-import { RegasAuctionPanel } from "@/components/RegasAuctionPanel";
-import { CargoStudy } from "@/components/research/CargoStudy";
-import { NewsPanel } from "@/components/NewsPanel";
 import { TodayFreshness, TodayHeadActions, TodayHeadline, TodayScreen } from "@/components/TodayScreen";
 import { TraderScreen } from "@/components/TraderScreen";
 import { readStoredDensity } from "@/app/model/density";
+
+const PriceCharts = lazy(() => import("@/components/PriceCharts").then((m) => ({ default: m.PriceCharts })));
+const MarketTerminal = lazy(() => import("@/components/MarketTerminal").then((m) => ({ default: m.MarketTerminal })));
+const CargoBoard = lazy(() => import("@/components/CargoBoard").then((m) => ({ default: m.CargoBoard })));
+const RegasAuctionPanel = lazy(() => import("@/components/RegasAuctionPanel").then((m) => ({ default: m.RegasAuctionPanel })));
+const CargoStudy = lazy(() => import("@/components/research/CargoStudy").then((m) => ({ default: m.CargoStudy })));
+const NewsPanel = lazy(() => import("@/components/NewsPanel").then((m) => ({ default: m.NewsPanel })));
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { useModeHeader } from "@/app/navigation/useModeHeader";
@@ -315,6 +316,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             }}
           />
         )}
+        <Suspense fallback={<Skeleton label={t("board.loading")} rows={4} />}>
         {/* NEWS-1: news and events beside Today, the items that touch my book first. */}
         {task === "overview" && <NewsPanel t={t} language={controller.i18n.language} />}
         {task === "curves" && (
@@ -357,6 +359,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             onOpenNetback={() => openTask("netback")}
           />
         )}
+        </Suspense>
         {task === "network" && (
           // The map is rendered once at the shell and kept (app/data/keepAlive.tsx): this slot
           // shows it; leaving parks it, hidden, so returning finds it as it was (camera,
