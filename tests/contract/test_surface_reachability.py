@@ -210,6 +210,14 @@ DELIBERATE: dict[str, str] = {
     "/api/market/valuation-snapshots/{snapshot_id}": (
         "CP-07 backend; read from an opportunity's evidence in the later Deals page"
     ),
+    # Wave 11 (Tier 2) institutional quant engines: API-first advisory surfaces; integrated into
+    # existing Cargo/Storage panels without creating standalone pages (AGENTS.md Rule 9).
+    "/api/lng/milp/optimize": (
+        "Wave 11 HiGHS MILP LNG multi-cargo & Switching Price frontier API; web panel later"
+    ),
+    "/api/optimization/storage-extrinsic": (
+        "Wave 11 Rolling Intrinsic + LSMC storage extrinsic valuation API; web panel later"
+    ),
 }
 
 
