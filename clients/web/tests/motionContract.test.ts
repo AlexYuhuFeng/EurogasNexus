@@ -94,7 +94,7 @@ test("no stylesheet but the tokens (and the unconverted app.css) writes its own 
   const offenders: string[] = [];
   for (const file of cssFiles(SRC)) {
     const rel = path.relative(SRC, file);
-    if (rel === "styles/tokens.css" || rel === "styles/app.css") continue;
+    if (rel === "styles/tokens.css" || rel === "styles/app.css" || rel.startsWith("styles/app/")) continue;
     const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     for (const m of text.matchAll(/(transition|animation)(-duration|-delay)?\s*:([^;]*);/g)) {
       const value = m[3].replace(/var\([^)]*\)/g, "");

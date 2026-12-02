@@ -1,0 +1,1346 @@
+/* MapLibre controls sit outside both decision rails. */
+.workspace-network .maplibregl-ctrl-top-right {
+  top: 128px;
+  right: calc(18px + var(--eg-right-rail) + 14px);
+}
+
+.workspace-network .maplibregl-ctrl-bottom-left {
+  bottom: 18px;
+  left: calc(18px + var(--eg-left-rail) + 14px);
+}
+
+@media (max-width: 1200px) {
+  .cockpit-app .map-toolbar {
+    right: calc(18px + min(360px, 38vw) + 12px);
+    left: calc(18px + min(360px, 38vw) + 12px);
+  }
+
+  .map-visual-legend {
+    right: calc(18px + min(360px, 38vw) + 58px);
+    width: min(230px, calc(100vw - 770px));
+    min-width: 190px;
+  }
+}
+
+@media (max-width: 900px) {
+  .cockpit-app .map-toolbar {
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    flex-wrap: wrap;
+  }
+
+  .map-visual-legend {
+    top: 58px;
+    right: 64px;
+    left: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: auto;
+    min-width: 0;
+  }
+
+  .resource-pool-map-overlay {
+    top: 184px;
+  }
+
+  .workspace-network .maplibregl-ctrl-top-right {
+    top: 74px;
+    right: 12px;
+  }
+
+  .workspace-network .maplibregl-ctrl-bottom-left {
+    bottom: 12px;
+    left: 12px;
+  }
+}
+
+@media (max-width: 719px) {
+  .cockpit-app .cockpit-topbar > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .workspace-pill,
+  .topbar-search,
+  .cockpit-app .header-controls {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cockpit-app .header-controls {
+    flex-wrap: wrap;
+  }
+
+  .cockpit-app .header-controls select,
+  .cockpit-app .status-badge {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* mobile-cockpit-qa
+   Compact mobile chrome for map-first QA. The topbar uses named grid areas so
+   search and controls do not stack into the map or clip resource-path cards. */
+@media (max-width: 640px) {
+  .workspace-pill {
+    grid-area: workspace;
+    min-height: var(--ds-control);
+  }
+
+  .topbar-search {
+    grid-area: search;
+    min-height: var(--ds-control);
+    padding: 0 var(--ds-space-3);
+  }
+
+  .cockpit-app .header-controls {
+    grid-area: topbar-controls;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-1);
+  }
+
+  /* The header's data-plane badge is now the canonical StatusBadge
+     (`runtime-readiness-state`), so it keeps its intrinsic chip size here
+     instead of stretching to the full row the way a select does. */
+  .cockpit-app .header-controls select {
+    width: 100%;
+    min-height: var(--ds-control);
+    padding-right: var(--ds-space-1);
+    padding-left: var(--ds-space-1);
+  }
+
+  .cockpit-app .map-toolbar {
+    top: 174px;
+    right: 8px;
+    left: 8px;
+    gap: 6px;
+  }
+
+  .cockpit-app .map-toolbar .reset-chip {
+    min-width: 76px;
+  }
+
+  /* Keep the six-item legend above the re-positioned mobile toolbar. */
+  .map-visual-legend {
+    top: 58px;
+    right: 8px;
+    left: 8px;
+  }
+
+  .map-layer-chip.compact {
+    width: 34px;
+    min-width: 34px;
+  }
+
+  .resource-pool-map-overlay {
+    top: 224px;
+    right: 8px;
+    left: 8px;
+  }
+
+  .resource-path-list {
+    max-height: min(44vh, 360px);
+    overflow-y: auto;
+  }
+
+  .resource-path-card,
+  .resource-path-empty {
+    max-width: calc(100vw - 16px);
+  }
+
+  .resource-path-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-network .maplibregl-ctrl-top-right {
+    top: 174px;
+    right: 8px;
+  }
+
+  .workspace-network .maplibregl-ctrl-bottom-left {
+    bottom: 8px;
+    left: 8px;
+  }
+}
+
+.resource-path-flow.local i {
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+  border: 2px solid var(--ds-accent);
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+}
+
+.resource-path-flow.local i::after {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  .cockpit-app .header-controls select {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding-right: 24px;
+  }
+}
+
+.capacity-operations {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+
+.capacity-command-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.capacity-view-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.capacity-view-header > div:first-child {
+  max-width: 760px;
+}
+
+.capacity-view-header strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+}
+
+.capacity-view-header p,
+.capacity-board-panel .panel-title-row p,
+.capacity-assets-panel .panel-title-row p {
+  margin: 4px 0 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  line-height: 1.5;
+}
+
+.capacity-view-control {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(88px, 1fr));
+  flex: 0 0 auto;
+}
+
+.capacity-view-control button {
+  min-height: var(--ds-control);
+  white-space: nowrap;
+}
+
+.capacity-command-bar {
+  display: grid;
+  grid-template-columns: minmax(240px, 1.5fr) minmax(130px, 0.55fr) minmax(180px, 0.8fr) minmax(170px, 0.65fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.capacity-command-bar input,
+.capacity-command-bar select {
+  min-width: 0;
+  height: var(--ds-control);
+}
+
+.capacity-posture-control {
+  display: inline-grid;
+  grid-template-columns: repeat(5, minmax(92px, 1fr));
+  justify-self: start;
+  min-width: min(100%, 560px);
+}
+
+.capacity-posture-control button {
+  min-height: var(--ds-control);
+  white-space: nowrap;
+}
+
+.capacity-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(110px, 0.75fr)) minmax(210px, 1.45fr);
+  border-top: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.capacity-kpi-strip > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-right: 1px solid var(--ds-border);
+}
+
+.capacity-kpi-strip > div:last-child {
+  border-right: 0;
+}
+
+.capacity-kpi-strip span,
+.capacity-point-metrics dt,
+.capacity-inspector-section > span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.capacity-kpi-strip strong {
+  overflow: hidden;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capacity-asset-kpis {
+  grid-template-columns: repeat(3, minmax(140px, 0.8fr)) minmax(220px, 1.5fr);
+}
+
+.capacity-data-warning {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  align-items: baseline;
+  border-left: 3px solid var(--ds-status-watch);
+  background: color-mix(in srgb, var(--ds-status-watch) 7%, transparent);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  line-height: 1.5;
+  padding: 9px 12px;
+}
+
+.capacity-data-warning strong {
+  color: var(--ds-status-watch);
+}
+
+/* The operating board's own read state, in place of the counts it cannot state: unread, in
+   flight, failed, or one of its two reads missing (the rows of the read that answered stay). */
+.capacity-board-state {
+  display: grid;
+  gap: 6px;
+  border-left: 3px solid var(--ds-border);
+  padding: 4px 0 4px 10px;
+}
+
+.capacity-board-state.is-failed {
+  border-left-color: var(--ds-negative);
+}
+
+.capacity-board-state strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+.capacity-board-state p {
+  margin: 0;
+}
+
+.capacity-board-state .capacity-board-vocabulary {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.capacity-board-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.capacity-board-retry button[disabled] {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+.capacity-board-retry-meta {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.capacity-kpi-strip .issue strong,
+.utilization-critical {
+  color: var(--ds-negative);
+}
+
+.capacity-kpi-strip .warning strong {
+  color: var(--ds-status-watch);
+}
+
+.capacity-network-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 12px;
+  align-items: start;
+}
+
+.capacity-board-panel,
+.capacity-point-inspector {
+  min-height: 610px;
+}
+
+.capacity-network-layout.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.capacity-network-layout.is-empty .capacity-board-panel {
+  min-height: 0;
+}
+
+.capacity-native-fold > summary {
+  padding: var(--ds-space-2) 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.capacity-board-panel .panel-title-row,
+.capacity-assets-panel .panel-title-row {
+  align-items: flex-start;
+}
+
+.capacity-board-panel .panel-title-row h2,
+.capacity-assets-panel .panel-title-row h2 {
+  margin-bottom: 0;
+}
+
+.capacity-operating-table {
+  overflow: auto;
+  max-height: 530px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.capacity-operating-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.6fr) 64px repeat(2, 78px) 104px repeat(2, 78px) 94px;
+  width: 100%;
+  min-width: 820px;
+  min-height: var(--ds-row);
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ds-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-text-2);
+  text-align: left;
+  padding: 7px 10px;
+}
+
+.capacity-operating-row:not(.header):hover,
+.capacity-operating-row.active {
+  background: var(--ds-surface-2);
+}
+
+.capacity-operating-row.header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  min-height: var(--ds-row-header);
+  background: var(--ds-surface);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.capacity-operating-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capacity-operating-row > span:first-child {
+  display: grid;
+}
+
+.capacity-operating-row small {
+  color: var(--ds-text-3);
+}
+
+.capacity-utilization-cell {
+  display: grid;
+  gap: 5px;
+}
+
+.capacity-utilization-track {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  height: 3px;
+  border-radius: 0;
+  background: var(--ds-border);
+}
+
+.capacity-utilization-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ds-accent);
+}
+
+.utilization-critical .capacity-utilization-track > span {
+  background: var(--ds-negative);
+}
+
+.capacity-pagination {
+  display: flex;
+  min-height: var(--ds-control-touch);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-3);
+  padding: 7px 10px;
+}
+
+.capacity-pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.capacity-pagination button {
+  min-height: var(--ds-control-sm);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-2);
+  padding: 4px 10px;
+}
+
+.capacity-pagination button:disabled {
+  opacity: 0.4;
+}
+
+.capacity-point-heading {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.capacity-point-heading strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xl);
+}
+
+.capacity-point-heading > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.capacity-readiness {
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-pill);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  padding: 4px 8px;
+}
+
+.capacity-readiness-available {
+  border-color: color-mix(in srgb, var(--ds-positive) 28%, transparent);
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-positive);
+}
+
+.capacity-readiness-constrained {
+  border-color: color-mix(in srgb, var(--ds-negative) 28%, transparent);
+  background: var(--ds-status-breach-soft);
+  color: var(--ds-negative);
+}
+
+.capacity-readiness-stale {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 8%, transparent);
+  color: var(--ds-status-watch);
+}
+
+.capacity-readiness-incomplete {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 8%, transparent);
+  color: var(--ds-status-watch);
+}
+
+.capacity-readiness-note {
+  margin: 10px 0 0;
+  border-bottom: 1px solid var(--ds-border);
+  color: var(--ds-text-2);
+  line-height: 1.5;
+  padding-bottom: 12px;
+}
+
+.capacity-point-heading span {
+  color: var(--ds-text-2);
+}
+
+.capacity-stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.capacity-stack-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.capacity-stack-row strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.capacity-stack-row i {
+  display: block;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  height: 5px;
+  border-radius: 0;
+  background: var(--ds-border);
+}
+
+.capacity-stack-row b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ds-text-3);
+}
+
+.capacity-stack-row.technical b {
+  background: var(--ds-ink);
+}
+
+.capacity-stack-row.booked b {
+  background: var(--ds-status-watch);
+}
+
+.capacity-stack-row.nomination b {
+  background: var(--ds-accent);
+}
+
+.capacity-stack-row.flow b {
+  background: var(--ds-accent);
+}
+
+.capacity-point-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.capacity-point-metrics > div {
+  min-width: 0;
+  padding: 12px 8px 12px 0;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.capacity-point-metrics dd {
+  margin: 4px 0 0;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-md);
+  font-weight: 600;
+}
+
+.capacity-evidence-line {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ds-border);
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.capacity-evidence-line strong {
+  overflow: hidden;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.capacity-inspector-section {
+  display: grid;
+  gap: 0;
+  margin-top: 14px;
+}
+
+.capacity-inspector-section > div {
+  display: grid;
+  grid-template-columns: minmax(70px, 0.6fr) minmax(100px, 1fr);
+  gap: 4px 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.capacity-inspector-section small {
+  grid-column: 1 / -1;
+  color: var(--ds-text-3);
+}
+
+.capacity-assets-panel {
+  min-height: 560px;
+}
+
+.capacity-asset-table {
+  overflow: auto;
+  max-height: 620px;
+  margin-top: 14px;
+}
+
+.data-table-row.five {
+  grid-template-columns: minmax(220px, 1.6fr) minmax(80px, 0.5fr) repeat(3, minmax(120px, 0.8fr));
+  min-width: 760px;
+}
+
+.data-table-row.five > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capacity-empty-state {
+  color: var(--ds-text-3);
+  padding: 22px 10px;
+}
+
+@media (max-width: 1180px) {
+  .capacity-command-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .capacity-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .capacity-network-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .capacity-point-inspector {
+    min-height: 0;
+  }
+
+  .capacity-kpi-strip > div {
+    border-bottom: 1px solid var(--ds-border);
+  }
+}
+
+@media (max-width: 760px) {
+  .capacity-command-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .capacity-view-header {
+    flex-direction: column;
+  }
+
+  .capacity-view-control {
+    width: 100%;
+  }
+
+  .capacity-posture-control {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .capacity-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .capacity-data-warning {
+    grid-template-columns: 1fr;
+  }
+
+  .capacity-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-backend-form {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-backend-form button {
+    width: 100%;
+  }
+}
+
+/* Settings authentication semantic grid */
+.settings-auth-form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-auth-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.settings-auth-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+.settings-auth-field input {
+  width: 100%;
+  min-width: 0;
+  height: var(--ds-control);
+}
+
+.settings-auth-save {
+  min-height: var(--ds-control);
+  white-space: nowrap;
+}
+
+/* Review evidence pack readable key/value rows */
+.review-evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.review-evidence-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1.3fr);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  padding: 8px 10px;
+}
+
+.review-evidence-row-full {
+  grid-column: 1 / -1;
+}
+
+.review-evidence-key {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.review-evidence-value {
+  min-width: 0;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.review-evidence-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-evidence-item {
+  min-width: 0;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .settings-auth-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-auth-save {
+    width: 100%;
+  }
+
+  .review-evidence-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .review-evidence-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   Network workspace layout 2026-09-01
+   Map-first shell with independent resource/decision rails and a
+   non-overlapping bottom resource-path ladder.
+   ============================================================ */
+
+.workspace-network {
+  --network-left-rail: var(--eg-left-rail);
+  --network-right-rail: var(--eg-right-rail);
+}
+
+.cockpit-app.workspace-network {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.network-main-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.workspace-network .network-workspace-shell {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-areas: "left map right" "ladder ladder ladder";
+  grid-template-columns: var(--network-left-rail) minmax(0, 1fr) var(--network-right-rail);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 16px;
+}
+
+
+
+.workspace-network .network-map-column {
+  position: relative;
+  grid-area: map;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+}
+
+.workspace-network .network-map-stage {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace-network .network-map-column .map-toolbar {
+  top: 8px;
+  right: auto;
+  bottom: auto;
+  left: 8px;
+  z-index: 42;
+  max-width: calc(100% - 16px);
+  flex-wrap: nowrap;
+}
+
+.workspace-network .network-map-column .map-visual-legend {
+  top: 58px;
+  right: 8px;
+  left: auto;
+  width: min(250px, calc(100% - 16px));
+  min-width: 0;
+}
+
+.workspace-network .network-map-column .maplibregl-ctrl-top-right {
+  top: 8px;
+  right: 8px;
+}
+
+.workspace-network .network-map-column .maplibregl-ctrl-bottom-left {
+  bottom: 8px;
+  left: 8px;
+}
+
+
+
+
+
+
+
+.workspace-network .network-warning-panel {
+  display: grid;
+  gap: 10px;
+}
+
+
+
+
+
+@media (min-width: 1101px) and (max-width: 1279px) {
+  .workspace-network {
+    --network-left-rail: 280px;
+    --network-right-rail: 320px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .cockpit-app.workspace-network {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  .workspace-network .network-workspace-shell {
+    position: relative;
+    grid-template-areas: "left map" "left right" "ladder ladder";
+    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+    grid-template-rows: minmax(460px, 62vh) auto auto;
+    min-height: 0;
+    padding: 12px 16px;
+  }
+
+
+
+}
+
+@media (max-width: 900px) {
+  .cockpit-app.workspace-network {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  .workspace-network .network-workspace-shell {
+    position: relative;
+    grid-template-areas: "map" "ladder" "left" "right";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(420px, 58vh) auto auto auto;
+    min-height: 0;
+    padding: 0 12px 12px;
+    gap: 10px;
+  }
+
+  .workspace-network .network-map-column {
+    min-height: 420px;
+  }
+
+
+
+}
+
+@media (max-width: 640px) {
+  .workspace-network .network-workspace-shell {
+    grid-template-rows: minmax(420px, 52vh) auto auto auto;
+    padding: 8px 8px 8px;
+  }
+
+  .workspace-network .network-map-column {
+    min-height: 420px;
+  }
+
+  .workspace-network .network-map-column .map-visual-legend {
+    top: 58px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+
+}
+
+@media (min-width: 1101px) {
+  .cockpit-app .workspace-topbar-only.has-map-search {
+    grid-template-areas:
+      "workspace task search"
+      "context context topbar-controls";
+    grid-template-columns: minmax(360px, 1.35fr) minmax(110px, auto) minmax(160px, 0.8fr);
+  }
+
+  .cockpit-app .workspace-topbar-page {
+    grid-template-areas:
+      "workspace workspace"
+      "context topbar-controls";
+    grid-template-columns: minmax(0, 1fr) minmax(300px, auto);
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .cockpit-app .workspace-topbar-only.has-map-search {
+    grid-template-areas:
+      "workspace search"
+      "task task"
+      "context context"
+      "topbar-controls topbar-controls";
+    grid-template-columns: minmax(280px, 1fr) minmax(180px, 0.8fr);
+  }
+
+  .cockpit-app .workspace-topbar-page {
+    grid-template-areas:
+      "workspace workspace"
+      "context context"
+      "topbar-controls topbar-controls";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 719px) {
+  .cockpit-app .workspace-topbar-only.has-map-search {
+    grid-template-areas: "workspace" "task" "search" "context-disclosure";
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .cockpit-app .workspace-topbar-page {
+    grid-template-areas: "workspace" "context-disclosure";
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .cockpit-app .topbar-context-disclosure {
+    display: block;
+    grid-area: context-disclosure;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .cockpit-app .topbar-context-disclosure > summary {
+    display: grid;
+    min-height: var(--ds-control);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface);
+    color: var(--ds-text-1);
+    cursor: pointer;
+    padding: 6px 9px;
+  }
+
+  .cockpit-app .topbar-context-disclosure > summary strong {
+    font-size: var(--ds-text-xs);
+    white-space: nowrap;
+  }
+
+  .cockpit-app .topbar-context-disclosure > summary span {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cockpit-app .topbar-context-disclosure-content {
+    display: grid;
+    gap: var(--ds-space-2);
+    padding-top: var(--ds-space-2);
+  }
+
+  .cockpit-app .topbar-context-disclosure-content > .topbar-trading-context,
+  .cockpit-app .topbar-context-disclosure-content > .header-controls {
+    grid-area: auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cockpit-app .workspace-local-task,
+  .cockpit-app .topbar-trading-context {
+    width: 100%;
+  }
+
+  .cockpit-app .topbar-trading-context {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--ds-space-2);
+  }
+
+  .cockpit-app .context-freshness {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--ds-border);
+    border-left: 0;
+    padding-top: var(--ds-space-1);
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .cockpit-app .topbar-trading-context {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ============================================================
+   CR-02 — persistent trader context and linked handoffs
+   ============================================================ */
+.market-hub-focus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.scenario-context-banner,
+.review-context-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border-left: 3px solid var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+  padding: 10px 12px;
+}
+
+.scenario-context-banner > span,
+.review-context-banner > span {
+  display: grid;
+  gap: 2px;
+}
+
+.scenario-context-banner small,
+.review-context-banner small {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+}
+
+.scenario-context-banner strong,
+.review-context-banner strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.route-row.carried-route {
+  border-color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+}
+
+.contract-library-row-actions {
+  /* The row's last track. Two buttons, never nested inside the load control, so the row keeps both
+     Strategy and Inspector without nesting interactive controls. */
+  display: grid;
+  min-width: 0;
+  justify-items: stretch;
+  gap: 6px;
+}
+
+.contract-library-load {
+  display: grid;
+  /* The load control is the keyboard/focus path that loads a persisted term, and it carries the
+     row's four data cells. It spans the shared tracks and consumes them via subgrid, so it must
+     not invent its own list of widths. */
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.contract-library-load > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+@media (min-width: 901px) {
+  .contract-library-load {
+    grid-column: 1 / span 4;
+  }
+
+  .contract-library-row-actions {
+    grid-column: 5;
+    grid-row: 1;
+  }
+}
+
+.contract-library-load strong {
+  min-width: 0;
+  color: var(--ds-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract-library-load small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 1.25;
+}
+
+.contract-library-handoff {
+  min-height: var(--ds-control);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface);
+  color: var(--ds-text-1);
+  cursor: pointer;
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  padding: 6px 9px;
+}
+
+.contract-library-handoff:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.contract-handoff-row {
+  display: flex;
+  margin-top: 10px;
+}
+
+.release-compatibility-blocker {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: var(--ds-bg);
+}
+
+.release-compatibility-card {
+  max-width: 680px;
+  padding: 36px;
+  border: 1px solid var(--ds-status-watch);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+}
+
+.release-compatibility-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.release-compatibility-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.release-compatibility-facts dt {
+  opacity: 0.72;
+  font-size: var(--ds-text-sm);
+}
+

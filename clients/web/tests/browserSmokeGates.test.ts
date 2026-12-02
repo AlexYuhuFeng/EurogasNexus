@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { readAppCss } from "./support/readAppCss.ts";
 
 const HARNESS = new URL("../../../scripts/uat/browser_workflow_smoke.mjs", import.meta.url);
 // Marker parsing is semantic; Git/editor CRLF must not change the gate.
@@ -869,7 +870,7 @@ test("the route-state badges are rendered and measured in every language and vie
     "utf8",
   );
   assert.match(overlay, /className=\{`resource-route-state-pill \$\{path\.routeState\}`\}/);
-  const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  const css = readAppCss();
   assert.match(css, /\.resource-route-state-pill\.candidate \{\s*background: var\(--ds-badge-candidate-bg\);/);
 
   // No axe exclusion, no disabled rule, no lowered threshold: the scoped run keeps the same

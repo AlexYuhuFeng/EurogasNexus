@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 
 import { primaryWorkspaceForPage } from "../src/app/navigation/productNavigation.ts";
 import { headerModeForPage } from "../src/app/experience/workspacePatterns.ts";
@@ -11,12 +12,12 @@ function source(path: string): string {
 }
 
 test("the composed network page declares its visible flex layout", () => {
-  assert.match(source("styles/app.css"),
+  assert.match(readAppCss(),
     /\.cockpit-app\.workspace-network \.workspace-page\s*\{\s*display: flex;/);
 });
 
 test("the legacy map hiding rule excludes the network layout", () => {
-  assert.match(source("styles/app.css"),
+  assert.match(readAppCss(),
     /\.cockpit-app:not\(\.workspace-network\) \.map-stage,/);
 });
 

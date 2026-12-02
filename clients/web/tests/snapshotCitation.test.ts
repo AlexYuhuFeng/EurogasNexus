@@ -68,17 +68,19 @@ test("the report run sends no selection, not even the portfolio's resources", ()
 
 test("the client reads the deployment's references from the platform surface", () => {
   const client = readWebSource("api/client.ts");
+  const optimizationTypes = readWebSource("api/types/optimization.ts");
+  const apiTypes = optimizationTypes + "\n" + readWebSource("api/types/portfolio.ts");
 
   // The list is the only source of a selectable reference: no id is composed on the client.
   assert.match(
     client,
     /analysisSnapshots: \(params\?: \{ limit\?: number \}, options\?: ApiRequestOptions\) =>\s*get<AnalysisSnapshotDTO\[\]>\(\s*"\/analysis-snapshots",/s,
   );
-  assert.match(client, /export interface AnalysisSnapshotDTO \{/);
-  assert.match(client, /snapshot_id: string;\n  as_of_utc: string;\n  gas_day: string;/);
+  assert.match(optimizationTypes, /export interface AnalysisSnapshotDTO \{/);
+  assert.match(optimizationTypes, /snapshot_id: string;\n  as_of_utc: string;\n  gas_day: string;/);
 
   // The result may carry the citation, and its absence is a real state rather than a null.
-  assert.match(client, /analysis_snapshot_id\?: string;/);
+  assert.match(apiTypes, /analysis_snapshot_id\?: string;/);
 });
 
 test("the picker offers what the deployment recorded and explains an empty list", () => {

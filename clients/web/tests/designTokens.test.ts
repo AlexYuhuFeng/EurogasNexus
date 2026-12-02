@@ -24,8 +24,21 @@ const IMPORTED = [...DESIGN_SYSTEM.matchAll(/@import url\("([^"]+)"\)( layer\(ds
 );
 const files = cssFiles(SRC).filter((file) => !file.endsWith("design-system.css") && !IMPORTED.includes(file));
 
+const APP_CSS = readFileSync(path.join(SRC, "styles/app.css"), "utf8");
+const LEGACY_IMPORTED = new Set(
+  [...APP_CSS.matchAll(/@import url\("(\.\/app\/[^"]+)"\) layer\(legacy\);/g)].map((m) =>
+    path.resolve(SRC, "styles", m[1]),
+  ),
+);
+const APP_OVERRIDES = path.resolve(SRC, "styles/app/overrides.css");
+
 test("every legacy stylesheet sits in the legacy cascade layer", () => {
   for (const file of files) {
+    if (file === path.join(SRC, "styles/app.css")) {
+      assert.ok(LEGACY_IMPORTED.size > 0, "app.css must import its legacy partials into layer(legacy)");
+      continue;
+    }
+    if (LEGACY_IMPORTED.has(file) || file === APP_OVERRIDES) continue;
     assert.ok(readFileSync(file, "utf8").trimStart().startsWith("@layer legacy {"), file);
   }
 });

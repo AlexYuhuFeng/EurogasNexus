@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 
 import type {
   ApiMeta,
@@ -708,7 +709,7 @@ test("the disclosure still carries the row actions, evidence, provenance and ale
 });
 
 test("the strip is unframed, wraps, and keeps a visible focus ring for the summary", () => {
-  const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+  const css = readAppCss();
   const strip = /\.day-board \{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
   assert.ok(strip.length > 0, "the strip has a rule");
   for (const framed of ["border", "box-shadow", "background"]) {

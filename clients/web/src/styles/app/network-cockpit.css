@@ -1,0 +1,1192 @@
+/* Network cockpit right-rail refinement */
+.workspace-network .decision-rail {
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.workspace-network .decision-rail .panel {
+  flex: 0 0 auto;
+}
+
+.compact-metrics {
+  gap: 6px;
+}
+
+.compact-metrics div {
+  min-height: 58px;
+  padding: 8px 10px;
+}
+
+.compact-table {
+  margin-top: 8px;
+}
+
+.data-table-row.four {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.75fr) minmax(0, 1fr);
+  min-height: var(--ds-row);
+  gap: 8px;
+  font-size: var(--ds-text-sm);
+}
+
+.data-table-row.four > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.data-table-row.three {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.65fr) minmax(0, 0.85fr);
+  min-height: var(--ds-row);
+  gap: 8px;
+  font-size: var(--ds-text-sm);
+}
+
+.data-table-row.three > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-route-list {
+  gap: 6px;
+}
+
+.compact-route-list .route-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  padding: 8px 10px;
+}
+
+.compact-route-list .route-row.blocked-route {
+  grid-template-columns: 1fr;
+}
+
+.compact-route-list .route-row span,
+.compact-route-list .route-row small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-route-list .route-row.blocked-route span,
+.compact-route-list .route-row.blocked-route small {
+  white-space: normal;
+}
+
+.compact-route-list .route-row small {
+  grid-column: 1 / -1;
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+}
+
+.data-warning {
+  margin: 0 0 10px;
+  border: 1px solid color-mix(in srgb, var(--ds-status-watch) 38%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+  color: var(--ds-text-2);
+  line-height: 18px;
+  padding: 8px 10px;
+}
+
+.compact-source-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 0;
+}
+
+.compact-source-list span {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  padding: 4px 8px;
+}
+.cockpit-app .fallback-network-map {
+  mix-blend-mode: normal;
+}
+
+.cockpit-app .fallback-edge.warm {
+  stroke: var(--ds-text-3);
+  stroke-width: 2.6;
+  stroke-opacity: 0.9;
+}
+
+.cockpit-app .fallback-edge.hot {
+  stroke: var(--ds-ink);
+  stroke-width: 3.4;
+  stroke-opacity: 0.96;
+}
+
+.cockpit-app .fallback-edge.route.hot,
+.cockpit-app .fallback-edge.route.warm {
+  stroke-width: 4.6;
+}
+
+:root.dark .cockpit-app .fallback-edge.hot {
+  stroke: var(--ds-ink);
+}
+
+:root.dark .cockpit-app .fallback-edge.warm {
+  stroke: var(--ds-text-2);
+}
+
+/* Clean Network cockpit chrome: Tools menu owns page navigation on the map. */
+.workspace-pill {
+  border: 1px solid var(--ds-border);
+  background: color-mix(in srgb, var(--ds-surface) 92%, transparent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.workspace-menu {
+  position: fixed;
+  z-index: 70;
+  top: 72px;
+  left: 16px;
+  display: grid;
+  width: min(280px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  gap: var(--ds-space-1);
+  overflow-y: auto;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
+  box-shadow: var(--ds-shadow-pop);
+  padding: var(--ds-space-2);
+}
+
+.workspace-menu-item {
+  min-height: var(--ds-control);
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-2);
+  cursor: pointer;
+  font-size: var(--ds-text-md);
+  font-weight: 600;
+  text-align: left;
+  padding: 0 var(--ds-space-3);
+}
+
+.workspace-menu-item:hover,
+.workspace-menu-item.active {
+  border-color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  color: var(--ds-text-1);
+}
+
+.cockpit-app .map-toolbar {
+  top: 82px;
+  left: 16px;
+}
+
+.cockpit-app .maplibregl-ctrl-top-right {
+  top: 92px;
+  right: 18px;
+}
+
+:root.dark .workspace-pill,
+:root.dark .workspace-menu {
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
+}
+
+:root.dark .topbar-menu-glyph {
+  background: color-mix(in srgb, var(--ds-bg) 72%, transparent);
+}
+
+.map-layer-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.map-layer-chip::before,
+.node-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid color-mix(in srgb, var(--ds-ink) 18%, transparent);
+  content: "";
+}
+
+.map-layer-chip.layer-network::before,
+.node-swatch.network {
+  background: var(--ds-series-1);
+}
+
+.map-layer-chip.layer-lng::before,
+.node-swatch.lng {
+  background: var(--ds-series-4);
+}
+
+.map-layer-chip.layer-ips::before,
+.node-swatch.ips {
+  background: var(--ds-series-3);
+}
+
+.map-layer-chip.layer-hubs::before,
+.node-swatch.hubs {
+  background: var(--ds-series-2);
+}
+
+/* Routes: a short line, not a dot. */
+.map-layer-chip.layer-routes::before {
+  flex-basis: 14px;
+  width: 14px;
+  height: 3px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ds-map-pipeline);
+}
+
+.map-layer-chip.active.layer-routes {
+  border-color: var(--ds-map-pipeline);
+  background: color-mix(in srgb, var(--ds-map-pipeline) 18%, transparent);
+  color: var(--ds-text-1);
+}
+
+.map-layer-chip.active.layer-network {
+  border-color: color-mix(in srgb, var(--ds-map-standard) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-standard) 16%, transparent);
+  color: var(--ds-text-1);
+}
+
+.map-layer-chip.active.layer-lng {
+  border-color: color-mix(in srgb, var(--ds-map-lng) 42%, transparent);
+  background: color-mix(in srgb, var(--ds-map-lng) 14%, transparent);
+  color: var(--ds-text-1);
+}
+
+.map-layer-chip.active.layer-ips {
+  border-color: color-mix(in srgb, var(--ds-map-interconnector) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-interconnector) 16%, transparent);
+  color: var(--ds-text-1);
+}
+
+.map-layer-chip.active.layer-hubs {
+  border-color: color-mix(in srgb, var(--ds-map-hub) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-hub) 18%, transparent);
+  color: var(--ds-text-1);
+}
+
+.topology-status-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.map-data-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.topology-status-panel .section-heading {
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.map-network-warning,
+.map-network-state {
+  display: grid;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--ds-status-watch) 42%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-status-watch) 12%, transparent);
+  color: var(--ds-text-2);
+  padding: 9px 10px;
+}
+
+.map-network-state.ready {
+  border-color: color-mix(in srgb, var(--ds-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+}
+
+.map-network-state.blocked {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+}
+
+.map-network-warning strong,
+.map-network-state strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+.map-network-warning span,
+.map-network-state span,
+.coordinate-quality-note {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  line-height: 18px;
+}
+
+.coordinate-quality-note {
+  margin: 0;
+}
+
+.node-color-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.node-color-legend > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  padding: 7px 8px;
+}
+
+.node-color-legend strong {
+  margin-left: auto;
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+}
+
+.map-empty-state {
+  position: absolute;
+  z-index: 38;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: min(420px, calc(100% - 48px));
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-2);
+  text-align: left;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-empty-state strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-md);
+  line-height: 20px;
+}
+
+.map-empty-state span,
+.map-empty-state small {
+  font-size: var(--ds-text-sm);
+  line-height: 18px;
+}
+
+:root.dark .map-empty-state {
+  background: color-mix(in srgb, var(--ds-surface-raised) 94%, transparent);
+}
+
+.map-visual-legend {
+  position: absolute;
+  z-index: 39;
+  top: 132px;
+  right: calc(18px + var(--eg-right-rail) + 72px);
+  display: grid;
+  width: min(260px, calc(100vw - var(--eg-left-rail) - var(--eg-right-rail) - 190px));
+  min-width: 210px;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.map-visual-legend span,
+.resource-path-geometry-notice {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+}
+
+.map-visual-legend span {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  line-height: 16px;
+  padding: 6px 8px;
+  pointer-events: auto;
+}
+
+.map-visual-legend strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+}
+
+.line-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 3px solid var(--ds-map-pipeline);
+  border-radius: var(--ds-radius-pill);
+}
+
+.line-swatch.verified {
+  border-top-color: var(--ds-map-pipeline);
+}
+
+.line-swatch.indicative {
+  border-top-style: dashed;
+  border-top-color: var(--ds-map-route);
+  opacity: 0.72;
+}
+
+.resource-path-geometry-notice {
+  display: grid;
+  width: fit-content;
+  max-width: min(520px, 100%);
+  gap: 3px;
+  padding: 8px 10px;
+  pointer-events: auto;
+}
+
+.resource-path-geometry-notice strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-sm);
+  line-height: 16px;
+}
+
+.resource-path-geometry-notice span,
+.resource-path-geometry-notice small {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  line-height: 16px;
+}
+
+.cockpit-app .fallback-node.approximate circle {
+  opacity: 0.74;
+  stroke-dasharray: 3 2;
+  stroke-width: 2.4;
+}
+
+.node-popup {
+  display: grid;
+  min-width: 190px;
+  gap: 4px;
+}
+
+.node-popup strong {
+  font-size: var(--ds-text-md);
+}
+
+.node-popup span,
+.node-popup small,
+.node-popup em {
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  line-height: 17px;
+}
+
+.node-popup em {
+  color: var(--ds-status-watch);
+  font-style: normal;
+}
+
+.source-status-active_simulated {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 28%, transparent);
+  background: color-mix(in srgb, var(--ds-status-watch) 10%, transparent);
+  color: var(--ds-status-watch);
+}
+
+.map-node-label {
+  max-width: 116px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ds-ink) 24%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: var(--ds-shadow-pop);
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  line-height: 14px;
+  padding: 1px 4px;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-node-label.highlighted {
+  border-color: color-mix(in srgb, var(--ds-accent) 72%, transparent);
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-status-ok);
+}
+
+:root.dark .map-node-label {
+  border-color: color-mix(in srgb, var(--ds-ink) 24%, transparent);
+  background: color-mix(in srgb, var(--ds-surface-raised) 90%, transparent);
+  color: var(--ds-text-1);
+}
+
+:root.dark .map-node-label.highlighted {
+  border-color: color-mix(in srgb, var(--ds-status-ok) 72%, transparent);
+  background: var(--ds-status-ok-soft);
+  color: var(--ds-status-ok);
+}
+
+@media (max-width: 719px) {
+  .workspace-menu {
+    top: 78px;
+    left: 12px;
+  }
+
+  .cockpit-app .maplibregl-ctrl-top-right {
+    top: 74px;
+    right: 12px;
+  }
+}
+
+/* Network home release layout: map first, with compact resource-pool decision rails. */
+.workspace-network .scenario-rail,
+.workspace-network .decision-rail {
+  display: flex;
+}
+
+.workspace-network .map-price-strip {
+  right: calc(16px + var(--eg-right-rail) + 12px);
+  bottom: 18px;
+  left: calc(16px + var(--eg-left-rail) + 12px);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(128px, 1fr));
+}
+
+.workspace-network .map-price-strip div {
+  min-height: 56px;
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+}
+
+.workspace-network .network-quality-stack {
+  right: 18px;
+  bottom: 92px;
+  width: min(430px, calc(100vw - 36px));
+}
+
+.workspace-network .network-quality-stack .map-alert {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 34%, transparent);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+}
+
+.workspace-network .maplibregl-ctrl-bottom-left {
+  bottom: 94px;
+  left: 18px;
+}
+
+:root.dark .workspace-network .map-price-strip div,
+:root.dark .workspace-network .network-quality-stack .map-alert {
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+}
+
+@media (max-width: 1200px) {
+  .workspace-network .map-price-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(128px, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .workspace-network .map-price-strip {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workspace-network .network-quality-stack {
+    display: none;
+  }
+
+  .workspace-network .maplibregl-ctrl-bottom-left {
+    bottom: 138px;
+    left: 12px;
+  }
+}
+
+/* Resource-pool home cleanup: home is a map cockpit, not a data-status dashboard. */
+.workspace-network .map-price-strip,
+.workspace-network .network-quality-stack {
+  display: none;
+}
+
+.resource-pool-map-overlay {
+  position: absolute;
+  z-index: 4;
+  top: 126px;
+  left: calc(16px + var(--eg-left-rail) + 12px);
+  width: min(560px, calc(100vw - var(--eg-left-rail) - var(--eg-right-rail) - 74px));
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.resource-path-heading {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-surface) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 7px 10px;
+  pointer-events: auto;
+}
+
+.resource-path-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resource-path-heading button {
+  border: 0;
+  border-left: 1px solid var(--ds-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ds-text-1);
+  font: inherit;
+  padding: 1px 0 1px 9px;
+}
+
+.resource-path-heading button:hover,
+.resource-path-heading button:focus-visible {
+  color: var(--ds-accent);
+}
+
+.resource-path-heading strong {
+  color: var(--ds-text-1);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-base);
+}
+
+.resource-pool-allocation-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 100%;
+  pointer-events: auto;
+}
+
+.resource-pool-allocation-summary div {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  padding: 7px 8px;
+}
+
+.resource-pool-allocation-summary span,
+.resource-route-status-legend span {
+  color: var(--ds-text-3);
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.resource-pool-allocation-summary strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+  font-weight: 600;
+}
+
+.resource-route-status-legend {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.resource-path-detail-stack {
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.route-state-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-pill);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  padding: 5px 8px;
+}
+
+.route-state-item i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-text-3);
+}
+
+.route-state-item.allocated i {
+  background: var(--ds-map-hub);
+}
+
+.route-state-item.candidate i {
+  background: var(--ds-map-standard);
+}
+
+.route-state-item.blocked i {
+  background: var(--ds-status-watch);
+}
+
+/* The legend dots above keep the map palette (a dot carries no text); the text pills take the
+   badge palette below, because the 10px white label needs a background that reaches 4.5:1 -
+   white on `--eg-map-standard` measured 2.77 on CI 36428725740. */
+.resource-route-state-pill.allocated {
+  background: var(--ds-badge-allocated-bg);
+}
+
+.resource-route-state-pill.candidate {
+  background: var(--ds-badge-candidate-bg);
+}
+
+.resource-route-state-pill.blocked {
+  background: var(--ds-badge-blocked-bg);
+}
+
+.route-state-item strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-xs);
+}
+
+.resource-path-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  max-height: min(42vh, 380px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.resource-path-card,
+.resource-path-empty {
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-2);
+  padding: 9px 10px;
+  pointer-events: auto;
+}
+
+.resource-path-card.allocated {
+  border-color: color-mix(in srgb, var(--ds-accent) 42%, transparent);
+}
+
+.resource-path-card.blocked {
+  border-color: color-mix(in srgb, var(--ds-status-watch) 34%, transparent);
+}
+
+.resource-path-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.resource-path-flow span,
+.resource-path-flow strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-path-flow span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-sm);
+  font-weight: 600;
+}
+
+.resource-path-flow strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+.resource-path-flow i {
+  position: relative;
+  display: block;
+  height: 2px;
+  background: var(--ds-accent);
+}
+
+.resource-path-flow i::after {
+  position: absolute;
+  top: -4px;
+  right: -1px;
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid var(--ds-accent);
+  content: "";
+}
+
+.resource-path-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+}
+
+.resource-path-meta span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-path-meta strong {
+  color: var(--ds-text-1);
+  white-space: nowrap;
+}
+
+.resource-route-state-pill {
+  border-radius: var(--ds-radius-pill);
+  color: var(--ds-badge-ink);
+  font-size: var(--ds-text-xs);
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 3px 7px;
+  white-space: nowrap;
+}
+
+.resource-path-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 8px;
+}
+
+.resource-path-allocation-evidence {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 16%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+  padding: 7px 8px;
+}
+
+.resource-path-recommendation-evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 16%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-accent) 5%, transparent);
+  padding: 7px 8px;
+}
+
+.resource-path-capacity-warning {
+  border: 1px solid color-mix(in srgb, var(--ds-status-watch) 24%, transparent);
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--ds-status-watch) 9%, transparent);
+  color: var(--ds-status-watch);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+  line-height: 16px;
+  padding: 6px 8px;
+}
+
+.resource-path-geometry {
+  display: grid;
+  gap: 1px;
+  border-top: 1px solid var(--ds-border);
+  padding-top: 6px;
+}
+
+.resource-path-geometry.warning {
+  border-top-color: color-mix(in srgb, var(--ds-status-watch) 28%, transparent);
+}
+
+.resource-path-geometry.warning small {
+  color: var(--ds-status-watch);
+}
+
+.resource-path-metrics span,
+.resource-path-recommendation-evidence span,
+.resource-path-allocation-evidence span,
+.resource-path-geometry span,
+.resource-path-card small,
+.resource-path-empty span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  line-height: 1.35;
+}
+
+.resource-path-metrics span,
+.resource-path-recommendation-evidence span,
+.resource-path-allocation-evidence span,
+.resource-path-geometry span,
+.resource-path-geometry small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-path-empty strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+}
+
+:root.dark .resource-path-heading,
+:root.dark .resource-pool-allocation-summary div,
+:root.dark .route-state-item,
+:root.dark .resource-path-card,
+:root.dark .resource-path-empty,
+:root.dark .map-visual-legend span,
+:root.dark .resource-path-geometry-notice {
+  background: color-mix(in srgb, var(--ds-surface) 90%, transparent);
+}
+
+:root.dark .resource-path-allocation-evidence {
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+}
+
+:root.dark .resource-path-recommendation-evidence {
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+}
+
+.workspace-network .maplibregl-ctrl-bottom-left {
+  bottom: 18px;
+  left: calc(16px + var(--eg-left-rail) + 12px);
+}
+
+.workspace-network .maplibregl-ctrl-top-right {
+  top: 126px;
+  right: calc(18px + var(--eg-right-rail) + 12px);
+}
+
+@media (max-width: 900px) {
+  .workspace-network .map-stage {
+    position: relative;
+  }
+
+  .resource-pool-map-overlay {
+    top: 58px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+  }
+
+  .resource-path-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding-bottom: 2px;
+  }
+
+  .resource-path-card {
+    min-width: 0;
+  }
+
+  .resource-pool-allocation-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .resource-path-recommendation-evidence {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-network .maplibregl-ctrl-bottom-left {
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .workspace-network .maplibregl-ctrl-top-right {
+    top: 74px;
+    right: 12px;
+  }
+}
+
+.decision-signal-panel {
+  display: grid;
+  gap: 10px;
+}
+
+.signal-warning {
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-bg);
+  padding: 10px;
+}
+
+.signal-warning span {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
+  font-weight: 600;
+}
+
+.signal-warning strong {
+  color: var(--ds-text-1);
+  font-size: var(--ds-text-base);
+  line-height: 18px;
+}
+
+.cockpit-app .fallback-landmass {
+  fill: color-mix(in srgb, var(--ds-surface-3) 60%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 72%, transparent);
+}
+
+:root.dark .cockpit-app .fallback-landmass {
+  fill: color-mix(in srgb, var(--ds-surface-2) 72%, transparent);
+  stroke: color-mix(in srgb, var(--ds-text-3) 55%, transparent);
+}
+
+.cockpit-app .fallback-grid {
+  stroke: color-mix(in srgb, var(--ds-text-3) 35%, transparent);
+}
+
+.cockpit-app .fallback-edge {
+  stroke: var(--ds-text-3);
+}
+
+/* release-cockpit-override
+   Final chrome pass for the map-first trader cockpit. Map & route-state badge
+   tokens live in src/styles/tokens.css (--ds-map-*, --ds-badge-*). */
+.workspace-topbar-only {
+  isolation: isolate;
+}
+
+.cockpit-app .map-toolbar {
+  top: 84px;
+  right: calc(18px + var(--eg-right-rail) + 12px);
+  left: calc(18px + var(--eg-left-rail) + 12px);
+  max-width: none;
+  flex-wrap: nowrap;
+}
+
+.cockpit-app .map-toolbar .reset-chip {
+  min-width: 74px;
+}
+
+.map-layer-chip.compact {
+  position: relative;
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+}
+
+.map-layer-chip.compact::before {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+
+.map-layer-chip.compact .layer-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.map-layer-chip.layer-network::before,
+.node-swatch.network,
+.cockpit-app .fallback-node.node circle {
+  background: var(--ds-map-standard);
+  fill: var(--ds-map-standard);
+}
+
+.map-layer-chip.layer-lng::before,
+.node-swatch.lng,
+.cockpit-app .fallback-node.lng circle {
+  background: var(--ds-map-lng);
+  fill: var(--ds-map-lng);
+}
+
+.map-layer-chip.layer-ips::before,
+.node-swatch.ips,
+.cockpit-app .fallback-node.interconnection circle {
+  background: var(--ds-map-interconnector);
+  fill: var(--ds-map-interconnector);
+}
+
+.map-layer-chip.layer-hubs::before,
+.node-swatch.hubs,
+.cockpit-app .fallback-node.hub circle {
+  background: var(--ds-map-hub);
+  fill: var(--ds-map-hub);
+}
+
+.cockpit-app .fallback-edge {
+  stroke: var(--ds-map-pipeline);
+  stroke-width: 2.1;
+  stroke-opacity: 0.86;
+}
+
+.cockpit-app .fallback-edge.verified {
+  stroke: var(--ds-map-pipeline);
+  stroke-width: 2.1;
+  stroke-opacity: 0.94;
+}
+
+.cockpit-app .fallback-edge.route.indicative-route,
+.cockpit-app .fallback-edge.indicative-route {
+  stroke: var(--ds-map-route);
+  stroke-dasharray: 7 9;
+  stroke-opacity: 0.58;
+  stroke-width: 3;
+}
+
+.cockpit-app .fallback-edge.warm {
+  stroke: var(--ds-map-interconnector);
+}
+
+.cockpit-app .fallback-edge.hot {
+  stroke: var(--ds-negative);
+}
+
+.cockpit-app .fallback-node-label {
+  paint-order: stroke;
+  stroke-width: 3px;
+}
+

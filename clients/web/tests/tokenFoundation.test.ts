@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 
-const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+const css = readAppCss();
 const tokens = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
 
 function selectorBlocks(selector: string): string[] {

@@ -13,6 +13,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readAppCss } from "./support/readAppCss.ts";
 import test from "node:test";
 
 import {
@@ -21,7 +22,7 @@ import {
   ROUTE_BADGE_STATES,
 } from "../../../scripts/uat/readToRender.mjs";
 
-const css = readFileSync(new URL("../src/styles/app.css", import.meta.url), "utf8");
+const css = readAppCss();
 const tokensCss = readFileSync(new URL("../src/styles/tokens.css", import.meta.url), "utf8");
 
 /** The body of the theme token block in `tokens.css` whose selector is `selector`. */

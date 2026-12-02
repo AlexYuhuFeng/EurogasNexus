@@ -197,10 +197,10 @@ test("the transport is declared once, read-only and arithmetic-free", () => {
 
   // The DTOs declare the provenance fields a citation needs, and the snapshot stays opaque:
   // the stored canonical document is not re-typed (or re-computed) by the client.
-  const dtoBlock = clientSource.slice(
-    clientSource.indexOf("export interface UpstreamContractRevisionDTO"),
-    clientSource.indexOf("export interface RouteRecommendationRequestDTO"),
-  );
+  const portfolioTypes = readFileSync(new URL("../src/api/types/portfolio.ts", import.meta.url), "utf8");
+  const dtoStart = portfolioTypes.indexOf("export interface UpstreamContractRevisionDTO");
+  assert.ok(dtoStart >= 0, "UpstreamContractRevisionDTO must be declared");
+  const dtoBlock = portfolioTypes.slice(dtoStart, dtoStart + 2000);
   for (const field of [
     "contract_revision_id: string",
     "schema_version: string",

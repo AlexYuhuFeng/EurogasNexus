@@ -27,6 +27,30 @@ def _read_application_source() -> str:
     return "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
 
+def _read_api_client_source() -> str:
+    """Read the API transport client and its modular domain DTO type modules."""
+
+    paths = [WEB_SRC / "api" / "client.ts", *sorted((WEB_SRC / "api" / "types").glob("*.ts"))]
+    return "\n".join(path.read_text(encoding="utf-8") for path in paths)
+
+
+def _read_app_css() -> str:
+    """Read app.css and its ordered domain partial stylesheets."""
+
+    paths = [WEB_SRC / "styles" / "app.css", *sorted((WEB_SRC / "styles" / "app").glob("*.css"))]
+    return "\n".join(path.read_text(encoding="utf-8") for path in paths)
+
+
+def _read_gas_network_map_source() -> str:
+    """Read GasNetworkMap and its mapScene layer hooks."""
+
+    paths = [
+        WEB_SRC / "components" / "GasNetworkMap.tsx",
+        *sorted((WEB_SRC / "components" / "mapScene").glob("*.ts")),
+    ]
+    return "\n".join(path.read_text(encoding="utf-8") for path in paths)
+
+
 def test_release_versions_are_aligned() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     cargo = tomllib.loads(
@@ -263,9 +287,7 @@ def test_ci_builds_web_windows_and_linux_clients() -> None:
 
 def test_web_client_uses_api_only_and_supports_mandarin_theme() -> None:
 
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
+    api_client = _read_api_client_source()
 
     vite_env = (ROOT / "clients" / "web" / "src" / "vite-env.d.ts").read_text(encoding="utf-8")
 
@@ -368,7 +390,7 @@ def test_web_client_matches_design_reference_cockpit() -> None:
         + extracted_pages
     )
 
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
 
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
@@ -392,9 +414,7 @@ def test_web_client_matches_design_reference_cockpit() -> None:
 
     # Finding a place on the map is the map's own finder; the top bar no longer carries a
     # second map search (it duplicated the finder and pushed the account menu off screen).
-    gas_network_map = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
+    gas_network_map = _read_gas_network_map_source()
     assert "<MapFinder places={finderPlaces}" in gas_network_map
     assert "topbar-search" not in topbar
     assert "workspace-topbar-page" in topbar
@@ -475,9 +495,7 @@ def test_web_client_matches_design_reference_cockpit() -> None:
     assert "manual-page" in extracted_pages
     assert "review-report-panel" in extracted_pages
     assert "manual-step-list" in css
-    map_component = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
+    map_component = _read_gas_network_map_source()
 
     assert "fallback-network-map map-ready" in map_component
     # Zoom sits top-right with the map's own control stack under it (fit our positions, the
@@ -545,13 +563,11 @@ def test_web_client_release_cockpit_chrome_is_clean_and_color_coded() -> None:
     network_workspace = (
         ROOT / "clients" / "web" / "src" / "components" / "NetworkWorkspace.tsx"
     ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     tokens_css = (ROOT / "clients" / "web" / "src" / "styles" / "tokens.css").read_text(
         encoding="utf-8"
     )
-    map_component = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
+    map_component = _read_gas_network_map_source()
     line_model = (ROOT / "clients" / "web" / "src" / "app" / "networkMapLines.ts").read_text(
         encoding="utf-8"
     )
@@ -701,7 +717,7 @@ def test_web_client_market_page_is_trader_terminal_surface() -> None:
     market_cockpit = (
         ROOT / "clients" / "web" / "src" / "components" / "MarketCockpit.tsx"
     ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -784,7 +800,7 @@ def test_web_client_settings_page_is_trader_preference_center() -> None:
     app = _read_application_source()
     settings_center_path = ROOT / "clients" / "web" / "src" / "components" / "SettingsCenter.tsx"
     settings_center = settings_center_path.read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -842,10 +858,8 @@ def test_web_client_network_page_shows_complete_resource_pool_path_ladder() -> N
     ).read_text(encoding="utf-8")
     overlay_path = ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
     overlay = overlay_path.read_text(encoding="utf-8")
-    map_component = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    map_component = _read_gas_network_map_source()
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -972,7 +986,7 @@ def test_network_workspace_is_map_first_with_non_overlapping_rails_and_ladder() 
     overlay = (
         ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
     ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1025,10 +1039,8 @@ def test_network_workspace_is_map_first_with_non_overlapping_rails_and_ladder() 
 
 
 def test_web_client_map_fallback_prioritizes_labels_for_trader_readability() -> None:
-    map_component = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    map_component = _read_gas_network_map_source()
+    css = _read_app_css()
 
     assert "MAX_MAP_LABELS" in map_component
     assert "MAJOR_HUB_PRIORITY" in map_component
@@ -1057,13 +1069,11 @@ def test_web_client_map_renders_resource_paths_as_route_segments_not_direct_line
         ROOT / "clients" / "web" / "src" / "app" / "resourcePoolMapPaths.ts"
     ).read_text(encoding="utf-8")
     map_path_surface = app + resource_pool_paths
-    map_component = (
-        ROOT / "clients" / "web" / "src" / "components" / "GasNetworkMap.tsx"
-    ).read_text(encoding="utf-8")
+    map_component = _read_gas_network_map_source()
     overlay = (
         ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
     ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     web_spec = (ROOT / "docs" / "clients" / "MAP_FIRST_TRADER_COCKPIT_SPEC-EN.md").read_text(
         encoding="utf-8"
     )
@@ -1134,7 +1144,7 @@ def test_web_client_glossary_page_is_term_wiki_surface() -> None:
     app = _read_application_source()
     glossary_wiki_path = ROOT / "clients" / "web" / "src" / "components" / "GlossaryWiki.tsx"
     glossary_wiki = glossary_wiki_path.read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1201,7 +1211,7 @@ def test_web_client_glossary_context_values_do_not_render_raw_objects() -> None:
 
 
 def test_web_client_glossary_keeps_article_visible_while_browsing_terms() -> None:
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
 
     assert ".glossary-codex-shell" in css
     assert ".glossary-wiki-shell" in css
@@ -1228,7 +1238,7 @@ def test_web_client_contracts_page_is_task_led_resource_terms_workbench() -> Non
     contract_payload = (ROOT / "clients" / "web" / "src" / "app" / "contractPayload.ts").read_text(
         encoding="utf-8"
     )
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1328,13 +1338,11 @@ def test_web_client_sources_page_is_categorized_source_center() -> None:
         ROOT / "clients" / "web" / "src" / "components" / "SourceCenter.tsx"
     ).read_text(encoding="utf-8")
     app_and_source_center = app + source_center
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
+    api_client = _read_api_client_source()
     derived_data = (ROOT / "clients" / "web" / "src" / "app" / "workspaceDerivedData.ts").read_text(
         encoding="utf-8"
     )
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1383,10 +1391,8 @@ def test_web_client_market_terminal_surfaces_simulated_source_and_tenor_context(
     market_terminal = (
         ROOT / "clients" / "web" / "src" / "components" / "MarketTerminal.tsx"
     ).read_text(encoding="utf-8")
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    api_client = _read_api_client_source()
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1423,9 +1429,7 @@ def test_web_client_market_terminal_surfaces_simulated_source_and_tenor_context(
 
 
 def test_source_center_surfaces_preview_substitute_feeds() -> None:
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
+    api_client = _read_api_client_source()
     source_center = (
         ROOT / "clients" / "web" / "src" / "components" / "SourceCenter.tsx"
     ).read_text(encoding="utf-8")
@@ -1452,10 +1456,8 @@ def test_source_center_shows_category_operational_posture_board() -> None:
     source_center = (
         ROOT / "clients" / "web" / "src" / "components" / "SourceCenter.tsx"
     ).read_text(encoding="utf-8")
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    api_client = _read_api_client_source()
+    css = _read_app_css()
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")
     )
@@ -1486,7 +1488,7 @@ def test_web_client_review_evidence_pack_is_readable_and_responsive() -> None:
     review_workspace = (
         ROOT / "clients" / "web" / "src" / "components" / "ReviewWorkspace.tsx"
     ).read_text(encoding="utf-8")
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
 
     assert "review-evidence-grid" in review_workspace
     assert "review-evidence-row" in review_workspace
@@ -1503,7 +1505,7 @@ def test_web_client_review_evidence_pack_is_readable_and_responsive() -> None:
 
 
 def test_web_client_mobile_topbar_constrains_controls_to_viewport() -> None:
-    css = (ROOT / "clients" / "web" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    css = _read_app_css()
 
     assert "@media (max-width: 900px)" in css
     assert ".cockpit-app .cockpit-topbar > *" in css
@@ -1525,9 +1527,7 @@ def test_web_client_resource_pool_options_are_backend_owned() -> None:
         ROOT / "clients" / "web" / "src" / "components" / "ContractWorkbench.tsx"
     ).read_text(encoding="utf-8")
     app_and_contracts = app + contract_workbench
-    api_client = (ROOT / "clients" / "web" / "src" / "api" / "client.ts").read_text(
-        encoding="utf-8"
-    )
+    api_client = _read_api_client_source()
     store = (ROOT / "clients" / "web" / "src" / "stores" / "api.ts").read_text(encoding="utf-8")
     en = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "en.json").read_text(encoding="utf-8")

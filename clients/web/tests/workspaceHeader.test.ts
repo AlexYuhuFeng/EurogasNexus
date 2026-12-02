@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { readAppCss } from "./support/readAppCss.ts";
 import { marketTaskFromLocation } from "../src/app/model/marketCockpitModel.ts";
 import {
   decisionTaskFromLocation,
@@ -152,7 +153,7 @@ test("the top bar carries no trading context; the trading pages set it in their 
 test("the search collapses to its icon at compact width on the shell's breakpoint", () => {
   const bar = readWebSource("components/WorkspaceTopBar.tsx");
   const topbar = readWebSource("components/WorkspaceTopBar.css");
-  const app = readWebSource("styles/app.css");
+  const app = readAppCss();
   const design = readWebSource("styles/design-system.css");
 
   // The label is not rendered at compact width (COMPACT_MAX_PX = 719): only the magnifier,
