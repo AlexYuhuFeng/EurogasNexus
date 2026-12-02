@@ -368,6 +368,17 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         ),
     ),
     ConfigVar(
+        name="EUROGAS_COMPUTE_LIB",
+        scope="OPERATOR",
+        purpose=(
+            "Optional path to the compiled native Rust compute kernel shared library "
+            "(crates/eurogas-compute); unset probes target/release then falls back to NumPy."
+        ),
+        default=None,
+        sensitivity="public",
+        required_when="never (optional native acceleration; ADR Decision 43)",
+    ),
+    ConfigVar(
         name="UVICORN_WORKERS",
         scope="OPERATOR",
         purpose="API processes per server (read by uvicorn); more than one needs the shared cache.",
