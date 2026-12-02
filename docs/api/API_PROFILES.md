@@ -10,14 +10,14 @@ Package: `src/eurogas_nexus/api/routes/public`
 Purpose: stable public API routes intended for clients (Web, Desktop, Python SDK, CLI, and
 customer integrations).
 
-Current surface: **319 public `/api` paths / 353 operations** across health, auth, access,
+Current surface: **321 public `/api` paths / 355 operations** across health, auth, access,
 desk, market, quotes, ticks, opportunities, physical, LNG, storage, weather, fundamentals,
 contracts, route cost, optimization, portfolio, risk, decision cases, research, spreads,
 reports, glossary, reference network, sources, monitoring, streaming, and runtime status
 (plus `/api/agents/*` and `/api/research-data/*` when `EUROGAS_NEXUS_DEFERRED_CAPABILITIES=true`).
 See [API Contract](API_CONTRACT.md) and [API Conventions](API_CONVENTIONS.md). In the
 `development` profile, the running server also publishes the live OpenAPI schema at
-`/openapi.json` (321 paths / 355 operations including `/api/dev/*`) and interactive docs at
+`/openapi.json` (323 paths / 357 operations including `/api/dev/*`) and interactive docs at
 `/docs` and `/redoc`.
 
 Stable clients and SDKs target `/api`. No versioned (`/api/v1/*`) or bootstrap (`/v1/*`)

@@ -40,8 +40,11 @@ PRIVATE_MODULES = {"_http", "_transport"}
 
 # Names re-exported for convenience at the package root.
 ROOT_EXPORTS_NOTE = (
-    "`eurogas_nexus_sdk` re-exports `fetch_health`, `HealthPayload`, `SdkResult`, "
-    "`ResponseMeta` and `SdkProtocolError`. Everything else is imported from its module."
+    "`eurogas_nexus_sdk` re-exports `NexusClient`, `AsyncNexusClient`, `RetryPolicy`, "
+    "`EtagCache`, `iter_pages`, `post_envelope`, `close_default_client`, "
+    "`fetch_health`, `HealthPayload`, `SdkResult`, `ResponseMeta`, and "
+    "`SdkProtocolError`. Everything else is imported from its module or accessed via "
+    "`NexusClient` namespaces."
 )
 
 # Functions whose route is chosen at run time, so the source holds no single literal path.
@@ -169,6 +172,8 @@ def _method_of_call(node: ast.Call, helper_methods: dict[str, str]) -> str | Non
         return text.upper() if text else None
     if name.endswith("get_envelope"):
         return "GET"
+    if name.endswith("post_envelope"):
+        return "POST"
     return helper_methods.get(name)
 
 

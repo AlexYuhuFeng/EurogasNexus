@@ -14,12 +14,13 @@ the contracts and client docs linked below; for the verified current shape use
 alembic/                Alembic migrations and migration env
 apps/                   Process entrypoint for the API service
 clients/                API-consuming clients: web/ and desktop/
+crates/                 Optional native Rust compute kernels (eurogas-compute cdylib)
 data/                   Ignored local artifacts and fixtures; never runtime truth
 deploy/                 Runtime container deployment files
 dist/releases/          Tracked release-output placeholder; generated files are ignored
 docs/                   Current runbook, design-reference, and product documentation
 infra/                  Deployment component notes (deployment, docker, nginx, postgres, systemd)
-packages/               Packaged consumers, including the Python SDK
+packages/               Packaged consumers, including the Python SDK (NexusClient / AsyncNexusClient)
 scripts/                CI, dev, ontology-generation, ops, release, and security scripts
 src/eurogas_nexus/      Backend Python package (the only backend runtime package)
 tests/                  Python test suite (api, contract, integration, unit, sdk, etc.)
@@ -95,18 +96,20 @@ implementations, persistence, and workflows belong under `src/eurogas_nexus`:
 
 ```text
 src/eurogas_nexus/api/             FastAPI app, route profiles, routes, dependencies
-src/eurogas_nexus/application/     Workflow orchestration and application services
+src/eurogas_nexus/application/     Workflow orchestration, services, and embedded DuckDB OLAP (duckdb_olap.py)
+src/eurogas_nexus/compute_kernel.py Optional ctypes bridge to crates/eurogas-compute (pure-NumPy fallback)
 src/eurogas_nexus/db/              SQLAlchemy models, repositories, sessions, registry
-src/eurogas_nexus/domain/          Domain models, calculations, and pure research logic
-src/eurogas_nexus/domain/research/  Research model/calculation package (route-cost, feasibility, allocation, etc.)
+src/eurogas_nexus/domain/          Domain models, calculations, risk (curve_var.py), LNG MILP, ITP reconciliation
+src/eurogas_nexus/domain/research/ Research model/calculation package (route-cost, nonlinear weather-demand, etc.)
 src/eurogas_nexus/ingestion/       Connectors and normalization boundaries
-src/eurogas_nexus/optimization/    Deterministic optimization engines
+src/eurogas_nexus/optimization/    Deterministic HiGHS LP/MILP and LSMC extrinsic optimization engines
 src/eurogas_nexus/security/        Tokens, credentials, permissions, identity helpers
 src/eurogas_nexus/governance/      Entitlement and audit policy
-packages/python-sdk/src/eurogas_nexus_sdk/             Typed API consumer facade
+crates/eurogas-compute/            Optional zero-dependency Rust cdylib compute kernel (batch FHS-VaR / LSMC)
+packages/python-sdk/src/eurogas_nexus_sdk/  Typed API consumer facade (NexusClient / AsyncNexusClient + module functions)
 src/eurogas_nexus/cli/             API-backed command interface
 src/eurogas_nexus/mcp/             Read-only stdio MCP tools
-src/eurogas_nexus/streaming/       Optional SSE contracts
+src/eurogas_nexus/streaming/       Optional SSE contracts (Valkey PubSub wake + PG fallback)
 ```
 
 Other `src/eurogas_nexus` subdirectories exist for data quality, LLM,
@@ -115,7 +118,8 @@ not import them from SDK, CLI, or client code.
 
 Backend work activates `apps/api`, `src/eurogas_nexus`, `alembic`, `scripts`,
 `tests`, and backend docs. Database schema changes require an Alembic migration;
-do not add a second datastore.
+do not add a second OLTP datastore (embedded in-process DuckDB OLAP operates strictly
+as a read-only analytical query engine over snapshots per ADR Decision 43).
 
 ## Client ownership boundaries
 
@@ -126,8 +130,10 @@ clients/web/src/app/model/             derived decision view models
 clients/web/src/app/shell/             persistent application/map shell
 clients/web/src/app/workspaces/        workspace-to-page wiring
 clients/web/src/components/            domain page rendering
+clients/web/src/components/traderBoard/ 100ms batched structurally-shared trading board cells
+clients/web/src/components/map/        decomposed infrastructure map layers & drawers
 clients/web/src/components/ui/         shared UI primitives (WorkspaceTabs, PanelHeader,
-                                        StatusBadge, MetricStrip)
+                                       StatusBadge, MetricStrip)
 clients/web/src/api/                   backend transport and DTOs
 clients/web/src/stores/                API and preference state
 clients/web/src/i18n/                  English and Mandarin resources

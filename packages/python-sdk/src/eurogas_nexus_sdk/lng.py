@@ -8,9 +8,12 @@ models are not part of that payload: they remain explicit, optional legacy field
 and are never derived from the actual TWh fields.
 """
 
-from pydantic import BaseModel
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from eurogas_nexus_sdk import _http
+from eurogas_nexus_sdk._transport import SdkResult
 
 
 class LngTerminal(BaseModel):
@@ -147,3 +150,110 @@ def fetch_lng_observations(base_url: str) -> list[LngObservation]:
 
     url = f"{base_url}/api/lng/observations"
     return [LngObservation(**o) for o in _get(url)["data"]]
+
+
+class LngMilpAssignmentDTO(BaseModel):
+    """One optimal multi-cargo berth/speed assignment with boil-off mass conservation."""
+
+    model_config = ConfigDict(extra="allow")
+
+    cargo_id: str
+    terminal_id: str
+    hub: str
+    speed_mode: str
+    voyage_days: int
+    berth_day: int
+    anchorage_wait_days: int
+    loaded_energy_mwh: float
+    delivered_energy_mwh: float
+    boil_off_lost_mwh: float
+    voyage_cost_eur: float
+    demurrage_cost_eur: float
+    regas_cost_eur: float
+    gross_revenue_eur: float
+    net_margin_eur: float
+    netback_eur_mwh: float
+
+
+class LngSwitchingPriceDTO(BaseModel):
+    """Break-even hub price & spread triggering cargo diversion to an alternative terminal."""
+
+    model_config = ConfigDict(extra="allow")
+
+    cargo_id: str
+    base_terminal_id: str
+    base_hub: str
+    base_hub_price_eur_mwh: float
+    alternative_terminal_id: str
+    alternative_hub: str
+    alternative_hub_price_eur_mwh: float
+    alternative_speed_mode: str
+    switching_price_eur_mwh: float
+    switching_price_usd_mmbtu: float
+    switching_spread_eur_mwh: float
+    distance_to_switch_eur_mwh: float
+    delivered_energy_alt_mwh: float
+    boil_off_delta_mwh: float
+
+
+class LngTerminalScheduleDTO(BaseModel):
+    """Daily mass-conserved unload, send-out, and ending tank inventory schedule."""
+
+    model_config = ConfigDict(extra="allow")
+
+    terminal_id: str
+    hub: str
+    daily_unload_mwh: list[float] = Field(default_factory=list)
+    daily_sendout_mwh: list[float] = Field(default_factory=list)
+    daily_ending_tank_mwh: list[float] = Field(default_factory=list)
+    peak_tank_utilization_pct: float
+
+
+class LngMilpResultDTO(BaseModel):
+    """HiGHS MILP LNG multi-cargo optimization and Switching Price frontier result."""
+
+    model_config = ConfigDict(extra="allow")
+
+    feasible: bool
+    status: str
+    total_portfolio_margin_eur: float
+    total_loaded_mwh: float
+    total_delivered_mwh: float
+    total_boil_off_lost_mwh: float
+    assignments: list[LngMilpAssignmentDTO] = Field(default_factory=list)
+    terminal_schedules: list[LngTerminalScheduleDTO] = Field(default_factory=list)
+    switching_prices: list[LngSwitchingPriceDTO] = Field(default_factory=list)
+    solve_ms: float
+    solver_backend: str = "highs_milp"
+
+
+def optimize_lng_fleet_milp(
+    base_url: str,
+    *,
+    cargoes: list[dict],
+    terminals: list[dict],
+    voyage_options: list[dict],
+    horizon_days: int = 30,
+    max_anchorage_wait_days: int = 7,
+    must_deliver_all: bool = True,
+    eur_usd_fx: float = 1.08,
+    timeout: float = 30.0,
+) -> SdkResult[LngMilpResultDTO]:
+    """Solve joint multi-cargo LNG MILP routing, boil-off balance, and Switching Price frontier."""
+
+    from eurogas_nexus_sdk._transport import api_url, post_envelope
+
+    data, meta = post_envelope(
+        api_url(base_url, "lng/milp/optimize"),
+        {
+            "cargoes": cargoes,
+            "terminals": terminals,
+            "voyage_options": voyage_options,
+            "horizon_days": horizon_days,
+            "max_anchorage_wait_days": max_anchorage_wait_days,
+            "must_deliver_all": must_deliver_all,
+            "eur_usd_fx": eur_usd_fx,
+        },
+        timeout_seconds=timeout,
+    )
+    return SdkResult(data=LngMilpResultDTO.model_validate(data), meta=meta)

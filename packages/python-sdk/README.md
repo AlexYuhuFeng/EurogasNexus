@@ -40,12 +40,13 @@ with `importlib.metadata.version("eurogas-nexus")` and compare it with the `vers
 
 ## Configure
 
-Every function takes the server address as its first argument, `base_url`. Pass the origin
-only, without `/api` and without a trailing slash: `https://nexus.example.com` or
-`http://127.0.0.1:8000`. The SDK adds `/api/...` itself.
+You can use either the **unified pooled client** (`NexusClient` / `AsyncNexusClient`, recommended
+for new scripts, multi-tenant jobs, and notebooks) or the **module-level functions** (each takes
+`base_url` as its first argument). Pass the server origin only, without `/api` and without a
+trailing slash: `https://nexus.example.com` or `http://127.0.0.1:8000`.
 
-Credentials are read from environment variables on every call. There is no client object
-and no per-call credential argument.
+Credentials can be passed explicitly per `NexusClient` / `AsyncNexusClient` instance (isolated
+per caller, safe for concurrent multi-desk workers) or read from environment variables:
 
 | Variable | Needed | Sent as |
 |---|---|---|
@@ -64,6 +65,30 @@ token. See [Authentication](../../docs/sdk/AUTHENTICATION.md) for the details an
 each refusal means.
 
 ## First call
+
+### Recommended: unified pooled client (`NexusClient` / `AsyncNexusClient`)
+
+```python
+from eurogas_nexus_sdk import NexusClient, RetryPolicy
+
+with NexusClient(
+    "http://127.0.0.1:8000",
+    api_token="...",           # or omit to read EUROGAS_NEXUS_PUBLIC_API_TOKEN
+    identity_bearer="...",     # or omit to read EUROGAS_NEXUS_IDENTITY_BEARER
+    retry_policy=RetryPolicy(max_retries=2),
+    enable_etag_cache=True,    # automatic If-None-Match / 304 conditional cache
+) as client:
+    print(client.health.live())
+    ladder = client.portfolio.position_ladder(months=12)
+    print(ladder.meta.source_references, ladder.meta.warnings)
+
+    # Zero-dependency DataFrame-ready export:
+    quotes_df_rows = client.market.quotes(hub="TTF").to_records()
+```
+
+For high-concurrency `asyncio` research notebooks or services, use `async with AsyncNexusClient(...) as client:` with `await client.get_envelope(...)`, `await client.post_envelope(...)`, or `await client.market.quotes(hub="TTF")`.
+
+### Module-level functional API (backwards-compatible)
 
 ```python
 from eurogas_nexus_sdk import fetch_health
@@ -84,18 +109,26 @@ whether data has been loaded.
 
 ## How the SDK is organised
 
-- One module per area: `market`, `physical`, `storage`, `lng`, `desk`, `portfolio`,
+- **Unified client (`eurogas_nexus_sdk.client`)**: `NexusClient` (sync) and `AsyncNexusClient`
+  (async) share a persistent keep-alive HTTP connection pool (`httpx.Client` / `httpx.AsyncClient`),
+  support per-instance credentials, optional thread-safe principal-isolated ETag `304` caching
+  (`EtagCache`), opt-in jittered retries (`RetryPolicy`), lazy keyset pagination (`iter_pages`),
+  and domain namespaces (`client.health`, `client.market`, `client.portfolio`, `client.optimization`,
+  `client.lng`, `client.fundamentals`, `client.physical`, `client.research`, `client.monitoring`,
+  `client.sources`).
+- **One module per area**: `market`, `physical`, `storage`, `lng`, `desk`, `portfolio`,
   `research`, `route_cost`, `optimization`, `reference_network` and others.
-  The [reference](../../docs/sdk/REFERENCE.md) lists all 31 modules and 120 functions.
-- Functions, not a client class. Import the function from its module and pass `base_url`.
+  The [reference](../../docs/sdk/REFERENCE.md) lists all 32 modules, 122 functions, and 128 models
+  (including Wave 11–13 quantitative wrappers `optimization.optimize_storage_extrinsic` and
+  `lng.optimize_lng_fleet_milp`).
 - Read functions are named `fetch_*` or `list_*`; server-side calculations are named
   `compute_*`, `calculate_*`, `analyse_*` or `optimize_*`. A few functions record something
   on the server (`record_review_decision`, `acknowledge_monitoring_alert`); the
   reference marks them as `POST`, `PUT` or `PATCH`.
 - Many read functions come in two forms. `fetch_market_quotes_result()` returns an
-  `SdkResult` with `.data` and `.meta`; `fetch_market_quotes()` returns only the data. Use the
-  `_result` form whenever provenance matters: `meta.source_references`, `meta.warnings`,
-  `meta.research_only` and `meta.human_review_required` come from the server.
+  `SdkResult` with `.data`, `.meta`, and `.to_records()`; `fetch_market_quotes()` returns only the
+  data. Use the `_result` form whenever provenance matters: `meta.source_references`,
+  `meta.warnings`, `meta.research_only` and `meta.human_review_required` come from the server.
 - Results are pydantic models in the server's own units. Nothing is converted on the client.
   A missing value is `None`, never zero. Rows carry `simulated` or a `metadata_json` flag
   when they come from demo or simulated sources.
@@ -109,10 +142,11 @@ Each task links to a runnable script in [`examples/sdk`](../../examples/sdk).
 
 | Task | Role | Functions |
 |---|---|---|
-| [Today: prices, book and P&L change in desk units](../../docs/sdk/EXAMPLES.md#todays-prices-and-book) | Trader, risk | `desk.fetch_desk_today_result` |
-| [Bid/ask board for a hub](../../docs/sdk/EXAMPLES.md#bidask-board-for-a-hub) | Trader | `market.fetch_market_quotes_result` |
+| [Today: prices, book and P&L change in desk units](../../docs/sdk/EXAMPLES.md#todays-prices-and-book) | Trader, risk | `desk.fetch_desk_today_result` / `client.portfolio.position_ladder` |
+| [Bid/ask board for a hub](../../docs/sdk/EXAMPLES.md#bidask-board-for-a-hub) | Trader | `market.fetch_market_quotes_result` / `client.market.quotes` |
 | [Convert a price between EUR/MWh, p/th and USD/MMBtu](../../docs/sdk/EXAMPLES.md#convert-a-price) | Trader, analyst | `market.convert_gas_price_result` |
-| [Storage against the EU target](../../docs/sdk/EXAMPLES.md#storage-against-the-eu-target) | Analyst | `storage.fetch_storage_target_trajectory`, `storage.fetch_storage_sites` |
+| [Storage against the EU target & extrinsic valuation](../../docs/sdk/EXAMPLES.md#storage-against-the-eu-target) | Analyst, quant | `storage.fetch_storage_target_trajectory`, `optimization.optimize_storage_extrinsic` |
+| [LNG fleet MILP routing & Switching Price frontier](../../docs/sdk/REFERENCE.md#lng) | LNG trader, quant | `lng.optimize_lng_fleet_milp` / `client.lng.optimize_fleet_milp` |
 | [Backtest a spread rule](../../docs/sdk/EXAMPLES.md#backtest-a-spread-rule) | Analyst, quant | `research.list_spread_series`, `research.analyse_spread` |
 | [Cost of a route between hubs](../../docs/sdk/EXAMPLES.md#cost-of-a-route-between-hubs) | Trader, analyst | `route_cost.fetch_route_candidates`, `route_cost.calculate_route_cost` |
 | [Limits and outages that touch the book](../../docs/sdk/EXAMPLES.md#limits-and-outages) | Risk | `desk.fetch_desk_today_result`, `physical.fetch_outages_result` |
@@ -120,7 +154,7 @@ Each task links to a runnable script in [`examples/sdk`](../../examples/sdk).
 
 ## Errors, timeouts and retries
 
-The SDK does not wrap errors in its own exception classes. Expect four kinds:
+The SDK raises four clear exception types:
 
 | Exception | When |
 |---|---|
@@ -143,17 +177,20 @@ except NexusAPIError as error:
 `NexusAPIError` is a subclass of `httpx.HTTPStatusError`, so code that already catches that
 keeps working; `error.response` is still there.
 
-Timeouts are fixed per function, between 10 and 30 seconds; only `fetch_health`,
-`streaming.stream_events` and `fundamentals.calculate_nwe_balance_scenario` accept a
-timeout argument. The SDK never retries. Retry reads yourself on a `TransportError` or on an
-answer whose `recoverability` is `retry`, and never retry a call that records something.
-[Example 10](../../examples/sdk/10_errors_and_retries.py) has a small wrapper, and
-[Troubleshooting](../../docs/sdk/TROUBLESHOOTING.md) lists the error codes.
+**Pooling, retries and pagination**:
 
-List reads take an optional `limit` where the endpoint supports one. Market observations and
-FX are paged by range (`meta.continuation`, 1,000 rows a page): `market.fetch_market_observations`
-takes `from_utc`/`to_utc` and `product`, reads every page of the range, and raises
-`SdkPageLimitError` rather than return part of it.
+- Module-level calls reuse a process-wide keep-alive `httpx.Client` pool (call
+  `close_default_client()` on shutdown if desired); `NexusClient` and `AsyncNexusClient` manage
+  dedicated pools via context managers.
+- Module-level calls default to `max_retries=0` for strict determinism. Pass
+  `RetryPolicy(max_retries=2)` to `NexusClient` / `AsyncNexusClient` to enable jittered
+  exponential backoff honoring `Retry-After` on transient `429`/`502`/`503`/`504` and
+  `httpx.TransportError` responses (idempotent `GET`/`HEAD`/`OPTIONS` by default; mutating
+  `POST` is never retried unless explicitly opted in).
+- List reads take an optional `limit` where the endpoint supports one. Market observations and
+  FX are paged by range (`meta.continuation`, 1,000 rows a page): `market.fetch_market_observations`
+  reads every page and raises `SdkPageLimitError` rather than returning a silent partial result,
+  while `iter_pages(...)` / `client.iter_pages(...)` streams pages lazily with bounded memory.
 
 ## Versions and compatibility
 
