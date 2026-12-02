@@ -267,6 +267,14 @@ class StoragePeriodRequest(BaseModel):
     market_price_gbp_mwh: float
 
 
+class StorageRatchetSegmentRequest(BaseModel):
+    """One breakpoint on an inventory-dependent injection/withdrawal ratchet curve."""
+
+    inventory_mwh: float = Field(ge=0)
+    max_injection_mwh: float = Field(ge=0)
+    max_withdrawal_mwh: float = Field(ge=0)
+
+
 class StorageFacilityRequest(BaseModel):
     """Storage facility parameters for multi-period dispatch assessment."""
 
@@ -280,6 +288,7 @@ class StorageFacilityRequest(BaseModel):
     injection_cost_gbp_mwh: float = Field(default=0, ge=0)
     withdrawal_cost_gbp_mwh: float = Field(default=0, ge=0)
     terminal_inventory_mwh: float | None = Field(default=None, ge=0)
+    ratchet_segments: list[StorageRatchetSegmentRequest] = Field(default_factory=list)
 
 
 class StorageDispatchOptimizationRequest(BaseModel):
@@ -530,14 +539,19 @@ def optimize_storage_dispatch(
     from eurogas_nexus.optimization.storage import (
         StorageFacility,
         StoragePeriod,
+        StorageRatchetSegment,
     )
     from eurogas_nexus.optimization.storage import (
         optimize_storage_dispatch as _optimize,
     )
 
+    facility_payload = body.facility.model_dump()
+    facility_payload["ratchet_segments"] = tuple(
+        StorageRatchetSegment(**seg) for seg in facility_payload.get("ratchet_segments") or ()
+    )
     try:
         result = _optimize(
-            StorageFacility(**body.facility.model_dump()),
+            StorageFacility(**facility_payload),
             [StoragePeriod(**period.model_dump()) for period in body.periods],
             inventory_step_mwh=body.inventory_step_mwh,
         )

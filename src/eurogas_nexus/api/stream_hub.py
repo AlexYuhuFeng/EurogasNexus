@@ -76,6 +76,12 @@ class HubStats:
     poll_seconds_total: float = 0.0
 
 
+#: Valkey PubSub channel for cross-worker wake (prefixed ``egn:`` by shared_cache).
+STREAM_WAKE_CHANNEL = "stream:wake"
+#: Backoff before re-subscribing to Valkey PubSub after a transient disconnect.
+PUBSUB_RECONNECT_SECONDS = 5.0
+
+
 class StreamHub:
     """The process's live-update poller and its subscribers."""
 
@@ -96,6 +102,7 @@ class StreamHub:
         self._wake = threading.Event()
         self._full_now = False
         self._thread: threading.Thread | None = None
+        self._pubsub_thread: threading.Thread | None = None
         self._pid = os.getpid()
         self.stats = HubStats()
         self._failing_since: float | None = None
@@ -117,10 +124,17 @@ class StreamHub:
             self._wake.set()
         return sub
 
-    def poll_soon(self) -> None:
+    def poll_soon(self, *, broadcast: bool = True) -> None:
         """Poll every stream now, not at the next interval: something the desk acts on was
-        written by this process (a captured deal), so its notice goes out at once."""
+        written by this process (a captured deal or tick), so its notice goes out at once.
 
+        When a shared Valkey cache is configured and ``broadcast`` is True, also publishes
+        a lightweight wake token on ``egn:stream:wake`` so sibling API workers wake at once
+        (ADR Decision 42). Polling stays authoritative if Valkey is absent or unreachable.
+        """
+
+        if broadcast:
+            self._publish_wake()
         with self._lock:
             if not self._subs:
                 return
@@ -128,6 +142,13 @@ class StreamHub:
         if self._autostart:
             self._ensure_thread()
         self._wake.set()
+
+    def _publish_wake(self) -> None:
+        from eurogas_nexus.core.shared_cache import shared_cache
+
+        cache = shared_cache()
+        if cache.shared and hasattr(cache, "publish"):
+            cache.publish(STREAM_WAKE_CHANNEL, str(self._pid).encode())
 
     def unsubscribe(self, sub: Subscription) -> None:
         with self._lock:
@@ -159,12 +180,45 @@ class StreamHub:
             if self._pid != os.getpid():  # a forked worker: the parent's thread is not here
                 self._pid = os.getpid()
                 self._thread = None
-            if self._thread is not None and self._thread.is_alive():
+                self._pubsub_thread = None
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(
+                    target=self._run, name="nexus-stream-poller", daemon=True
+                )
+                self._thread.start()
+            if self._pubsub_thread is None or not self._pubsub_thread.is_alive():
+                from eurogas_nexus.core.shared_cache import shared_cache
+
+                cache = shared_cache()
+                if cache.shared and hasattr(cache, "open_pubsub"):
+                    self._pubsub_thread = threading.Thread(
+                        target=self._listen_wake, name="nexus-stream-wake", daemon=True
+                    )
+                    self._pubsub_thread.start()
+
+    def _listen_wake(self) -> None:
+        """Listen for cross-worker Valkey wake tokens; polling stays authoritative on outage."""
+        from eurogas_nexus.core.shared_cache import shared_cache
+
+        while True:
+            cache = shared_cache()
+            if not cache.shared or not hasattr(cache, "open_pubsub"):
                 return
-            self._thread = threading.Thread(
-                target=self._run, name="nexus-stream-poller", daemon=True
-            )
-            self._thread.start()
+            pubsub = None
+            try:
+                pubsub = cache.open_pubsub(STREAM_WAKE_CHANNEL)
+                while True:
+                    message = pubsub.get_message(timeout=1.0)
+                    if message and message.get("type") == "message":
+                        data = message.get("data")
+                        if data != str(self._pid).encode():
+                            self.poll_soon(broadcast=False)
+            except Exception:  # noqa: BLE001 - best-effort wake only; polling stays authoritative
+                time.sleep(PUBSUB_RECONNECT_SECONDS)
+            finally:
+                if pubsub is not None:
+                    with contextlib.suppress(Exception):
+                        pubsub.close()
 
     def _run(self) -> None:
         next_full = 0.0

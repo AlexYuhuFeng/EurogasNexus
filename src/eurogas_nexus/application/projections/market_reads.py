@@ -480,8 +480,37 @@ def quote_close_rows(who: Any, now: Any) -> list[dict[str, Any]]:
         return []
 
 
+def _index_closes(
+    closes: Sequence[Mapping[str, Any]],
+) -> dict[tuple[str, str, str, str], list[tuple[Mapping[str, Any], Any]]]:
+    """Index resolved daily closes by ``(hub, tenor, source_system, unit_mwh)`` for O(1) bucket
+    lookup instead of O(quotes x closes) scanning on every board refresh."""
+
+    index: dict[tuple[str, str, str, str], list[tuple[Mapping[str, Any], Any]]] = {}
+    for row in closes:
+        if not row.get("hub_resolved", True):
+            continue
+        hub = row.get("hub")
+        tenor = row.get("tenor")
+        source = row.get("source_system")
+        unit_mwh = row.get("unit_mwh")
+        if not (hub and tenor and source and unit_mwh):
+            continue
+        start = _utc(row.get("period_start_utc")) if tenor == "month-ahead" else None
+        index.setdefault((str(hub), str(tenor), str(source), str(unit_mwh)), []).append(
+            (row, start)
+        )
+    return index
+
+
 def _previous_close(
-    quote: Mapping[str, Any], closes: Sequence[Mapping[str, Any]], today: Any
+    quote: Mapping[str, Any],
+    closes: Sequence[Mapping[str, Any]],
+    today: Any,
+    *,
+    close_index: Mapping[tuple[str, str, str, str], Sequence[tuple[Mapping[str, Any], Any]]]
+    | None = None,
+    unit_basis_cache: dict[tuple[str, str], tuple[float, str] | None] | None = None,
 ) -> Mapping[str, Any] | None:
     """The newest close of the quote's own source, hub and contract before ``today``.
 
@@ -499,13 +528,31 @@ def _previous_close(
     source = quote.get("source_system")
     if not source:
         return None
-    quote_basis = per_mwh(
-        1.0, _price_unit(str(quote.get("currency") or ""), str(quote.get("unit") or ""))
-    )
+    unit_key = (str(quote.get("currency") or ""), str(quote.get("unit") or ""))
+    if unit_basis_cache is not None and unit_key in unit_basis_cache:
+        quote_basis = unit_basis_cache[unit_key]
+    else:
+        quote_basis = per_mwh(1.0, _price_unit(unit_key[0], unit_key[1]))
+        if unit_basis_cache is not None:
+            unit_basis_cache[unit_key] = quote_basis
     if quote_basis is None:
         return None
-    delivery = _utc(quote.get("delivery_start_utc"))
+    delivery = _utc(quote.get("delivery_start_utc")) if tenor == "month-ahead" else None
     best = None
+    if close_index is not None:
+        bucket = close_index.get((hub, tenor, str(source), quote_basis[1]), ())
+        for row, start in bucket:
+            if row["day"] >= today:
+                continue
+            if tenor == "month-ahead" and (
+                delivery is None or start is None or start != delivery
+            ):
+                continue
+            rank = (not row.get("simulated"), row["day"])
+            if best is None or rank >= best[0]:
+                best = (rank, row)
+        return None if best is None else best[1]
+
     for row in closes:
         if row.get("hub") != hub or row.get("tenor") != tenor or not row.get("hub_resolved", True):
             continue
@@ -551,8 +598,10 @@ def annotate_quotes(
     )
     from eurogas_nexus.security.identity import source_family_for_entitlement
 
-    # The registry is read once per call, not once per quote.
+    # The registry and close index are built once per call, not once per quote.
     expectations = source_freshness_expectations()
+    close_index = _index_closes(closes)
+    unit_basis_cache: dict[tuple[str, str], tuple[float, str] | None] = {}
     as_of = now.isoformat()
     today = now.date()
     out: list[dict[str, Any]] = []
@@ -583,7 +632,13 @@ def annotate_quotes(
                 reference_day = _date.fromisoformat(str(meta["price_day"]))
             except ValueError:
                 reference_day = today
-        close = _previous_close(row, closes, reference_day)
+        close = _previous_close(
+            row,
+            closes,
+            reference_day,
+            close_index=close_index,
+            unit_basis_cache=unit_basis_cache,
+        )
         if close is not None:
             item.update(
                 close_price=round(float(close["price_mwh"]), 6),

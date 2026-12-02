@@ -126,6 +126,8 @@ class NetworkFlowResult:
     #: what it could deliver but only at a loss (left unserved by the value-maximising plan).
     infeasible_demand_mwh: float = 0.0
     uneconomic_demand_mwh: float = 0.0
+    solver_backend: str = "highs_lp"
+    nodal_shadow_prices_gbp_mwh: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(slots=True)
@@ -256,6 +258,209 @@ def _optimize(
             *(item.node for item in ordered_demands),
         }
     )
+
+    if _highs_available():
+        return _solve_flow_highs(
+            active_edges,
+            ordered_supplies,
+            ordered_demands,
+            node_names,
+            force_required=force_required,
+        )
+
+    return _solve_flow_bellman_ford(
+        active_edges,
+        ordered_supplies,
+        ordered_demands,
+        node_names,
+        force_required=force_required,
+    )
+
+
+def _highs_available() -> bool:
+    try:
+        import highspy  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
+
+
+def _solve_flow_highs(
+    active_edges: list[NetworkEdge],
+    ordered_supplies: list[FlowSupply],
+    ordered_demands: list[FlowDemand],
+    node_names: list[str],
+    *,
+    force_required: bool = False,
+) -> NetworkFlowResult:
+    """Solve shared-capacity min-cost gas flow via HiGHS C++ LP (ADR Decision 42).
+
+    Phase 1 maximizes portfolio net value (with ``force_required`` premium when diagnosing
+    infeasible vs uneconomic demand). When unserved demand remains and zero-margin routes
+    may exist, Phase 2 maximizes served demand subject to preserving the exact optimal
+    Phase 1 objective, so zero-margin flow is routed deterministically while strictly
+    negative-margin flow is never routed.
+    """
+
+    import highspy
+
+    n_edges = len(active_edges)
+    n_supplies = len(ordered_supplies)
+    n_demands = len(ordered_demands)
+    n_vars = n_edges + n_supplies + n_demands
+    n_nodes = len(node_names)
+
+    supply_ids = [
+        supply.supply_id or f"supply:{supply.node}:{index}"
+        for index, supply in enumerate(ordered_supplies)
+    ]
+    demand_ids = [
+        demand.demand_id or f"demand:{demand.node}:{index}"
+        for index, demand in enumerate(ordered_demands)
+    ]
+
+    if n_vars == 0 or n_nodes == 0:
+        return _build_result(
+            active_edges=active_edges,
+            ordered_supplies=ordered_supplies,
+            supply_ids=supply_ids,
+            ordered_demands=ordered_demands,
+            demand_ids=demand_ids,
+            edge_flows={edge.edge_id: 0.0 for edge in active_edges},
+            supply_values=[0.0] * n_supplies,
+            demand_values=[0.0] * n_demands,
+            nodal_shadow_prices=(),
+            solver_backend="highs_lp",
+        )
+
+    premium = (
+        1.0
+        + sum(abs(edge.tariff_gbp_mwh) for edge in active_edges)
+        + sum(abs(item.unit_cost_gbp_mwh) for item in ordered_supplies)
+        + sum(abs(item.value_gbp_mwh) for item in ordered_demands)
+    )
+
+    col_costs: list[float] = []
+    col_lower: list[float] = []
+    col_upper: list[float] = []
+
+    for edge in active_edges:
+        col_costs.append(-edge.tariff_gbp_mwh)
+        col_lower.append(0.0)
+        col_upper.append(edge.available_capacity_mwh)
+    for supply in ordered_supplies:
+        col_costs.append(-supply.unit_cost_gbp_mwh)
+        col_lower.append(0.0)
+        col_upper.append(supply.available_mwh)
+    for demand in ordered_demands:
+        forced = force_required and not demand.optional
+        col_costs.append(demand.value_gbp_mwh + (premium if forced else 0.0))
+        col_lower.append(0.0)
+        col_upper.append(demand.required_mwh)
+
+    # Build sparse flow-conservation rows (one per node):
+    #   sum_{s at v} s + sum_{e entering v} x_e - sum_{e leaving v} x_e - sum_{d at v} d = 0
+    node_idx = {name: i for i, name in enumerate(node_names)}
+    row_entries: list[list[tuple[int, float]]] = [[] for _ in range(n_nodes)]
+
+    for idx, edge in enumerate(active_edges):
+        row_entries[node_idx[edge.source]].append((idx, -1.0))
+        row_entries[node_idx[edge.target]].append((idx, 1.0))
+    for idx, supply in enumerate(ordered_supplies):
+        row_entries[node_idx[supply.node]].append((n_edges + idx, 1.0))
+    for idx, demand in enumerate(ordered_demands):
+        row_entries[node_idx[demand.node]].append((n_edges + n_supplies + idx, -1.0))
+
+    row_starts: list[int] = []
+    row_indices: list[int] = []
+    row_values: list[float] = []
+    for entries in row_entries:
+        row_starts.append(len(row_indices))
+        for col, coeff in entries:
+            row_indices.append(col)
+            row_values.append(coeff)
+
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.changeObjectiveSense(highspy.ObjSense.kMaximize)
+    h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
+    h.addRows(
+        n_nodes,
+        [0.0] * n_nodes,
+        [0.0] * n_nodes,
+        len(row_indices),
+        row_starts,
+        row_indices,
+        row_values,
+    )
+
+    h.run()
+    if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
+        raise RuntimeError(f"HiGHS network flow LP failed: {h.getModelStatus()}")
+
+    sol = h.getSolution()
+    col_val = list(sol.col_value)
+    col_dual = list(sol.col_dual)
+    row_dual = list(sol.row_dual)
+
+    # Phase 2: route any remaining zero-margin demand deterministically on the exact
+    # Phase-1 optimal face. By strong duality (Ax = 0 => c^T x = r^T x), fixing every
+    # variable with a strictly non-zero reduced cost r_j to its Phase-1 bound preserves
+    # the exact Phase-1 objective without introducing tolerance slack onto negative-margin arcs.
+    total_demand_cap = sum(d.required_mwh for d in ordered_demands)
+    served_phase1 = sum(max(0.0, col_val[n_edges + n_supplies + i]) for i in range(n_demands))
+    if not force_required and n_demands > 0 and total_demand_cap - served_phase1 > _TOLERANCE:
+        dual_tol = 1e-7
+        for i in range(n_vars):
+            rc = float(col_dual[i])
+            if rc < -dual_tol:
+                h.changeColBounds(i, col_lower[i], col_lower[i])
+            elif rc > dual_tol:
+                h.changeColBounds(i, col_upper[i], col_upper[i])
+            h.changeColCost(i, 1.0 if i >= n_edges + n_supplies else 0.0)
+        h.run()
+        if h.getModelStatus() == highspy.HighsModelStatus.kOptimal:
+            col_val = list(h.getSolution().col_value)
+
+    edge_flows = {
+        edge.edge_id: _clean_number(max(0.0, col_val[idx]))
+        for idx, edge in enumerate(active_edges)
+    }
+    supply_values = [
+        _clean_number(max(0.0, col_val[n_edges + idx])) for idx in range(n_supplies)
+    ]
+    demand_values = [
+        _clean_number(max(0.0, col_val[n_edges + n_supplies + idx]))
+        for idx in range(n_demands)
+    ]
+    shadows = tuple(
+        (name, round(float(-row_dual[idx]), 6)) for idx, name in enumerate(node_names)
+    )
+    return _build_result(
+        active_edges=active_edges,
+        ordered_supplies=ordered_supplies,
+        supply_ids=supply_ids,
+        ordered_demands=ordered_demands,
+        demand_ids=demand_ids,
+        edge_flows=edge_flows,
+        supply_values=supply_values,
+        demand_values=demand_values,
+        nodal_shadow_prices=shadows,
+        solver_backend="highs_lp",
+    )
+
+
+def _solve_flow_bellman_ford(
+    active_edges: list[NetworkEdge],
+    ordered_supplies: list[FlowSupply],
+    ordered_demands: list[FlowDemand],
+    node_names: list[str],
+    *,
+    force_required: bool = False,
+) -> NetworkFlowResult:
+    """Pure-Python successive shortest augmenting paths fallback."""
+
     super_source = 0
     super_sink = 1
     node_index = {name: index + 2 for index, name in enumerate(node_names)}
@@ -293,10 +498,12 @@ def _optimize(
             )
         )
 
-    # A premium above any path's cost: the sum of every unit cost, tariff and value, plus one.
-    premium = 1.0 + sum(abs(edge.tariff_gbp_mwh) for edge in active_edges) + sum(
-        abs(item.unit_cost_gbp_mwh) for item in ordered_supplies
-    ) + sum(abs(item.value_gbp_mwh) for item in ordered_demands)
+    premium = (
+        1.0
+        + sum(abs(edge.tariff_gbp_mwh) for edge in active_edges)
+        + sum(abs(item.unit_cost_gbp_mwh) for item in ordered_supplies)
+        + sum(abs(item.value_gbp_mwh) for item in ordered_demands)
+    )
     demand_references: list[tuple[FlowDemand, str, _ArcReference]] = []
     for index, demand in enumerate(ordered_demands):
         source = node_index[demand.node]
@@ -332,14 +539,37 @@ def _optimize(
         edge_id: _flow_on_reference(graph, reference)
         for edge_id, (_, reference) in edge_references.items()
     }
-    supply_usage = [
-        (supply, _flow_on_reference(graph, reference))
-        for supply, _, reference in supply_references
-    ]
-    demand_service = [
-        (demand, _flow_on_reference(graph, reference))
-        for demand, _, reference in demand_references
-    ]
+    supply_values = [_flow_on_reference(graph, ref) for _, _, ref in supply_references]
+    demand_values = [_flow_on_reference(graph, ref) for _, _, ref in demand_references]
+    return _build_result(
+        active_edges=active_edges,
+        ordered_supplies=ordered_supplies,
+        supply_ids=[sid for _, sid, _ in supply_references],
+        ordered_demands=ordered_demands,
+        demand_ids=[did for _, did, _ in demand_references],
+        edge_flows=edge_flows,
+        supply_values=supply_values,
+        demand_values=demand_values,
+        nodal_shadow_prices=(),
+        solver_backend="bellman_ford",
+    )
+
+
+def _build_result(
+    *,
+    active_edges: list[NetworkEdge],
+    ordered_supplies: list[FlowSupply],
+    supply_ids: list[str],
+    ordered_demands: list[FlowDemand],
+    demand_ids: list[str],
+    edge_flows: dict[str, float],
+    supply_values: list[float],
+    demand_values: list[float],
+    nodal_shadow_prices: tuple[tuple[str, float], ...],
+    solver_backend: str,
+) -> NetworkFlowResult:
+    supply_usage = list(zip(ordered_supplies, supply_values, strict=True))
+    demand_service = list(zip(ordered_demands, demand_values, strict=True))
     _validate_final_flow(
         active_edges,
         edge_flows,
@@ -347,11 +577,10 @@ def _optimize(
         demand_service,
     )
 
-    served = sum(quantity for _, quantity in demand_service)
+    served = sum(demand_values)
     required = sum(
         0.0 if demand.optional else demand.required_mwh for demand in ordered_demands
     )
-    # Optional demand served does not count against required demand left unserved.
     served_required = sum(
         quantity for demand, quantity in demand_service if not demand.optional
     )
@@ -394,13 +623,8 @@ def _optimize(
                 node=supply.node,
                 quantity_mwh=_clean_number(quantity),
             )
-            for supply, supply_id, _ in supply_references
-            for quantity in (
-                next(
-                    usage
-                    for usage_supply, usage in supply_usage
-                    if usage_supply is supply
-                ),
+            for supply, supply_id, quantity in zip(
+                ordered_supplies, supply_ids, supply_values, strict=True
             )
             if quantity > tolerance
         ),
@@ -410,17 +634,14 @@ def _optimize(
                 node=demand.node,
                 quantity_mwh=_clean_number(quantity),
             )
-            for demand, demand_id, _ in demand_references
-            for quantity in (
-                next(
-                    usage
-                    for usage_demand, usage in demand_service
-                    if usage_demand is demand
-                ),
+            for demand, demand_id, quantity in zip(
+                ordered_demands, demand_ids, demand_values, strict=True
             )
             if quantity > tolerance
         ),
         warnings=warnings,
+        solver_backend=solver_backend,
+        nodal_shadow_prices_gbp_mwh=nodal_shadow_prices,
     )
 
 

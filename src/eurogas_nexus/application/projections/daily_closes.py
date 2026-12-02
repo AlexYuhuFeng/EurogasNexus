@@ -196,12 +196,44 @@ def _daily_rows(
 
     from sqlalchemy import func, or_
 
+    from eurogas_nexus.application.projections.market_reads import _entitled_observation_sources
     from eurogas_nexus.db.models import MarketObservationRecord
     from eurogas_nexus.db.session import get_session_factory, resolve_database_url
+    from eurogas_nexus.domain.market.units import (
+        PRICE_UNITS,
+        UnitConversionError,
+        canonical_price_unit,
+        convert_price,
+    )
 
     if resolve_database_url() is None:
         return []
+    principal = caller_of(who).principal
+    unit_scale_cache: dict[str, tuple[float, str] | None] = {}
+
+    def _unit_scale(unit: str) -> tuple[float, str] | None:
+        if unit in unit_scale_cache:
+            return unit_scale_cache[unit]
+        try:
+            canonical = canonical_price_unit(unit)
+        except UnitConversionError:
+            res = (1.0, unit) if "MWH" in unit.upper() else None
+            unit_scale_cache[unit] = res
+            return res
+        currency = PRICE_UNITS[canonical][0]
+        target = f"{currency}/MWh"
+        factor = 1.0 if canonical == target else convert_price(1.0, canonical, target)
+        res = (factor, target)
+        unit_scale_cache[unit] = res
+        return res
+
     with get_session_factory()() as session:
+        allowed_sources: set[str] | None = None
+        if principal.auth_method != "legacy_public_token":
+            allowed_sources = _entitled_observation_sources(session, principal)
+            if not allowed_sources:
+                return []
+
         query = session.query(
             MarketObservationRecord.product,
             MarketObservationRecord.price,
@@ -219,6 +251,8 @@ def _daily_rows(
                 func.upper(MarketObservationRecord.unit).like("%THERM%"),
             )
         )
+        if allowed_sources is not None:
+            query = query.filter(MarketObservationRecord.source_system.in_(allowed_sources))
         # SQLite stores these timestamps without an offset; compare like with like.
         naive = session.get_bind().dialect.name == "sqlite"
 
@@ -234,9 +268,12 @@ def _daily_rows(
             )
         if tenors:
             stated = MarketObservationRecord.metadata_json["tenor"].as_string()
-            query = query.filter(or_(
-                stated.is_(None), func.lower(stated).in_([tenor.lower() for tenor in tenors])
-            ))
+            query = query.filter(
+                or_(
+                    stated.is_(None),
+                    func.lower(stated).in_([tenor.lower() for tenor in tenors]),
+                )
+            )
         records = (
             query.order_by(MarketObservationRecord.observed_at_utc)
             .limit(MAX_OBSERVATION_ROWS + 1)
@@ -258,9 +295,10 @@ def _daily_rows(
             hub = resolution.hub or str(stated).strip().upper()
             tenor = str(metadata.get("tenor") or record.product).lower()
             unit = _price_unit(record.currency, record.unit)
-            converted = per_mwh(float(record.price), unit)
-            if converted is None:
+            scale = _unit_scale(unit)
+            if scale is None:
                 continue  # not a price per unit of energy this read can use
+            raw_price = float(record.price)
             rows.append(
                 {
                     "hub": hub,
@@ -274,12 +312,14 @@ def _daily_rows(
                     "period_start_utc": record.period_start_utc,
                     "period_end_utc": record.period_end_utc,
                     "settlement": bool(metadata.get("settlement")),
-                    "price": float(record.price),
-                    "price_mwh": converted[0],
-                    "unit_mwh": converted[1],
+                    "price": raw_price,
+                    "price_mwh": raw_price * scale[0],
+                    "unit_mwh": scale[1],
                     "simulated": bool(metadata.get("simulated"))
                     or record.source_system.endswith("_Sim"),
                 }
             )
 
-    return filter_entitled_rows(caller_of(who).principal, rows, source_key="source_system")
+    if allowed_sources is not None:
+        return rows
+    return filter_entitled_rows(principal, rows, source_key="source_system")

@@ -30,6 +30,10 @@ dependencies = [
     # Shared cache client for several API processes (MIT; Valkey itself is BSD-3-Clause).
     # Imported only when EUROGAS_NEXUS_SHARED_CACHE_URL is set (decision 2026-11-26).
     "valkey>=6.1,<7",
+    # Deterministic C++ LP/MILP optimization solver (HiGHS, MIT) and numerical array core
+    # (NumPy 2.4+, BSD-3-Clause with PEP 639 License-Expression metadata); see ADR Decision 42.
+    "highspy>=1.8,<2",
+    "numpy>=2.4,<3",
 ]
 
 [project.optional-dependencies]
