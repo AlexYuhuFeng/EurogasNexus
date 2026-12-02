@@ -504,6 +504,7 @@ METHOD_ROUTE_PERMISSIONS: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/api/functional-runs/reconcile", Permission.GOVERNED),
     ("POST", "/api/functional-runs/{run_id}/compare", Permission.GOVERNED),
     ("POST", "/api/functional-runs/{run_id}/replay", Permission.GOVERNED),
+    ("POST", "/api/lng/milp/optimize", Permission.GOVERNED),
     ("POST", "/api/optimization/capacity", Permission.GOVERNED),
     ("POST", "/api/optimization/contracts", Permission.GOVERNED),
     ("POST", "/api/optimization/nomination-window", Permission.WRITE),
@@ -511,6 +512,7 @@ METHOD_ROUTE_PERMISSIONS: tuple[tuple[str, str, Permission], ...] = (
     ("POST", "/api/optimization/resource-pool", Permission.GOVERNED),
     ("POST", "/api/optimization/route", Permission.GOVERNED),
     ("POST", "/api/optimization/storage-dispatch", Permission.WRITE),
+    ("POST", "/api/optimization/storage-extrinsic", Permission.WRITE),
     ("POST", "/api/research/allocation", Permission.GOVERNED),
     ("POST", "/api/research/backtest", Permission.GOVERNED),
     ("POST", "/api/research/capacity-billing", Permission.GOVERNED),
@@ -614,6 +616,7 @@ COMMERCIAL_DATA_PREFIXES: tuple[str, ...] = (
     "/api/lng/cargoes/",
     "/api/lng/cargo-economics/",
     "/api/lng/disruption/",
+    "/api/lng/milp/",
     "/api/lng/pipeline-supplies/",
     "/api/lng/freight-routes/",
 )

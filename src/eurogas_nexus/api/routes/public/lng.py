@@ -1057,3 +1057,121 @@ def pipeline_supply_outage_override(
             raise _outage_error(exc) from exc
         session.commit()
         return _runtime_env(result)
+
+
+class LngMilpCargoBody(BaseModel):
+    """One LNG cargo for joint MILP fleet optimization."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cargo_id: str = Field(min_length=1, max_length=64)
+    loaded_energy_mwh: float = Field(gt=0, le=5_000_000)
+    daily_boil_off_rate: float = Field(default=0.0012, ge=0.0, lt=0.05)
+    demurrage_eur_per_day: float = Field(default=85_000.0, ge=0.0, le=2_000_000.0)
+    laytime_days: int = Field(default=2, ge=0, le=30)
+    divertible: bool = True
+    current_terminal_id: str | None = Field(default=None, max_length=64)
+    fob_cost_eur_mwh: float = Field(default=0.0, ge=0.0, le=500.0)
+
+
+class LngMilpTerminalBody(BaseModel):
+    """One receiving terminal with berth turnaround, tank bounds, and send-out cap."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    terminal_id: str = Field(min_length=1, max_length=64)
+    hub: str = Field(min_length=1, max_length=32)
+    hub_price_eur_mwh: float = Field(gt=0, le=1_000.0)
+    regas_tariff_eur_mwh: float = Field(ge=0.0, le=200.0)
+    tank_capacity_mwh: float = Field(gt=0, le=50_000_000.0)
+    initial_tank_mwh: float = Field(ge=0.0, le=50_000_000.0)
+    max_sendout_mwh_per_day: float = Field(gt=0, le=5_000_000.0)
+    berth_turnaround_days: int = Field(default=2, ge=1, le=14)
+    heel_min_mwh: float = Field(default=0.0, ge=0.0, le=50_000_000.0)
+    available_arrival_days: list[int] | None = Field(default=None, max_length=366)
+
+
+class LngMilpVoyageOptionBody(BaseModel):
+    """One candidate voyage option at a discrete steaming speed mode."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cargo_id: str = Field(min_length=1, max_length=64)
+    terminal_id: str = Field(min_length=1, max_length=64)
+    speed_mode: str = Field(default="normal", pattern="^(eco|normal|fast)$")
+    voyage_days: int = Field(ge=0, le=120)
+    voyage_cost_eur: float = Field(ge=0.0, le=50_000_000.0)
+    speed_knots: float | None = Field(default=None, gt=0.0, le=30.0)
+    extra_boil_off_rate_per_day: float = Field(default=0.0, ge=0.0, lt=0.02)
+
+
+class LngMilpOptimizeBody(BaseModel):
+    """Request payload for joint multi-cargo LNG MILP and Switching Price frontier."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cargoes: list[LngMilpCargoBody] = Field(min_length=1, max_length=30)
+    terminals: list[LngMilpTerminalBody] = Field(min_length=1, max_length=20)
+    voyage_options: list[LngMilpVoyageOptionBody] = Field(min_length=1, max_length=500)
+    horizon_days: int = Field(default=30, ge=1, le=120)
+    max_anchorage_wait_days: int = Field(default=7, ge=0, le=30)
+    must_deliver_all: bool = True
+    eur_usd_fx: float = Field(default=1.08, gt=0.1, le=10.0)
+
+
+@router.post("/api/lng/milp/optimize")
+def optimize_lng_fleet(body: LngMilpOptimizeBody, request: Request) -> dict:
+    """Solve joint multi-cargo LNG routing, boil-off mass balance, berth & Switching Price MILP.
+
+    Advisory only: computes optimal berth/speed allocation and break-even switching spreads;
+    never books berths, diverts ships or executes hedges.
+    """
+
+    from eurogas_nexus.domain.lng.milp_optimizer import (
+        LngCargoInput,
+        LngTerminalInput,
+        VoyageSpeedOption,
+        optimize_lng_fleet_milp,
+    )
+    from eurogas_nexus.security.authorization import Permission
+
+    _actor(request, Permission.PORTFOLIO_READ)
+    try:
+        result = optimize_lng_fleet_milp(
+            cargoes=[LngCargoInput(**c.model_dump()) for c in body.cargoes],
+            terminals=[
+                LngTerminalInput(
+                    terminal_id=t.terminal_id,
+                    hub=t.hub,
+                    hub_price_eur_mwh=t.hub_price_eur_mwh,
+                    regas_tariff_eur_mwh=t.regas_tariff_eur_mwh,
+                    tank_capacity_mwh=t.tank_capacity_mwh,
+                    initial_tank_mwh=t.initial_tank_mwh,
+                    max_sendout_mwh_per_day=t.max_sendout_mwh_per_day,
+                    berth_turnaround_days=t.berth_turnaround_days,
+                    heel_min_mwh=t.heel_min_mwh,
+                    available_arrival_days=(
+                        tuple(t.available_arrival_days)
+                        if t.available_arrival_days is not None
+                        else None
+                    ),
+                )
+                for t in body.terminals
+            ],
+            voyage_options=[VoyageSpeedOption(**v.model_dump()) for v in body.voyage_options],
+            horizon_days=body.horizon_days,
+            max_anchorage_wait_days=body.max_anchorage_wait_days,
+            must_deliver_all=body.must_deliver_all,
+            eur_usd_fx=body.eur_usd_fx,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "lng_milp_input_invalid",
+                "code": "lng_milp_input_invalid",
+                "message": str(exc),
+            },
+        ) from exc
+    return _runtime_env(result.as_dict())
+

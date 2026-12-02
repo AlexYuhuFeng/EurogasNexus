@@ -566,6 +566,75 @@ def optimize_storage_dispatch(
     )
 
 
+class TwoFactorCurveParamsRequest(BaseModel):
+    """Two-factor seasonal forward curve volatility parameters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    short_vol: float = Field(default=0.55, ge=0.0, le=3.0)
+    long_vol: float = Field(default=0.22, ge=0.0, le=2.0)
+    mean_reversion: float = Field(default=3.5, ge=0.0, le=50.0)
+    correlation: float = Field(default=0.45, ge=-1.0, le=1.0)
+    dt_years: float = Field(default=1.0 / 12.0, gt=0.0, le=1.0)
+    discount_rate: float = Field(default=0.0, ge=-0.1, le=0.5)
+
+
+class StorageExtrinsicRequest(BaseModel):
+    """Advisory storage extrinsic valuation request (Rolling Intrinsic + LSMC)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    facility: StorageFacilityRequest
+    periods: list[StoragePeriodRequest] = Field(min_length=2, max_length=60)
+    curve_params: TwoFactorCurveParamsRequest = Field(
+        default_factory=TwoFactorCurveParamsRequest
+    )
+    lsmc_paths: int = Field(default=512, ge=16, le=4096)
+    rolling_intrinsic_paths: int = Field(default=64, ge=2, le=256)
+    inventory_grid_points: int = Field(default=15, ge=5, le=51)
+    seed: int = Field(default=42, ge=0, le=2_147_483_647)
+    decision_context: DecisionContext = "SANDBOX_SCENARIO"
+
+
+@router.post("/storage-extrinsic")
+@states_manual_inputs(include=("facility", "periods", "curve_params"))
+def optimize_storage_extrinsic(body: StorageExtrinsicRequest, request: Request) -> dict:
+    """Compute Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage value.
+
+    Advisory valuation only: never executes a hedge, booking or storage nomination.
+    """
+
+    _require_scheduling_optimize(request)
+    _reject_runtime_decision(body.decision_context, "storage-extrinsic")
+    from eurogas_nexus.optimization.storage import (
+        StorageFacility,
+        StoragePeriod,
+        StorageRatchetSegment,
+    )
+    from eurogas_nexus.optimization.storage_extrinsic import (
+        TwoFactorCurveParams,
+        value_storage_extrinsic,
+    )
+
+    facility_payload = body.facility.model_dump()
+    facility_payload["ratchet_segments"] = tuple(
+        StorageRatchetSegment(**seg) for seg in facility_payload.get("ratchet_segments") or ()
+    )
+    try:
+        result = value_storage_extrinsic(
+            StorageFacility(**facility_payload),
+            [StoragePeriod(**period.model_dump()) for period in body.periods],
+            curve_params=TwoFactorCurveParams(**body.curve_params.model_dump()),
+            lsmc_paths=body.lsmc_paths,
+            rolling_intrinsic_paths=body.rolling_intrinsic_paths,
+            inventory_grid_points=body.inventory_grid_points,
+            seed=body.seed,
+        )
+    except ValueError as exc:
+        raise _invalid_input(exc) from exc
+    return _envelope(result.as_dict(), warnings=())
+
+
 @router.post("/nomination-window")
 def optimize_nomination_window(
     body: NominationWindowOptimizationRequest, request: Request
