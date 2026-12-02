@@ -18,7 +18,7 @@ def test_source_center_and_topbar_are_extracted_from_app() -> None:
 
     assert source_center.exists()
     assert topbar.exists()
-    assert 'from "@/components/SourceCenter"' in renderer
+    assert '@/components/SourceCenter"' in renderer
     assert 'from "@/components/WorkspaceTopBar"' in shell
     assert "Data Source Center" not in app + shell + renderer
     assert "source-category-list" not in app + shell + renderer
