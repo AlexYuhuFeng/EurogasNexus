@@ -29,8 +29,10 @@ from typing import Any
 
 import highspy
 
-#: Standard thermodynamic conversion: 1 MMBtu = 0.29307107 MWh (higher heating value).
-MWH_PER_MMBTU = 0.29307107
+from eurogas_nexus.domain.ontology.quantity import UNITS
+
+#: Single units-authority conversion (1 MMBtu -> MWh, International Table BTU).
+MWH_PER_MMBTU = UNITS["MMBtu"].in_base
 MMBTU_PER_MWH = 1.0 / MWH_PER_MMBTU
 
 

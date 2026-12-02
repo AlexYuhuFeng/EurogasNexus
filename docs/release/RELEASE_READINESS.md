@@ -63,7 +63,11 @@ by a CLI flag.
 
 - Full local Python suite and Web tests/build: see `docs/product/SCHEDULED_AGENT_STATE.md`
   (updated after CR-15 validation).
-- OpenAPI public surface: **321 paths / 355 operations**
+- OpenAPI public surface: **323 paths / 357 operations**
+
+  (2026-12-02: Wave 11 Tier 2 institutional quant endpoints, `POST /api/optimization/storage-extrinsic`
+  (WRITE, advisory Rolling Intrinsic + LSMC) and `POST /api/lng/milp/optimize` (GOVERNED, commercial
+  boundary, advisory HiGHS MILP LNG routing & Switching Price frontier); 321 / 355 before.)
 
   (2026-11-28: the publishers' written consents, `GET /api/publications/consents` (READ) and
   `POST /api/publications/consents/{publisher_id}/withdraw` and `/restore` (ADMIN, audited);
