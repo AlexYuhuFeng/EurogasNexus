@@ -26,7 +26,7 @@ import {
   type BoardSelection,
   type PriceRange,
 } from "@/app/model/traderDetailModel";
-import { hubPriceUnit, hubSpreadRows, type BoardContract } from "@/app/model/traderBoardModel";
+import { gwhToMcm, hubPriceUnit, hubSpreadRows, type BoardContract } from "@/app/model/traderBoardModel";
 import { formatMeasure } from "@/app/time/valueFormat";
 import { useInstantFormatter } from "@/app/time/useInstant";
 import { Chart } from "@/components/ui/charts";
@@ -48,6 +48,14 @@ interface DetailProps {
   nowMs: number;
   t: Translate;
   height: number;
+  /**
+   * A contract with no price history here (a prompt day: DA, WD) shows its hub's front month
+   * under a line that says so, instead of an empty chart (review round 3, B7). The board's main
+   * chart sets it; a drawer shows the contract's own state.
+   */
+  frontWhenEmpty?: boolean;
+  /** The GB calorific value held (MJ/m3): GB flows in mcm/d, as the board shows them. */
+  gcv?: number | null;
 }
 
 /** "No source": the one line a chart with no history gives, and what would supply it. */
@@ -64,7 +72,8 @@ function gasDayStartIso(gasDay: string): string {
   return `${gasDay}T05:00:00.000Z`;
 }
 
-function PriceDetail({ selection, contracts, quotes, gasDay, nowMs, t, height, stale }: DetailProps & { selection: Extract<BoardSelection, { kind: "price" }>; stale: string | null }) {
+function PriceDetail(props: DetailProps & { selection: Extract<BoardSelection, { kind: "price" }>; stale: string | null }) {
+  const { selection, contracts, quotes, gasDay, nowMs, t, height, stale } = props;
   const [chosenRange, setRange] = useState<PriceRange | null>(null);
   const contract = contracts.find((item) => item.key === selection.contract) ?? null;
   const product = contract ? historyProduct(contract, selection.hub) : null;
@@ -139,6 +148,15 @@ function PriceDetail({ selection, contracts, quotes, gasDay, nowMs, t, height, s
             </p>
           </div>
         </>
+      );
+    }
+    const front = contracts.find((item) => item.key === "M1") ?? null;
+    if (props.frontWhenEmpty && front && selection.contract !== front.key) {
+      return (
+        <div className="trader-detail-front" data-detail-state="front-instead">
+          <p className="nx-quiet trader-detail-front-note">{t("board.detail.front_instead", { contract: contract?.label ?? selection.contract, front: front.label, hub: selection.hub })}</p>
+          <PriceDetail {...props} key={`front:${selection.hub}`} selection={{ ...selection, contract: front.key }} frontWhenEmpty={false} height={Math.max(140, height - 24)} />
+        </div>
       );
     }
     return (
@@ -296,11 +314,22 @@ export function flowSeries(
   lng: DetailProps["lng"],
   points: DetailProps["points"],
   patterns: Readonly<Record<string, RegExp>>,
+  gcv: number | null = null,
 ): { days: string[]; values: (number | null)[]; unit: string; simulated: boolean; asOf: string | null; source: string | null } | null {
   if (key === "norway_gb" || key === "norway_eu") {
     const row = flows?.totals.find((item) => item.code === (key === "norway_gb" ? "uk_terminal" : "norway"));
     if (!row || row.spark.length === 0) return null;
-    return { days: row.spark.map((point) => point.day), values: row.spark.map((point) => point.flow_7d_gwh_d), unit: "GWh/d", simulated: row.simulated, asOf: row.as_of, source: "ENTSOG" };
+    // GB in mcm/d as the board shows it (with a calorific value held), the continent in GWh/d;
+    // a simulated series never names a public source it did not come from (review round 3, B6).
+    const inMcm = key === "norway_gb" && gcv !== null && gcv > 0;
+    return {
+      days: row.spark.map((point) => point.day),
+      values: row.spark.map((point) => (inMcm && point.flow_7d_gwh_d !== null ? gwhToMcm(point.flow_7d_gwh_d, gcv!) : point.flow_7d_gwh_d)),
+      unit: inMcm ? "mcm/d" : "GWh/d",
+      simulated: row.simulated,
+      asOf: row.as_of,
+      source: row.simulated ? "flows_sim" : "ENTSOG",
+    };
   }
   if (key.startsWith("lng-")) {
     const row = lng?.countries.find((item) => item.code === key.slice(4));
@@ -329,9 +358,10 @@ export function flowSeries(
   };
 }
 
-function FlowDetail({ selection, flows, lng, points, t, height, stale, patterns }: DetailProps & { selection: Extract<BoardSelection, { kind: "flow" }>; stale: string | null; patterns: Readonly<Record<string, RegExp>> }) {
+function FlowDetail(props: DetailProps & { selection: Extract<BoardSelection, { kind: "flow" }>; stale: string | null; patterns: Readonly<Record<string, RegExp>> }) {
+  const { selection, flows, lng, points, t, height, stale, patterns } = props;
   const title = t("board.detail.flow_title", { name: selection.key.startsWith("lng-") ? t("board.fund.lng_country", { country: selection.key.slice(4) }) : t(`board.fund.flow.${selection.key}`) });
-  const series = flowSeries(selection.key, flows, lng, points, patterns);
+  const series = flowSeries(selection.key, flows, lng, points, patterns, props.gcv ?? null);
   if (!series) return <NoSourceChart title={title} reason={t("board.detail.flow_no_source")} t={t} />;
   const data: ChartData = {
     axis: "gas-day",
@@ -351,7 +381,7 @@ function FlowDetail({ selection, flows, lng, points, t, height, stale, patterns 
       state={stale}
       simulated={series.simulated}
       compact
-      note={[t("board.detail.source", { source: series.source ? sourceSystemLabel(series.source) : "–" }), series.unit === "GWh/d" ? t("board.detail.flow_7d") : null].filter(Boolean).join(" · ")}
+      note={[t("board.detail.source", { source: series.source ? sourceSystemLabel(series.source) : "–" }), series.days.length && (selection.key === "norway_gb" || selection.key === "norway_eu" || selection.key.startsWith("lng-")) ? t("board.detail.flow_7d") : null].filter(Boolean).join(" · ")}
     />
   );
 }

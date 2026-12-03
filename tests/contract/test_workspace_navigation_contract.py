@@ -240,33 +240,120 @@ def test_primary_labels_are_i18n_backed_and_parity_aligned() -> None:
 MODE_NAVIGATION_TS = ROOT / "clients" / "web" / "src" / "app" / "navigation" / "modeNavigation.ts"
 
 
-def test_four_modes_are_the_primary_row_and_decision_center_is_dissolved() -> None:
-    """WF-05: Desk, Deals, Book, Research; every Decision Center task has a home."""
+UX_REFERENCE_MD = ROOT / "docs" / "product" / "UX_REFERENCE.md"
+
+
+def _const_array(text: str, name: str) -> list[str]:
+    match = re.search(rf"export const {name} = \[([^\]]*)\]", text)
+    assert match, f"{name} is still declared as a literal list"
+    return re.findall(r'"([a-z][\w.-]*)"', match.group(1))
+
+
+def _record_targets(text: str, name: str) -> dict[str, tuple[str, str | None]]:
+    """The ``key: { page: "...", task: "..." }`` entries of a redirect table."""
+
+    match = re.search(rf"const {name}:[^=]*= \{{(.*?)\n\}};", text, flags=re.DOTALL)
+    assert match, f"{name} is still a literal table"
+    entries = re.findall(
+        r'^\s*"?([\w:]+)"?:\s*\{\s*page:\s*"([^"]+)"(?:,\s*task:\s*"([^"]+)")?\s*\}',
+        match.group(1),
+        flags=re.MULTILINE,
+    )
+    return {key: (page, task or None) for key, page, task in entries}
+
+
+def test_three_areas_lead_secondary_pages_follow_and_decision_center_stays_dissolved() -> None:
+    """Web client design, revision 2 (docs/product/UX_REFERENCE.md, "Accepted visual concept").
+
+    Three areas in the top bar (Opportunities, Operations, Book, on keys 1-3); Contracts and
+    Analysis are secondary modes and Settings, Help and Administration utility pages; every
+    earlier mode, area and task address still lands somewhere real; Decision Center is not an
+    area and each of its tasks has a home.
+    """
 
     modes_text = _read(MODE_NAVIGATION_TS)
-    assert 'export const MODE_IDS = ["desk", "deals", "book", "research"] as const;' in modes_text
-    # Review sits with the deals it approves; delivery, nomination and storage planning are the
-    # three views of Book → Scheduling. Scenario and Optimise left with CP-00 and redirect to
-    # Deals → Opportunities (CP-14), the first Deals task. Page addresses stay, so old links work.
+
+    # The structure: three areas, then two secondary modes, and the earlier mode ids kept as
+    # redirects only.
+    areas = ["opportunities", "operations", "book"]
+    secondary = ["contracts", "analysis"]
+    assert _const_array(modes_text, "MODE_IDS") == areas + secondary
+    assert _const_array(modes_text, "AREA_IDS") == areas
+    legacy_modes = _const_array(modes_text, "LEGACY_MODE_IDS")
+    assert legacy_modes == ["desk", "deals", "research"]
+    assert "decision" not in areas + secondary + legacy_modes
+    declared = re.findall(
+        r'^  \{\n    id: "(\w+)",\n(    secondary: true,\n)?', modes_text, flags=re.MULTILINE
+    )
+    assert [mode for mode, _ in declared] == areas + secondary, "PRODUCT_MODES follows MODE_IDS"
+    assert [mode for mode, flag in declared if flag] == secondary
+    assert [mode for mode, flag in declared if not flag] == areas
+    # The utility secondary pages are pages of their own, never a mode.
+    product_text = _read(PRODUCT_NAVIGATION_TS)
+    for utility in ["settings", "manual", "sources"]:
+        assert f'"{utility}"' in product_text
+        assert utility in EXPECTED_PAGES
+    # Keys 1, 2, 3 are the areas in order; then the secondary modes and Settings.
+    shortcuts = _const_array(modes_text, "NAVIGATION_SHORTCUT_COMMANDS")
+    assert shortcuts == [f"navigate.mode.{mode}" for mode in areas + secondary] + [
+        "navigate.page.settings"
+    ]
+
+    # Every task a mode declares renders on a real page.
+    for page in re.findall(r'\bpage: "(\w+)"', modes_text):
+        assert page in EXPECTED_PAGES, page
+
+    # Decision Center is dissolved: each of its tasks lives in an area, under its old page
+    # address, so links keep working.
     for task_id, page, page_task in [
-        ("opportunities", "scenario", "opportunities"),
+        ("all", "scenario", "opportunities"),
+        ("nominations", "scenario", "nomination"),
+        ("storage", "scenario", "dispatch"),
         ("review", "scenario", "review"),
-        ("scheduling", "contracts", "delivery"),
     ]:
         assert re.search(
             rf'id: "{task_id}",\s*labelKey: "[^"]+",(?:\s*shortLabelKey: "[^"]+",)?\s*'
             rf'page: "{page}",\s*pageTask: "{page_task}"',
             modes_text,
         ), task_id
-    assert '{ page: "scenario", pageTask: "nomination" }' in modes_text
-    assert '{ page: "scenario", pageTask: "dispatch" }' in modes_text
-    assert '"scenario:optimize": { page: "scenario", task: "opportunities" }' in modes_text
+
+    # Every earlier address redirects to a real page: the old mode ids (with and without a
+    # task), the old areas (Decision Center lands on Review) and removed task names.
+    landings = _record_targets(modes_text, "LEGACY_MODE_LANDING")
+    assert set(landings) == set(legacy_modes)
+    area_redirects = _record_targets(modes_text, "AREA_REDIRECTS")
+    for old_area in ["portfolio", "decision", "system", "administration", "optimize"]:
+        assert old_area in area_redirects, old_area
+    assert area_redirects["decision"] == ("scenario", "review")
+    assert area_redirects["optimize"] == ("scenario", "opportunities")
+    retired = _record_targets(modes_text, "RETIRED_MODE_TASKS")
+    for legacy in legacy_modes:
+        assert any(key.startswith(f"{legacy}:") for key in retired), legacy
+    task_redirects = _record_targets(modes_text, "TASK_REDIRECTS")
+    assert task_redirects["scenario:optimize"] == ("scenario", "opportunities")
+    for table in (landings, area_redirects, retired, task_redirects):
+        assert table
+        for key, (page, _task) in table.items():
+            assert page in EXPECTED_PAGES, f"{key} redirects to {page}, not a page"
+    # A page id itself never redirects as a workspace: its address stays that page (`research`
+    # is both a page and an earlier mode id; as `?workspace=` it is the page).
+    assert not set(area_redirects) & set(EXPECTED_PAGES)
     assert "export function redirectSearch" in modes_text
+
+    # Every area and secondary mode has a name and a description in both locales.
     en = json.loads(_read(I18N_EN))
     zh = json.loads(_read(I18N_ZH))
-    for mode in ["desk", "deals", "book", "research"]:
-        for key in (f"nav.mode.{mode}", f"nav.mode.{mode}.description"):
-            assert en[key].strip() and zh[key].strip() and en[key] != zh[key]
+    for mode in areas + secondary:
+        for key in (f"nav.area.{mode}", f"nav.area.{mode}.description"):
+            assert en[key].strip() and zh[key].strip() and en[key] != zh[key], key
+
+    # The product reference says the same thing.
+    reference = _read(UX_REFERENCE_MD)
+    assert "Three areas in the persistent top bar" in reference
+    assert "**Opportunities**,\n  **Operations** and **Book**" in reference
+    for page in ["Contracts", "Analysis", "Settings", "Help", "Administration"]:
+        assert f"**{page}**" in reference, page
+    assert "Decision Center stays dissolved" in reference
 
 
 def test_old_glossary_and_manual_routes_are_rehomed_not_deleted() -> None:

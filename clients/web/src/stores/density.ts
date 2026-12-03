@@ -8,7 +8,7 @@ interface DensityState {
 }
 
 export const useDensityStore = create<DensityState>((set) => ({
-  density: typeof window === "undefined" ? "comfortable" : readStoredDensity(),
+  density: typeof window === "undefined" ? "compact" : readStoredDensity(),
   setDensity: (density) => {
     const value = applyDensity(density);
     writeStoredDensity(value);

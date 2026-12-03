@@ -65,3 +65,40 @@ export function workspaceReadOrder(keys: readonly string[], search: string): str
   };
   return [...keys].sort((left, right) => rank(left) - rank(right));
 }
+
+/**
+ * Whether to ask for the planning prefill (`GET /api/optimization/planning-inputs`): the handler
+ * requires `scheduling.optimize`, so a reviewer or viewer is not sent a request the server will
+ * refuse (review round 3, B12). Composition only; the server decides.
+ */
+export function canReadPlanningInputs(user: CurrentUserDTO | null | undefined): boolean {
+  if (!user || !Array.isArray(user.permissions)) return true;
+  return user.permissions.includes("scheduling.optimize");
+}
+
+/**
+ * Whether to ask for the upstream contract terms (`/api/route-cost/upstream-contracts`, the
+ * GOVERNED floor inside the commercial boundary): the same rule as the workspace batch's read.
+ */
+export function canReadUpstreamContracts(user: CurrentUserDTO | null | undefined): boolean {
+  return workspaceReadNeeded("upstreamContracts", user ?? null);
+}
+
+/**
+ * Whether to offer "New contract": saving one (`POST /api/route-cost/upstream-contracts`) is a
+ * governed write whose handler requires `portfolio.write`; the server's own permission answer
+ * (`currentUser.permissions`) decides what is offered.
+ */
+export function canCreateContract(user: CurrentUserDTO | null | undefined): boolean {
+  if (!user || !Array.isArray(user.permissions)) return false;
+  return needsCommercialWorkspaceReads(user) && user.permissions.includes("portfolio.write");
+}
+
+/**
+ * A role that reads the desk but writes nothing on it (no `portfolio.write`, no
+ * `gas_day.record`): the page says "Read-only for your role" once at its top (B12).
+ */
+export function readOnlyForRole(user: CurrentUserDTO | null | undefined): boolean {
+  if (!user || !Array.isArray(user.permissions)) return false;
+  return !user.permissions.includes("portfolio.write") && !user.permissions.includes("gas_day.record");
+}

@@ -10,7 +10,7 @@ export interface AnswerText {
 
 /** Where Enter takes the reader: a mode's task, or a glossary entry. */
 export type AnswerTarget =
-  | { kind: "task"; mode: "desk" | "deals" | "book" | "research"; task: string; params?: Record<string, string> }
+  | { kind: "task"; mode: "opportunities" | "operations" | "book" | "contracts" | "analysis"; task: string; params?: Record<string, string> }
   | { kind: "glossary"; term: string };
 
 export type AnswerKind =

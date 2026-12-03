@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { showsKeyboardHints, useShellLayout } from "@/app/shell/useShellLayout";
 import { needsCommercialWorkspaceReads } from "@/stores/workspaceReadScope";
@@ -7,12 +7,13 @@ import {
   type PrimaryWorkspace,
   type PrimaryWorkspaceId,
 } from "@/app/navigation/productNavigation";
-import { visibleModes, type ModeId } from "@/app/navigation/modeNavigation";
+import { visibleAreas, visibleModes, type ModeId } from "@/app/navigation/modeNavigation";
 import {
   compositionFromProfile,
   compositionSeesAdministration,
 } from "@/app/experience/experienceProfile";
-import { BrandMark, LiveIndicator, WorkspaceTabs } from "@/components/ui";
+import { BrandMark, UK_TIME_ZONE, WorkspaceTabs, useCountdownWords, zonedClock } from "@/components/ui";
+import { MARKET_TIME_ZONE } from "@/app/time/timeFormat";
 import type { WorkspacePageId } from "@/workspaceNavigation";
 import { useApiStore, type ApiState } from "@/stores/api";
 import type { ThemeMode } from "@/stores/theme";
@@ -29,14 +30,45 @@ import { heldApprovalSources } from "./PublicSourceApprovals";
 import { HeaderPreferencesMenu } from "./HeaderPreferencesMenu";
 import { ReportProblemDialog } from "./ReportProblemDialog";
 import { TopBarStatus, dataHealth } from "./TopBarStatus";
-import { ViewFreshnessNote } from "./ViewFreshnessNote";
+// Registers the response-meta observer the pill's "updating" reads (side effect only).
+import "./ViewFreshnessNote";
 import { requestFeedback, requestProblemReport } from "@/app/model/supportReport";
 import { resolveComposition } from "@/app/experience/roleComposition";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { focusFigure } from "./TodayScreen";
 import { canAcknowledgeAlerts } from "@/app/model/tickerItems";
+import { BOARD_HUBS, boardContracts, boardDelayedHubs, boardSimulation, buildBoard, delayedSourceCount, gasDayOf } from "@/app/model/traderBoardModel";
+import { useNow } from "@/app/data/connection";
 import "./WorkspaceTopBar.css";
 import { Icon } from "@/components/ui/Icon";
+
+/** "Thu 3 Dec" for an ISO gas day (the day's own calendar date, no zone shift). */
+export function gasDayLabel(gasDay: string | null | undefined): string | null {
+  if (!gasDay || !/^\d{4}-\d{2}-\d{2}$/.test(gasDay)) return null;
+  const date = new Date(`${gasDay}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(date).replace(",", "");
+}
+
+/**
+ * Both desk clocks (design amendment 2): UK time for GB items, CET/CEST for the continent. The
+ * abbreviation follows the date (GMT/BST, CET/CEST). Ticks on the minute.
+ */
+export function TopBarClocks({ t, nowMs }: { t: (key: string) => string; nowMs?: number }) {
+  const [now, setNow] = useState(() => nowMs ?? Date.now());
+  useEffect(() => {
+    if (nowMs !== undefined) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [nowMs]);
+  const words = useCountdownWords();
+  return (
+    <span className="topbar-clocks" role="group" aria-label={t("topbar.clocks")} data-topbar-clocks>
+      <span title={t("topbar.clock_uk")} data-clock="uk">{zonedClock(now, UK_TIME_ZONE, words)}</span>
+      <span title={t("topbar.clock_cet")} data-clock="cet">{zonedClock(now, MARKET_TIME_ZONE, words)}</span>
+    </span>
+  );
+}
 
 interface WorkspaceTopBarProps {
   activeWorkspace: WorkspacePageId;
@@ -139,11 +171,17 @@ export function WorkspaceTopBar({
    * store can answer while the readings inside it are stale or missing.
    */
   const runtimeAvailability = runtimeDataAvailability(dataStatus);
-  // The primary row is the four working modes (WF-05): Desk, Deals, Book, Research, each offered
-  // only when the caller's identity can use at least one of its tasks (presentation only: the
-  // backend authorises every request, and a mode never grants anything).
-  const modes = visibleModes(currentUser);
+  // The primary row is the three areas (web client design): Opportunities, Operations, Book, on
+  // keys 1, 2, 3, each offered only when the caller's identity can use at least one of its tasks
+  // (presentation only: the backend authorises every request, and an area never grants anything).
+  // Contracts and Analysis are secondary pages: the account menu, Ctrl K and G C / G A.
+  const allModes = visibleModes(currentUser);
+  const modes = visibleAreas(currentUser);
+  const secondaryModes = allModes.filter((mode) => mode.secondary);
+  const seesSecondary = (id: ModeId) => secondaryModes.some((mode) => mode.id === id);
   const modeTabs = modes.map((mode) => ({ id: mode.id, label: t(mode.labelKey) }));
+  const gasDay = useApiStore((state) => state.tradingContext?.gasDay ?? null);
+  const gasDayText = gasDayLabel(gasDay);
   // Help & Settings and Administration are utilities in the account area, not modes. The
   // Architecture V2 control-plane boundary still applies: administration is offered only to an
   // identity whose composition includes an administration capability, and fails closed. Separation
@@ -159,7 +197,7 @@ export function WorkspaceTopBar({
   const seesAdministration = utilities.some((primary) => primary.id === "administration");
   const activeUtility = activeMode ? null : activePrimaryWorkspace;
   const menuLabel = activeMode
-    ? t(modes.find((mode) => mode.id === activeMode)?.labelKey ?? "nav.mode.desk")
+    ? t(allModes.find((mode) => mode.id === activeMode)?.labelKey ?? "nav.area.opportunities")
     : t(activePrimaryWorkspace.labelKey);
 
   // Compact width (docs/product/ADAPTIVE_CLIENT.md): one row - menu, search, alerts, status dot,
@@ -192,8 +230,20 @@ export function WorkspaceTopBar({
   const shortcutLabel = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘K" : "Ctrl K";
   // A deployment valued on simulated prices: its static store's figures are not counted stale.
   // Each simulated figure carries its own source mark; the shell adds no badge for it.
-  const simulatedPrices = useApiStore((state) => state.runtimeRelease?.demo_marks === true) || deskToday.today?.simulated === true;
+  const simulatedDeployment = useApiStore((state) => state.runtimeRelease?.demo_marks === true) || deskToday.today?.simulated === true;
   const storeSources = useApiStore((state) => state.sources);
+  // The same staleness the board shows (review item 9): hubs whose prices carry an age mark.
+  const marketQuotes = useApiStore((state) => state.marketQuotes);
+  const boardNow = useNow(60_000);
+  const board = useMemo(() => {
+    if (!seesCommercial || !marketQuotes?.length) return { delayedHubs: [] as string[], simulated: false };
+    const cells = buildBoard(marketQuotes, boardContracts(gasDayOf(boardNow)), BOARD_HUBS, boardNow);
+    return { delayedHubs: boardDelayedHubs(cells), simulated: boardSimulation(cells)[0] === true };
+  }, [seesCommercial, marketQuotes, boardNow]);
+  const delayedHubs = board.delayedHubs;
+  // Any figure on screen simulated: the deployment, Today's read or a price on the board (A1).
+  const simulatedPrices = simulatedDeployment || board.simulated;
+  const delayedSources = seesCommercial ? delayedSourceCount(delayedHubs, deskToday.today?.stale_figures ?? []) : 0;
   const heldSources = heldApprovalSources(storeSources ?? []).length;
   const closeDrawer = () => {
     setDrawerOpen(false);
@@ -261,11 +311,30 @@ export function WorkspaceTopBar({
                       }}
                     >
                       <strong>{t(mode.labelKey)}</strong>
-                      <small>{mode.tasks.map((task) => t(task.labelKey)).join(" · ")}</small>
+                      <small>{mode.tasks.filter((task) => !task.parked).map((task) => t(task.labelKey)).join(" · ")}</small>
                     </button>
                   </li>
                 ))}
               </ul>
+              {secondaryModes.length > 0 && (
+                <ul className="topbar-drawer-utilities" aria-label={t("topbar.secondary_pages")}>
+                  {secondaryModes.map((mode) => (
+                    <li key={mode.id}>
+                      <button
+                        type="button"
+                        data-mode={mode.id}
+                        aria-current={mode.id === activeMode ? "page" : undefined}
+                        onClick={() => {
+                          onOpenMode(mode.id);
+                          closeDrawer();
+                        }}
+                      >
+                        <strong>{t(mode.labelKey)}</strong>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {utilities.length > 0 && (
                 <ul className="topbar-drawer-utilities" aria-label={t("topbar.utilities")}>
                   {utilities.map((primary) => (
@@ -316,7 +385,7 @@ export function WorkspaceTopBar({
           {/* Search says so in words where the bar has room; at compact width it is the
               magnifier alone (the aria-label keeps its name). */}
           {!compact && (
-            <span className="topbar-command-label">{widthClass === "wide" ? t("topbar.command") : t("topbar.search")}</span>
+            <span className="topbar-command-label">{widthClass === "wide" ? t("topbar.search_or_ask") : t("topbar.search")}</span>
           )}
           {keyboardHints && <kbd aria-hidden="true">{shortcutLabel}</kbd>}
         </button>
@@ -336,10 +405,12 @@ export function WorkspaceTopBar({
             onAcknowledge={monitoring.acknowledgeMonitoringAlert}
             onAnalyze={monitoring.analyzeMonitoringAlert}
           />
-          {/* Live updates: a quiet "Live" while they arrive, the age of the last one when not. */}
-          <LiveIndicator t={t} />
-          {/* Said while figures on screen are a kept result being recomputed (meta.view). */}
-          <ViewFreshnessNote t={t} />
+          {!compact ? <TopBarClocks t={t} /> : null}
+          {gasDayText && !compact ? (
+            <span className="topbar-gas-day" data-gas-day={gasDay ?? undefined}>
+              {t("topbar.gas_day", { day: gasDayText })}
+            </span>
+          ) : null}
           {/* One data-status chip; the store, the push connection and the source counts
               are in the panel it opens, not on the bar a trader reads all day. */}
           <TopBarStatus
@@ -360,6 +431,7 @@ export function WorkspaceTopBar({
             onRetry={onRetryEndpoints}
             onOpenDataSources={seesAdministration ? onOpenDataSources : undefined}
             heldSources={heldSources}
+            delayedSources={delayedSources}
             onReportProblem={currentUser ? () =>
               requestProblemReport({
                 category: "data",
@@ -381,6 +453,8 @@ export function WorkspaceTopBar({
                   onOpenSettings={onOpenSettings}
                   onOpenAccess={onOpenAccess}
                   onOpenHelp={() => onOpenPrimaryWorkspace("system")}
+                  onOpenContracts={seesSecondary("contracts") ? () => onOpenMode("contracts") : undefined}
+                  onOpenAnalysis={seesSecondary("analysis") ? () => onOpenMode("analysis") : undefined}
                   onOpenAdministration={seesAdministration ? () => onOpenPrimaryWorkspace("administration") : undefined}
                   onReportProblem={() => requestProblemReport({})}
                   onSendFeedback={() => requestFeedback(resolveComposition(currentUser).composition.id)}

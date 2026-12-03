@@ -36,8 +36,11 @@ export function toExcelTsv(
   headers: readonly string[],
   rows: readonly (readonly ExcelCellValue[])[],
   maxDecimals = 6,
+  preamble: readonly string[] = [],
 ): string {
   const lines = [
+    // What the table is, its source, time and units: one cell per line above the table (B8).
+    ...preamble.map((line) => formatExcelCell(line, maxDecimals)),
     headers.map((header) => formatExcelCell(header, maxDecimals)).join("\t"),
     ...rows.map((row) => row.map((cell) => formatExcelCell(cell, maxDecimals)).join("\t")),
   ];
@@ -49,8 +52,9 @@ export async function copyTableForExcel(
   headers: readonly string[],
   rows: readonly (readonly ExcelCellValue[])[],
   maxDecimals = 6,
+  preamble: readonly string[] = [],
 ): Promise<boolean> {
-  const tsv = toExcelTsv(headers, rows, maxDecimals);
+  const tsv = toExcelTsv(headers, rows, maxDecimals, preamble);
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(tsv);

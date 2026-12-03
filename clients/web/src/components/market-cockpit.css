@@ -241,3 +241,12 @@
 
 /* The rail reads as label/value lines, not boxed tiles: six counts in six rows (#69). */
 
+
+@layer ds-components {
+  /* Operations' on-demand screens (Cargoes in transit), linked from the gas day (B10). */
+  .ops-more-links {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--ds-space-2);
+  }
+}

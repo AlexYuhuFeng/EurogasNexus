@@ -23,18 +23,19 @@ test("consolidated headers expose the mode and actual task labels (WF-05)", () =
     assert.match(source, /tabs=\{mode\.tabs\}/);
     assert.match(source, /activeId=\{mode\.activeId\}/);
   }
-  assert.match(market, /title=\{mode\.title \?\? t\("nav\.mode\.desk"\)\}/);
+  // A parked task's header names the task, with a back crumb to its area.
+  assert.match(market, /title=\{mode\.parked\?\.title \?\? mode\.title \?\? t\("nav\.area\.opportunities"\)\}/);
   assert.match(market, /taskLabel=\{t\(`market\.task\.\$\{task\}`\)\}/);
-  assert.match(portfolio, /title=\{mode\.title \?\? t\("nav\.mode\.book"\)\}/);
+  assert.match(portfolio, /title=\{mode\.parked\?\.title \?\? mode\.title \?\? t\("nav\.area\.book"\)\}/);
   assert.match(portfolio, /taskLabel=\{t\(`portfolio\.task\.\$\{task\}`\)\}/);
-  assert.match(decision, /title=\{mode\.title \?\? t\("nav\.mode\.deals"\)\}/);
+  assert.match(decision, /title=\{mode\.parked\?\.title \?\? mode\.title \?\? t\("nav\.area\.operations"\)\}/);
   assert.match(decision, /taskLabel=\{t\(`decision\.task\.\$\{task\}`\)\}/);
 });
 
 test("initial, deep-link, and history task locations resolve the labels used by headers", () => {
-  // The market primary lands on Today (decision D1); Prices needs `?task=curves`.
-  assert.equal(marketTaskFromLocation("", "market"), "overview");
-  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "overview");
+  // The market primary lands on the Opportunities board; Today needs `?task=overview`.
+  assert.equal(marketTaskFromLocation("", "market"), "board");
+  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "board");
   assert.equal(marketTaskFromLocation("?workspace=market&task=overview", "market"), "overview");
   assert.equal(marketTaskFromLocation("?workspace=market&task=network", "market"), "network");
   assert.equal(marketTaskFromLocation("?workspace=network", "network"), "network");
@@ -127,9 +128,8 @@ test("the header preferences menu owns preference and lifecycle actions with key
   // immediately after `Escape`: a frame-deferred move cannot promise it. Opening still moves focus
   // into the menu on a frame, which `preferencesAndStatus.test.ts` holds.
   assert.equal(menu.includes("requestAnimationFrame(() => triggerRef.current?.focus())"), false);
-  // Languages come from the locale registry, so a third language needs no menu change.
-  assert.match(menu, /LOCALES\.map\(\(locale\) =>/);
-  assert.match(menu, /onLanguageChange\(locale\.code\)/);
+  // Languages are chosen in Settings (web client design), from the locale registry there.
+  assert.doesNotMatch(menu, /LOCALES\.map\(/);
   assert.match(menu, /onModeChange\(themeMode\)/);
   assert.match(menu, /onOpenSettings/);
   assert.match(menu, /onSignOut/);

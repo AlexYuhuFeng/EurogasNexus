@@ -211,9 +211,10 @@ export function resolveMarketViewTask(input: {
   if (urlTask) return { task: urlTask, source: "url" };
   // The retired capacity page is Network's Capacity tab now.
   if (input.activeWorkspace === "network" || input.activeWorkspace === "capacity") return { task: "network", source: "url" };
-  if (isMarketViewPreferenceId(input.persisted)) {
-    return { task: input.persisted, source: "persisted" };
-  }
+  // Opportunities (key 1) always lands on its board (web client design): the views a person
+  // could once choose as a landing (Prices, Network) are parked tasks reached from the board or
+  // Ctrl K, so a stored choice no longer overrides the landing. It is still read and written, so
+  // an older client on the same workstation keeps its behaviour.
   return { task: DEFAULT_MARKET_TASK, source: "default" };
 }
 

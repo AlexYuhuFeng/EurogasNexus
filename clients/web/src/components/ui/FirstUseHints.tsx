@@ -3,6 +3,22 @@ import { useTranslation } from "react-i18next";
 
 import { useHintsSeenStore } from "@/stores/hintsSeen";
 import { hintsToShow, type FirstUseHint } from "./firstUseHintsModel";
+import { FIRST_USE_HINTS } from "@/app/experience/firstUseHints";
+
+/**
+ * What a page shows while it reads (review round 3, B16): a tip waits until none of it is on
+ * screen, so it never covers content that is still loading.
+ */
+export const LOADING_SELECTOR = "[data-reading], .ds-skeleton, [aria-busy='true'], [data-loading]";
+
+function pageIsLoading(): boolean {
+  for (const element of document.querySelectorAll<HTMLElement>(LOADING_SELECTOR)) {
+    if (element.closest(".first-use-hint")) continue;
+    const box = element.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight) return true;
+  }
+  return false;
+}
 
 export type { FirstUseHint } from "./firstUseHintsModel";
 
@@ -30,6 +46,10 @@ export function FirstUseHints({ hints }: { hints: readonly FirstUseHint[] }) {
     let cancelled = false;
     const find = () => {
       if (cancelled) return;
+      if (pageIsLoading()) {
+        setAnchorFound(null);
+        return;
+      }
       for (const hint of pending) {
         const element = document.querySelector<HTMLElement>(hint.anchor);
         if (element && element.getBoundingClientRect().width > 0) {
@@ -97,6 +117,10 @@ export function FirstUseHints({ hints }: { hints: readonly FirstUseHint[] }) {
         <span className="first-use-hint-step">{t("hints.step", { n: index + 1, total: pending.length })}</span>
         <button type="button" className="ds-inline-link" onClick={() => dismiss(pending.map((hint) => hint.id))}>
           {t("hints.skip")}
+        </button>
+        {/* For good: every tip of every page is marked seen, on the server (B16). */}
+        <button type="button" className="ds-inline-link" data-hints-never="" onClick={() => dismiss(Object.values(FIRST_USE_HINTS).flat().map((hint) => hint.id))}>
+          {t("hints.never")}
         </button>
         <button type="button" className="first-use-hint-ok" onClick={() => dismiss([anchorFound.hint.id])}>
           {t("hints.got_it")}

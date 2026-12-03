@@ -1,14 +1,7 @@
-import { WORKSTATION_SHORTCUTS } from "@/app/host/workstation";
+import { shortcutListRows } from "@/app/host/workstation";
 import { Dialog } from "@/components/ui";
 
 type Translate = (key: string) => string;
-
-/** Shortcuts that act inside one surface rather than on the shell. */
-const SURFACE_SHORTCUTS = [
-  { id: "ladder-move", binding: "← ↑ → ↓", scope: "ladder" },
-  { id: "palette-close", binding: "Escape", scope: "palette" },
-  { id: "shortcuts-open", binding: "?", scope: "shell" },
-] as const;
 
 function isMac(): boolean {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -27,7 +20,7 @@ interface KeyboardShortcutsDialogProps {
 
 /** The shortcut list, in the one Dialog (native modal: Escape, backdrop, focus kept inside). */
 export function KeyboardShortcutsDialog({ open, onClose, t }: KeyboardShortcutsDialogProps) {
-  const rows = [...WORKSTATION_SHORTCUTS, ...SURFACE_SHORTCUTS];
+  const rows = shortcutListRows();
   return (
     <Dialog open={open} onClose={onClose} title={t("shortcuts.title")} closeLabel={t("shortcuts.close")} size="sm" id="shortcuts">
       <table className="shortcuts-table">
@@ -35,7 +28,7 @@ export function KeyboardShortcutsDialog({ open, onClose, t }: KeyboardShortcutsD
           {rows.map((row) => (
             <tr key={row.id}>
               <th scope="row">{t(`shortcuts.${row.id}`)}</th>
-              <td><kbd>{displayBinding(row.binding)}</kbd></td>
+              <td><kbd>{displayBinding(row.binding)}</kbd>{row.also ? <> {t("shortcuts.or")} <kbd>{row.also}</kbd></> : null}</td>
             </tr>
           ))}
         </tbody>

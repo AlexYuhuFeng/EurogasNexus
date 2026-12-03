@@ -1,14 +1,16 @@
 /**
- * Four working modes as the top-level navigation (WF-05, review M.6): Desk, Deals, Book,
- * Research. Help & Settings and Administration are utilities, reached from the account area,
- * the command palette and their shortcuts, not from the primary row.
+ * Three areas as the top-level navigation (web client design, revision 2): Opportunities,
+ * Operations and Book, on keys 1, 2 and 3. Five secondary pages sit in the account menu and
+ * Ctrl K: Contracts and Analysis (declared here as secondary modes, so they keep a title and a
+ * task row), Settings, Help and Administration (utility pages, `productNavigation.ts`). At most
+ * two levels: an area, then its tabs. A screen that no longer earns a tab is parked: it keeps its
+ * address, Ctrl K finds it, and it opens with a way back to its area instead of a tab.
  *
  * A mode is a row of tasks. A task names the technical page that renders it and, where that page
  * has several, the page's own task: the URL stays the page's address (`?workspace=<page>&task=`),
- * so every link, test and bookmark that worked before keeps working, and the mode is derived from
- * where the user is. Decision Center no longer exists as an area: Deals → Opportunities replaced
- * scenario and optimisation (CP-14), the review of a decision sits with the deals it approves, and
- * nomination and storage planning are Book planning views.
+ * so every link, test and bookmark that worked before keeps working, and the area is derived from
+ * where the user is. Earlier mode ids (`desk`, `deals`, `research`) still resolve through the
+ * redirects below.
  *
  * Presentation only. Whether a mode or task is offered follows the caller's identity (a task the
  * role cannot use is absent, never an error); the backend authorises every request whatever the
@@ -20,8 +22,12 @@ import { isWorkspacePageId, type WorkspacePageId } from "../../workspaceNavigati
 import { marketTaskFromLocation } from "../model/marketCockpitModel.ts";
 import { decisionTaskFromLocation, portfolioTaskFromLocation } from "../model/commercialWorkflowModel.ts";
 
-export const MODE_IDS = ["desk", "deals", "book", "research"] as const;
+export const MODE_IDS = ["opportunities", "operations", "book", "contracts", "analysis"] as const;
 export type ModeId = (typeof MODE_IDS)[number];
+/** The three areas of the top bar, in key order (1, 2, 3). */
+export const AREA_IDS = ["opportunities", "operations", "book"] as const satisfies readonly ModeId[];
+/** Mode ids of the earlier navigation, still accepted in `?mode=` and `?workspace=` links. */
+export const LEGACY_MODE_IDS = ["desk", "deals", "research"] as const;
 
 export interface ModeTask {
   /** Stable id within the mode (`prices`, `limits`). */
@@ -33,9 +39,9 @@ export interface ModeTask {
   readonly page: WorkspacePageId;
   /** The page's own task (`task=`), when the page has several. */
   readonly pageTask?: string;
-  /** Other page tasks the same mode task shows behind a switch (Board: `overview`/`curves`; Cargoes: `netback`/`auctions`). */
+  /** Other page tasks the same mode task shows (kept as deep links). */
   readonly alsoPageTasks?: readonly string[];
-  /** Additional `(page, pageTask)` pairs rendered behind this task's level-2 switch (Book → Scheduling). */
+  /** Additional `(page, pageTask)` pairs this task answers for. */
   readonly alsoLocations?: readonly { readonly page: WorkspacePageId; readonly pageTask: string }[];
   /** Older page ids that land on this task (kept as deep links). */
   readonly alsoPages?: readonly WorkspacePageId[];
@@ -43,6 +49,11 @@ export interface ModeTask {
   readonly permissions?: readonly string[];
   /** Earlier names the palette still finds (translation keys of the old labels). */
   readonly aliasKeys?: readonly string[];
+  /**
+   * Parked: not a tab. The screen keeps its address and Ctrl K finds it; it opens with a way
+   * back to its area (design: "nothing reachable becomes unreachable").
+   */
+  readonly parked?: boolean;
 }
 
 export interface ProductMode {
@@ -52,118 +63,83 @@ export interface ProductMode {
   readonly tasks: readonly ModeTask[];
   /** Earlier area names the palette still finds. */
   readonly aliasKeys: readonly string[];
+  /** A secondary page (account menu and Ctrl K), not an area of the top bar. */
+  readonly secondary?: boolean;
 }
 
 export const PRODUCT_MODES: readonly ProductMode[] = [
   {
-    id: "desk",
-    labelKey: "nav.mode.desk",
-    descriptionKey: "nav.mode.desk.description",
-    aliasKeys: ["nav.primary.market"],
+    id: "opportunities",
+    labelKey: "nav.area.opportunities",
+    descriptionKey: "nav.area.opportunities.description",
+    aliasKeys: ["nav.mode.desk", "nav.primary.market", "nav.mode.deals", "nav.primary.decision"],
     tasks: [
-      // One live market task: Board (default), Today and Prices & curves sit behind a level-2
-      // switch on the Market page so all three URLs keep working without duplicating top-level tabs.
+      // One screen: prices, spreads net of transport, the ranked opportunities with slot
+      // auctions and cargo quotes, deadlines and fundamentals. Detail opens in drawers.
       {
         id: "board",
-        labelKey: "nav.mode.desk.board",
+        labelKey: "nav.area.opportunities",
         page: "market",
         pageTask: "board",
-        alsoPageTasks: ["overview", "curves"],
         permissions: ["market.read"],
-        aliasKeys: [
-          "nav.mode.desk.board.alias",
-          "nav.mode.desk.today",
-          "nav.mode.desk.prices",
-          "market.task.overview",
-          "market.task.curves",
-          "nav.market",
-        ],
+        aliasKeys: ["nav.mode.desk.board", "nav.mode.desk.board.alias", "nav.market"],
       },
-      // One Network task: the map with outages, capacity and flows in the panel beside it. The
-      // retired "Outages & capacity" task and its `capacity` page land here (AGENTS rule 9).
-      {
-        id: "network",
-        labelKey: "nav.mode.desk.network",
-        page: "market",
-        pageTask: "network",
-        alsoPages: ["network", "capacity"],
-        permissions: ["market.read"],
-        aliasKeys: ["nav.network", "nav.mode.desk.events", "nav.mode.desk.events.short", "market.task.capacity", "nav.capacity"],
-      },
-      // One LNG workspace: cargoes in transit (`cargoes`), FOB/DES netback & pricing (`netback`,
-      // unified from Research) and regas auction bidding (`auctions`) behind a level-2 switch.
-      {
-        id: "cargoes",
-        labelKey: "nav.mode.desk.cargoes",
-        page: "market",
-        pageTask: "cargoes",
-        alsoPageTasks: ["netback", "auctions"],
-        permissions: ["market.read", "portfolio.read"],
-        aliasKeys: ["lng.cargo.alias_plan", "lng.cargo.alias_vessels", "regas.alias", "nav.mode.research.cargo"],
-      },
+      // A slot auction or cargo quote opens as its case (Quote, Netback, Outcome) from the list.
+      { id: "auctions", labelKey: "nav.area.opportunities.auction", page: "market", pageTask: "auctions", parked: true, permissions: ["market.read", "portfolio.read"], aliasKeys: ["regas.alias", "nav.mode.desk.cargoes"] },
+      { id: "netback", labelKey: "nav.area.opportunities.netback", page: "market", pageTask: "netback", parked: true, permissions: ["market.read", "portfolio.read"], aliasKeys: ["nav.mode.research.cargo", "lng.cargo.alias_plan"] },
+      // Prices: a contract's ladder and curve open in the contract drawer; the full terminal stays parked.
+      { id: "prices", labelKey: "nav.area.opportunities.prices", page: "market", pageTask: "curves", parked: true, permissions: ["market.read"], aliasKeys: ["nav.mode.desk.prices", "market.task.curves"] },
+      // The map opens from an outage (and Ctrl K "map"); its page addresses stay.
+      { id: "network", labelKey: "nav.area.opportunities.map", page: "market", pageTask: "network", alsoPages: ["network", "capacity"], parked: true, permissions: ["market.read"], aliasKeys: ["nav.mode.desk.network", "nav.network", "nav.mode.desk.events", "market.task.capacity", "nav.capacity"] },
+      { id: "all", labelKey: "nav.area.opportunities.all", page: "scenario", pageTask: "opportunities", parked: true, permissions: ["portfolio.read"], aliasKeys: ["nav.mode.deals.opportunities", "decision.task.opportunities", "nav.mode.deals.evaluate"] },
     ],
   },
   {
-    id: "deals",
-    labelKey: "nav.mode.deals",
-    descriptionKey: "nav.mode.deals.description",
-    aliasKeys: ["nav.primary.decision"],
+    id: "operations",
+    labelKey: "nav.area.operations",
+    descriptionKey: "nav.area.operations.description",
+    aliasKeys: ["nav.mode.book.scheduling"],
     tasks: [
-      // Opportunities first (design basis 2, B.7/B.8): ways to earn or save money with the book,
-      // with the arithmetic shown. The retired Evaluate, Optimise and Routes & netback land here.
-      { id: "opportunities", labelKey: "nav.mode.deals.opportunities", page: "scenario", pageTask: "opportunities", permissions: ["portfolio.read"], aliasKeys: ["decision.task.opportunities", "nav.mode.deals.evaluate"] },
-      { id: "contracts", labelKey: "nav.mode.deals.contracts", page: "contracts", pageTask: "resources", permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.resources", "nav.contracts"] },
-      // Approvals belong with the work they approve: a decision review accepts or rejects a
-      // deal's evaluation, so it sits in Deals.
-      { id: "review", labelKey: "nav.mode.deals.review", page: "scenario", pageTask: "review", alsoPages: ["review"], permissions: ["review.read", "review.record"], aliasKeys: ["decision.task.review", "nav.review"] },
+      { id: "gasday", labelKey: "nav.area.operations.gasday", page: "market", pageTask: "overview", permissions: ["market.read"], aliasKeys: ["nav.mode.desk.today", "market.task.overview"] },
+      { id: "delivery", labelKey: "nav.area.operations.delivery", page: "contracts", pageTask: "delivery", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.delivery"] },
+      { id: "nominations", labelKey: "nav.area.operations.nominations", page: "scenario", pageTask: "nomination", permissions: ["portfolio.read", "scenario.create"], aliasKeys: ["decision.task.nomination", "nav.mode.book.nominations", "nav.mode.book.planning"] },
+      // On demand: the desk holds no storage and no cargoes today.
+      { id: "storage", labelKey: "nav.area.operations.storage", page: "scenario", pageTask: "dispatch", parked: true, permissions: ["portfolio.read", "scenario.create"], aliasKeys: ["decision.task.dispatch", "nav.mode.book.storage"] },
+      { id: "cargoes", labelKey: "nav.area.operations.cargoes", page: "market", pageTask: "cargoes", parked: true, permissions: ["market.read", "portfolio.read"], aliasKeys: ["nav.mode.desk.cargoes", "lng.cargo.alias_vessels"] },
     ],
   },
   {
     id: "book",
-    labelKey: "nav.mode.book",
-    descriptionKey: "nav.mode.book.description",
-    aliasKeys: ["nav.primary.portfolio"],
+    labelKey: "nav.area.book",
+    descriptionKey: "nav.area.book.description",
+    aliasKeys: ["nav.mode.book", "nav.primary.portfolio"],
     tasks: [
-      { id: "position", labelKey: "nav.mode.book.position", page: "contracts", pageTask: "overview", permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.overview", "nav.primary.portfolio"] },
-      // The day's deals from the exchange exports and by hand, the ETRM entry sheet, the
-      // end-of-day check and the daily pack (SMALL_DESK_PLAN step 1): a task of the book, not
-      // a page of its own (AGENTS rule 9).
-      { id: "blotter", labelKey: "nav.mode.book.blotter", page: "contracts", pageTask: "deals", permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.deals", "deals.alias_eod", "deals.alias_etrm"] },
-      // Limits carries the hedge approvals (approval with the exposure it approves), the books
-      // and the P&L snapshots; the legacy `orders` page lands here.
-      { id: "limits", labelKey: "nav.mode.book.limits", shortLabelKey: "nav.mode.book.limits.short", page: "contracts", pageTask: "exposure", alsoPages: ["orders"], permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.exposure", "nav.orders"] },
-      // Scheduling unifies daily delivery & balance (`contracts/delivery`) with nomination and
-      // storage planning (`scenario/nomination`, `scenario/dispatch`) behind one level-2 switch.
-      {
-        id: "scheduling",
-        labelKey: "nav.mode.book.scheduling",
-        shortLabelKey: "nav.mode.book.scheduling.short",
-        page: "contracts",
-        pageTask: "delivery",
-        alsoLocations: [
-          { page: "scenario", pageTask: "nomination" },
-          { page: "scenario", pageTask: "dispatch" },
-        ],
-        permissions: ["portfolio.read", "scenario.create"],
-        aliasKeys: [
-          "nav.mode.book.delivery",
-          "nav.mode.book.planning",
-          "decision.task.nomination",
-          "decision.task.dispatch",
-          "nav.mode.book.nominations",
-          "nav.mode.book.storage",
-        ],
-      },
+      { id: "position", labelKey: "nav.area.book.position", page: "contracts", pageTask: "overview", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.position", "portfolio.task.overview", "nav.primary.portfolio"] },
+      // Limits carries the hedge approvals, the books and the P&L snapshots; `orders` lands here.
+      { id: "limits", labelKey: "nav.area.book.limits", shortLabelKey: "nav.mode.book.limits.short", page: "contracts", pageTask: "exposure", alsoPages: ["orders"], permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.limits", "portfolio.task.exposure", "nav.orders"] },
+      // The day's deals, the ETRM entry sheet, the end-of-day check and the daily pack.
+      { id: "close", labelKey: "nav.area.book.close", page: "contracts", pageTask: "deals", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.blotter", "portfolio.task.deals", "deals.alias_eod", "deals.alias_etrm"] },
+      // Decision cases left the navigation; Ctrl K "decision cases" still opens them.
+      { id: "review", labelKey: "nav.area.book.review", page: "scenario", pageTask: "review", alsoPages: ["review"], parked: true, permissions: ["review.read", "review.record"], aliasKeys: ["nav.mode.deals.review", "decision.task.review", "nav.review"] },
     ],
   },
   {
-    id: "research",
-    labelKey: "nav.mode.research",
-    descriptionKey: "nav.mode.research.description",
-    aliasKeys: ["nav.primary.strategy"],
+    id: "contracts",
+    secondary: true,
+    labelKey: "nav.area.contracts",
+    descriptionKey: "nav.area.contracts.description",
+    aliasKeys: ["nav.mode.deals.contracts", "nav.contracts"],
     tasks: [
-      // The analyst's path, in order: the physical picture, what the price structure says, then
-      // the write-up (Cargo & netback moved into the unified Desk → Cargoes workspace).
+      { id: "contracts", labelKey: "nav.area.contracts", page: "contracts", pageTask: "resources", permissions: ["portfolio.read"], aliasKeys: ["portfolio.task.resources", "nav.contracts"] },
+    ],
+  },
+  {
+    id: "analysis",
+    secondary: true,
+    labelKey: "nav.area.analysis",
+    descriptionKey: "nav.area.analysis.description",
+    aliasKeys: ["nav.mode.research", "nav.primary.strategy"],
+    tasks: [
       { id: "fundamentals", labelKey: "nav.mode.research.fundamentals", page: "research", pageTask: "fundamentals", permissions: ["market.read"] },
       { id: "spreads", labelKey: "nav.mode.research.spreads", page: "research", pageTask: "spreads", permissions: ["market.read"] },
       { id: "reports", labelKey: "nav.mode.research.reports", page: "research", pageTask: "reports", permissions: ["market.read"], aliasKeys: ["nav.research"] },
@@ -278,9 +254,28 @@ export function visibleModes(user: CurrentUserDTO | null | undefined): ProductMo
   );
 }
 
-/** Where a mode opens: its first task the caller can use. */
+/** Where a mode opens: its first tab the caller can use (a parked screen only when nothing else is). */
 export function modeLanding(mode: ModeId, user: CurrentUserDTO | null | undefined): ModeTask | null {
-  return visibleModes(user).find((item) => item.id === mode)?.tasks[0] ?? null;
+  const tasks = visibleModes(user).find((item) => item.id === mode)?.tasks ?? [];
+  return tasks.find((task) => !task.parked) ?? tasks[0] ?? null;
+}
+
+/** The areas of the top bar the caller is offered, in key order. */
+export function visibleAreas(user: CurrentUserDTO | null | undefined): ProductMode[] {
+  return visibleModes(user).filter((mode) => !mode.secondary);
+}
+
+/** The tabs of a mode: its tasks that are not parked. */
+export function modeTabs(mode: ProductMode): ModeTask[] {
+  return mode.tasks.filter((task) => !task.parked);
+}
+
+/**
+ * Where a parked screen's back crumb goes: the area's first tab among the tasks this person is
+ * offered (`mode` as `visibleModes` returns it), or null when none is offered (no crumb).
+ */
+export function parkedBackTarget(mode: Pick<ProductMode, "tasks">): ModeTask | null {
+  return mode.tasks.find((task) => !task.parked) ?? null;
 }
 
 /* ------------------------------------------------------------------ redirects */
@@ -330,6 +325,19 @@ const TASK_REDIRECTS: Readonly<Record<string, { page: WorkspacePageId; task?: st
  * consolidated views keep their own page task; removed tasks land on the nearest surviving one.
  */
 const RETIRED_MODE_TASKS: Readonly<Record<string, { page: WorkspacePageId; task?: string }>> = {
+  // The earlier modes' tasks (Desk, Deals, Book, Research before the three areas).
+  "desk:board": { page: "market", task: "board" },
+  "desk:network": { page: "market", task: "network" },
+  "desk:cargoes": { page: "market", task: "cargoes" },
+  "desk:events": { page: "market", task: "network" },
+  "deals:opportunities": { page: "scenario", task: "opportunities" },
+  "deals:contracts": { page: "contracts", task: "resources" },
+  "deals:review": { page: "scenario", task: "review" },
+  "book:blotter": { page: "contracts", task: "deals" },
+  "book:scheduling": { page: "contracts", task: "delivery" },
+  "research:fundamentals": { page: "research", task: "fundamentals" },
+  "research:spreads": { page: "research", task: "spreads" },
+  "research:reports": { page: "research", task: "reports" },
   "desk:today": { page: "market", task: "overview" },
   "desk:prices": { page: "market", task: "curves" },
   "book:delivery": { page: "contracts", task: "delivery" },
@@ -345,11 +353,30 @@ const RETIRED_MODE_TASKS: Readonly<Record<string, { page: WorkspacePageId; task?
   "research:assistant": { page: "research", task: "reports" },
 };
 
-function landingOf(mode: ProductMode, taskId: string | null): { page: WorkspacePageId; task?: string } {
-  const retired = RETIRED_MODE_TASKS[`${mode.id}:${taskId}`];
+/** Where an earlier mode opened when a link names no task. */
+const LEGACY_MODE_LANDING: Readonly<Record<string, { page: WorkspacePageId; task?: string }>> = {
+  desk: { page: "market", task: "board" },
+  deals: { page: "scenario", task: "opportunities" },
+  research: { page: "research", task: "fundamentals" },
+};
+
+function isLegacyModeId(value: string | null): value is (typeof LEGACY_MODE_IDS)[number] {
+  return (LEGACY_MODE_IDS as readonly string[]).includes(value ?? "");
+}
+
+function landingOf(modeId: string, taskId: string | null): { page: WorkspacePageId; task?: string } | null {
+  const retired = RETIRED_MODE_TASKS[`${modeId}:${taskId}`];
   if (retired) return retired;
-  const task = mode.tasks.find((item) => item.id === taskId) ?? mode.tasks[0];
+  if (isLegacyModeId(modeId)) return LEGACY_MODE_LANDING[modeId];
+  if (!isModeId(modeId)) return null;
+  const mode = productMode(modeId);
+  const task = mode.tasks.find((item) => item.id === taskId) ?? mode.tasks.find((item) => !item.parked) ?? mode.tasks[0];
   return { page: task.page, task: task.pageTask };
+}
+
+/** The page address of a mode task, under its current or an earlier mode id (`desk.prices`). */
+export function modeTaskAddress(modeId: string, taskId: string): { page: WorkspacePageId; task?: string } | null {
+  return landingOf(modeId, taskId);
 }
 
 /**
@@ -363,14 +390,14 @@ export function redirectSearch(search: string): string | null {
   const modeParam = params.get("mode");
   let target: { page: WorkspacePageId; task?: string } | null = null;
   if (modeParam !== null) {
-    target = isModeId(modeParam) ? landingOf(productMode(modeParam), params.get("task")) : null;
+    target = landingOf(modeParam, params.get("task"));
     params.delete("mode");
     if (!target) {
       // An unknown mode is dropped; the page address (if any) stands.
       return params.toString() === new URLSearchParams(search).toString() ? null : params.toString();
     }
   } else if (workspace && !isWorkspacePageId(workspace)) {
-    if (isModeId(workspace)) target = landingOf(productMode(workspace), params.get("task"));
+    if (isModeId(workspace) || isLegacyModeId(workspace)) target = landingOf(workspace, params.get("task"));
     else if (AREA_REDIRECTS[workspace]) target = AREA_REDIRECTS[workspace];
   } else if (workspace) {
     // A removed task of a surviving page (`?workspace=scenario&task=optimize`), or a removed
@@ -406,14 +433,23 @@ export function retiredTaskAddresses(): string[] {
 /* ------------------------------------------------------------------ shortcuts */
 
 /**
- * Ctrl+Shift+1 … 6 (⌘ on a Mac): the four modes in order, then Help & Settings and
- * Administration. The palette shows the same binding from this list.
+ * Ctrl+Shift+1 … 6 (⌘ on a Mac), and the bare keys 1, 2, 3 outside a text field: the three
+ * areas in order, then Contracts, Analysis and Settings (the design's G C, G A, G S go to the
+ * same three). The palette shows the same binding from this list.
  */
 export const NAVIGATION_SHORTCUT_COMMANDS = [
-  "navigate.mode.desk",
-  "navigate.mode.deals",
+  "navigate.mode.opportunities",
+  "navigate.mode.operations",
   "navigate.mode.book",
-  "navigate.mode.research",
-  "navigate.primary.system",
-  "navigate.primary.administration",
+  "navigate.mode.contracts",
+  "navigate.mode.analysis",
+  "navigate.page.settings",
 ] as const;
+
+/** The design's two-key moves (G then a letter), to the secondary pages. */
+export const GO_TO_SHORTCUTS: Readonly<Record<string, string>> = {
+  c: "navigate.mode.contracts",
+  a: "navigate.mode.analysis",
+  s: "navigate.page.settings",
+  h: "navigate.page.manual",
+};

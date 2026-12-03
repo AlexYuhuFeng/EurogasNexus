@@ -15,7 +15,7 @@
  */
 import { useState } from "react";
 
-import { clockSkewed, useConnection, useScreenFreshness } from "@/app/data/connection";
+import { clockSkewLevel, useConnection, useScreenFreshness } from "@/app/data/connection";
 import { useInstantFormatter } from "@/app/time/useInstant";
 import { IconButton } from "@/components/ui";
 
@@ -27,25 +27,28 @@ export function ConnectionNotice({ t }: { t: Translate }) {
   const format = useInstantFormatter();
   const [clockDismissed, setClockDismissed] = useState(false);
   const lines = [];
+  // A skew above two minutes is said here; a smaller one is the top bar's small mark (B9).
+  const clockLine = !clockDismissed && clockSkewLevel(connection) === "banner"
+    ? t((connection.clockSkewMs ?? 0) > 0 ? "connection.clock_ahead" : "connection.clock_behind", { seconds: Math.round(Math.abs(connection.clockSkewMs ?? 0) / 1000) })
+    : null;
   if (!freshness.current && freshness.reason !== "live_quiet") {
     const time = freshness.since !== null ? format(freshness.since, { date: "auto" })?.text ?? null : null;
     const lead = t(freshness.reason === "browser_offline" ? "connection.browser_offline" : "connection.server_unreachable");
+    // Never two full-width lines: the clock's sentence joins the connection's.
     lines.push(
       <div key="reach" className="connection-notice" role="status" aria-live="polite" data-connection-notice={freshness.reason}>
         <p>
           <strong>{lead}</strong>{" "}
           {time ? t("connection.last_known", { time }) : t("connection.last_known_untimed")}{" "}
           {t("connection.rely_on_screen")}
+          {clockLine ? <span data-connection-clock=""> {clockLine}</span> : null}
         </p>
       </div>,
     );
-  }
-  if (!clockDismissed && clockSkewed(connection)) {
-    const seconds = Math.round(Math.abs(connection.clockSkewMs ?? 0) / 1000);
-    const key = (connection.clockSkewMs ?? 0) > 0 ? "connection.clock_ahead" : "connection.clock_behind";
+  } else if (clockLine) {
     lines.push(
       <div key="clock" className="connection-notice" role="status" data-connection-notice="clock">
-        <p>{t(key, { seconds })}</p>
+        <p>{clockLine}</p>
         <IconButton label={t("status.notice_dismiss")} icon="close" size="sm" variant="quiet" onClick={() => setClockDismissed(true)} />
       </div>,
     );

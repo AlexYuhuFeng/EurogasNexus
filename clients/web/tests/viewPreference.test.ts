@@ -50,7 +50,7 @@ test("Desk opens on Today unless the person chose Prices or Network (decision D1
   assert.deepEqual(MARKET_VIEW_TASKS, ["curves", "network"]);
   assert.deepEqual(MARKET_VIEW_PREFERENCE_IDS, ["overview", "curves", "network"]);
   assert.equal(DEFAULT_MARKET_VIEW_PREFERENCE, "overview");
-  assert.equal(DEFAULT_MARKET_TASK, "overview");
+  assert.equal(DEFAULT_MARKET_TASK, "board");
 });
 
 test("the landing is chosen in Preferences: Today, Prices or Network", () => {
@@ -154,11 +154,11 @@ test("an unknown or legacy stored view cannot override the Today default", () =>
   const persisted = readMarketViewPreference("anonymous", storageWith('{"anonymous":"grid"}'));
   assert.deepEqual(
     resolveMarketViewTask({ search: "", activeWorkspace: "market", persisted }),
-    { task: "overview", source: "default" },
+    { task: "board", source: "default" },
   );
   assert.deepEqual(
     resolveMarketViewTask({ search: "?workspace=market", activeWorkspace: "market", persisted }),
-    { task: "overview", source: "default" },
+    { task: "board", source: "default" },
   );
 });
 
@@ -185,19 +185,19 @@ test("resolution precedence is URL task, then the chosen view, then Today", () =
   );
   assert.deepEqual(
     resolveMarketViewTask({ search: "", activeWorkspace: "market", persisted: "network" }),
-    { task: "network", source: "persisted" },
+    { task: "board", source: "default" },
   );
   assert.deepEqual(
     resolveMarketViewTask({ search: "", activeWorkspace: "market", persisted: "curves" }),
-    { task: "curves", source: "persisted" },
+    { task: "board", source: "default" },
   );
   assert.deepEqual(
     resolveMarketViewTask({ search: "", activeWorkspace: "market", persisted: null }),
-    { task: "overview", source: "default" },
+    { task: "board", source: "default" },
   );
   assert.deepEqual(
     resolveMarketViewTask({ search: "", activeWorkspace: "market", persisted: undefined }),
-    { task: "overview", source: "default" },
+    { task: "board", source: "default" },
   );
 });
 
@@ -232,9 +232,10 @@ test("Today is reachable by address and is the implicit landing (decision D1)", 
     { task: "overview", source: "url" },
   );
   assert.equal(marketTaskFromLocation("?workspace=market&task=overview", "market"), "overview");
-  assert.equal(marketTaskFromLocation("", "market"), "overview");
-  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "overview");
-  assert.equal(marketTaskFromLocation("?workspace=market&task=legacy-unknown", "market"), "overview");
+  // Opportunities lands on its board (web client design); Today (My gas day) stays addressable.
+  assert.equal(marketTaskFromLocation("", "market"), "board");
+  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "board");
+  assert.equal(marketTaskFromLocation("?workspace=market&task=legacy-unknown", "market"), "board");
 });
 
 test("the persisted view also chooses which market child page opens", () => {
@@ -264,7 +265,7 @@ test("a stored view survives a write/read/resolve round trip for its principal",
       activeWorkspace: "market",
       persisted: readMarketViewPreference("operator-a", storage),
     }),
-    { task: "network", source: "persisted" },
+    { task: "board", source: "default" },
   );
 
   writeMarketViewPreference("operator-a", "curves", storage);
@@ -274,7 +275,7 @@ test("a stored view survives a write/read/resolve round trip for its principal",
       activeWorkspace: "market",
       persisted: readMarketViewPreference("operator-a", storage),
     }),
-    { task: "curves", source: "persisted" },
+    { task: "board", source: "default" },
   );
 
   // The other principal on this workstation keeps their own landing view.
@@ -284,7 +285,7 @@ test("a stored view survives a write/read/resolve round trip for its principal",
       activeWorkspace: "market",
       persisted: readMarketViewPreference("operator-b", storage),
     }),
-    { task: "overview", source: "default" },
+    { task: "board", source: "default" },
   );
 });
 

@@ -96,6 +96,18 @@
     text-overflow: ellipsis;
   }
 
+  /* The second of two hard deadlines within 90 minutes: its own row under the first. */
+  .situation-strip:has(.strip-second) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    height: auto;
+  }
+
+  .strip-second {
+    flex-basis: 100%;
+    order: 99;
+  }
+
   .strip-top:hover .strip-headline,
   .strip-quiet-line:hover,
   .strip-open:hover .strip-headline {

@@ -63,7 +63,7 @@ function layoutFor(input: {
 
 test("every market task composes on a market page that resolves the same task back", () => {
   assert.deepEqual(MARKET_TASKS, ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
-  assert.equal(DEFAULT_MARKET_TASK, "overview");
+  assert.equal(DEFAULT_MARKET_TASK, "board");
 
   for (const task of MARKET_TASKS) {
     const page = marketTaskWorkspacePage(task);
@@ -118,20 +118,21 @@ test("the direct deep link, the task URL, the tab switch and the persisted view 
   });
 
   // 4. The chosen view, with no task in the URL, and the Today fallback (decision D1).
+  // A stored view no longer overrides the landing: the board (web client design).
   assert.deepEqual(
     layoutFor({ activeWorkspace: "market", search: "?workspace=market", persisted: "network" }),
-    { task: "network", page: "network" },
+    { task: "board", page: "market" },
   );
   assert.deepEqual(
     layoutFor({ activeWorkspace: "market", search: "?workspace=market", persisted: "curves" }),
-    { task: "curves", page: "market" },
+    { task: "board", page: "market" },
   );
   assert.deepEqual(
     layoutFor({ activeWorkspace: "market", search: "?workspace=market", persisted: null }),
-    { task: "overview", page: "market" },
+    { task: "board", page: "market" },
   );
   assert.deepEqual(layoutFor({ activeWorkspace: "market", search: "" }), {
-    task: "overview",
+    task: "board",
     page: "market",
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCachedRead } from "@/app/data/readCache";
 import { DEAL_LIVE_MS, DEAL_TOPICS, useLiveTopics } from "@/app/hooks/useLive";
 
@@ -394,6 +394,17 @@ export function RiskLimitsPanel({ t, canMaintainRisk }: { t: Translate; canMaint
   ], [bookNames, names, pendingMandates, t]);
 
   const breaches = [...(credit ?? []), ...(mandates ?? [])].filter((row) => row.status === "breach" || row.status === "expired").length;
+  // Ctrl K found a counterparty (B10): its line is marked and scrolled to.
+  const [focused, setFocused] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("counterparty")));
+  useEffect(() => {
+    const follow = () => setFocused(new URLSearchParams(window.location.search).get("counterparty"));
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, []);
+  useEffect(() => {
+    if (!focused || !credit) return;
+    document.querySelector(`[data-credit-exposure] tr[data-focused="true"]`)?.scrollIntoView({ block: "center" });
+  }, [focused, credit]);
 
   return (
     <section className="workspace-panel span-3 risk-limits-panel desk-panel" aria-labelledby="risk-limits-title">
@@ -418,7 +429,7 @@ export function RiskLimitsPanel({ t, canMaintainRisk }: { t: Translate; canMaint
           rows={credit}
           rowKey={(row) => row.counterparty_id}
           defaultSort={{ columnId: "used", direction: "descending" }}
-          rowAttributes={(row) => ({ "data-status": row.status, ...marksRowAttributes(row) })}
+          rowAttributes={(row) => ({ "data-status": row.status, "data-focused": focused && row.counterparty === focused ? "true" : undefined, ...marksRowAttributes(row) })}
           tableAttributes={{ "data-credit-exposure": "true" }}
         />
       )}

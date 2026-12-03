@@ -65,6 +65,7 @@ import { Chart, Waterfall, type ChartData } from "@/components/ui/charts";
 import { formatMeasure } from "@/app/time/valueFormat";
 import { serverWarningText } from "@/app/warningLabel";
 import { useApiStore } from "@/stores/api";
+import { canReadUpstreamContracts } from "@/stores/workspaceReadScope";
 
 const fixed = (value: number | null | undefined, decimals = 2): string =>
   formatMeasure("ratio", value, { decimals });
@@ -127,8 +128,10 @@ export function CargoStudy() {
       (() => {
         // The firm's cargo confirmations are book data: read only by a caller who may read the book
         // (a research or finance identity got a 403 here on every visit).
-        const permissions = useApiStore.getState().currentUser?.permissions;
-        if (!Array.isArray(permissions) || permissions.includes("portfolio.read")) {
+        // The terms read is GOVERNED: the same rule as the workspace batch's (review round 3, B12).
+        const user = useApiStore.getState().currentUser;
+        const permissions = user?.permissions;
+        if ((!Array.isArray(permissions) || permissions.includes("portfolio.read")) && canReadUpstreamContracts(user)) {
           return api.upstreamContracts().then((response) => response.data ?? [], () => [] as UpstreamContractDTO[]);
         }
         return Promise.resolve([] as UpstreamContractDTO[]);

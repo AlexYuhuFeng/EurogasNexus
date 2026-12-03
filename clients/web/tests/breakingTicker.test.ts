@@ -182,13 +182,14 @@ test("WP-06: changing a threshold changes which fixture outage qualifies", () =>
   assert.equal(stripThresholdsFrom({ strip_quiet_line: "off" }).showQuietLine, false);
 });
 
-test("trader: pipeline state never reaches the strip; the trader's own mandate and lines they trade against do", () => {
+test("trader: pipeline state never reaches the strip; mandate breaches are desk-wide, lines they trade against reach it", () => {
   const situation = buildSituation(
     inputs({ alerts: [ingestion, mandateBreach("demo.trader"), mandateBreach("someone.else"), creditBreach(["UK"])] }),
     context("trader", {}, { dataScopes: ["BOOKS:UK"] }),
   );
   assert.ok(!situation.items.some((item) => item.kind === "source"));
-  assert.deepEqual(situation.items.map((item) => item.audience).sort(), ["credit_line", "own_mandate"]);
+  // A breach of the other trader's mandate reaches the strip too (design amendment 5: desk-wide).
+  assert.deepEqual(situation.items.map((item) => item.audience).sort(), ["credit_line", "limit_breach", "own_mandate"]);
   // A line behind books the trader does not hold is not theirs.
   const other = buildSituation(inputs({ alerts: [creditBreach(["NL"])] }), context("trader", {}, { dataScopes: ["BOOKS:UK"] }));
   assert.deepEqual(ids(other), []);
@@ -430,7 +431,7 @@ test("Today's read gives the book's hubs, the limit counts and the day's P&L cha
       { key: "fundamentals" },
     ],
   } as unknown as DeskTodayDTO;
-  assert.deepEqual(todayFacts(today), { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 3 }, dayPnl: { value: 12_000, unit: "GBP" }, simulated: true });
+  assert.deepEqual(todayFacts(today), { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 3 }, tightestLimit: null, dayPnl: { value: 12_000, unit: "GBP" }, simulated: true });
 });
 
 /* ------------------------------------------------------------------ the component */
@@ -554,4 +555,42 @@ test("a mandate breached by a rule says the rule, not a utilisation inside the l
   const [item] = buildSituation(inputs({ alerts: [rule] }), context("trader")).items;
   assert.deepEqual(item.headline, { key: "strip.headline.mandate.breach_rule", values: { name: "NBP desk", reason: "TTF is outside the mandate" } });
   assert.equal(item.comparison, null);
+});
+
+test("two hard deadlines inside 90 minutes are both on the strip's line; otherwise one", async () => {
+  const { stripLineItems } = await import("../src/app/model/tickerItems.ts");
+  const now = Date.parse("2026-12-03T11:22:00Z");
+  const deadline = (id: string, minutes: number) => ({ id, kind: "deadline", urgentUntil: new Date(now + minutes * 60_000).toISOString() }) as never;
+  const other = { id: "x", kind: "limit", urgentUntil: new Date(now + 10 * 60_000).toISOString() } as never;
+  assert.deepEqual(stripLineItems([deadline("a", 20), deadline("b", 85)], now).map((item: { id: string }) => item.id), ["a", "b"]);
+  assert.deepEqual(stripLineItems([deadline("a", 20), deadline("b", 95)], now).map((item: { id: string }) => item.id), ["a"]);
+  assert.deepEqual(stripLineItems([deadline("a", 20), other], now).map((item: { id: string }) => item.id), ["a"]);
+  assert.deepEqual(stripLineItems([], now), []);
+});
+
+test("the second item on the line carries its own simulated mark (review item 4)", async () => {
+  const now = NOW;
+  const item = (id: string, simulated: boolean, minutes: number) => ({
+    id, kind: "deadline", severity: "critical", urgentUntil: new Date(now + minutes * 60_000).toISOString(),
+    headline: { key: `strip.test.${id}`, values: {} }, magnitude: null, unit: null, comparison: null,
+    affects: { hubs: [], zones: [], books: [], contracts: [] }, occurredAt: new Date(now).toISOString(),
+    source: { name: "test", ref: null }, target: { kind: "page", page: "market" }, audience: "trader", simulated,
+    alertId: null, explain: null, report: null, signature: id, ownBook: false,
+  });
+  const situation = (top: boolean, second: boolean) => ({ state: "urgent", items: [item("a", top, 20), item("b", second, 60)], more: 0, quiet: null, rejected: 0 }) as never;
+  const marks = (html: string) => (html.match(/data-state="simulated"/g) ?? []).length;
+  assert.equal(marks(await renderStrip(situation(false, true))), 1, "a simulated second item is marked");
+  assert.equal(marks(await renderStrip(situation(true, true))), 2, "each simulated item has its own mark");
+  assert.equal(marks(await renderStrip(situation(false, false))), 0);
+});
+
+test("review round 3 A5: the strip states the live percentage Today and Limits read for the same line", () => {
+  const live = inputs({ alerts: [creditBreach(["NBP"])], today: { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 0 }, tightestLimit: { kind: "credit", name: "Rhinmark", pct: 121.4 }, dayPnl: null, simulated: true } });
+  const item = buildSituation(live, context("trader")).items.find((entry) => entry.id === "credit:CP-1");
+  assert.ok(item);
+  assert.equal(item.magnitude, 121.4);
+  assert.equal(item.headline.values?.used, "121%");
+  // A different line (or a mandate of that name) keeps the alert's own figure.
+  const other = inputs({ alerts: [creditBreach(["NBP"])], today: { bookHubs: ["NBP"], limitCounts: null, tightestLimit: { kind: "mandate", name: "Rhinmark", pct: 50 }, dayPnl: null, simulated: true } });
+  assert.equal(buildSituation(other, context("trader")).items.find((entry) => entry.id === "credit:CP-1")?.magnitude, 112);
 });

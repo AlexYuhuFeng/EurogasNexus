@@ -1,5 +1,6 @@
 /**
- * Row density (UX R11): how tall a table or list row is, the one thing a trader on a laptop
+ * Row density (UX R11; web client design amendment 6: Compact is the default, 13 px table
+ * numerals and the 24 px board row; Comfortable is 14 px numerals and 28 px rows): how tall a table or list row is, the one thing a trader on a laptop
  * wants to trade for more prices above the fold. `comfortable` keeps rows at 32 px (header
  * 28); `compact` sets `data-density="compact"` on the document, and tokens.css re-points
  * `--ds-row` to 28 and `--ds-row-header` to 24. Controls (28/32, 44 on touch), type and
@@ -19,7 +20,7 @@ export function isDensity(value: unknown): value is Density {
 
 export function applyDensity(density: string, root?: { dataset: DOMStringMap }): Density {
   const target = root ?? (typeof document !== "undefined" ? document.documentElement : undefined);
-  const value: Density = isDensity(density) ? density : "comfortable";
+  const value: Density = isDensity(density) ? density : "compact";
   if (target) target.dataset.density = value;
   return value;
 }
@@ -27,9 +28,9 @@ export function applyDensity(density: string, root?: { dataset: DOMStringMap }):
 export function readStoredDensity(): Density {
   try {
     const stored = window.localStorage.getItem(DENSITY_STORAGE_KEY);
-    return isDensity(stored) ? stored : "comfortable";
+    return isDensity(stored) ? stored : "compact";
   } catch {
-    return "comfortable";
+    return "compact";
   }
 }
 

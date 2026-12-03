@@ -57,6 +57,8 @@ export interface BoardEvent {
   /** When the outage ends, when known. */
   until: string | null;
   hubs: string[];
+  /** Words that place it (venue, publisher) when it names no hub: decide UK or CET time. */
+  zoneWords?: string[];
   /** The desk's book holds a position at one of its hubs, or the news item matched the book. */
   touchesBook: boolean;
   source: string;
@@ -131,6 +133,7 @@ export function calendarEvents(
       size: null,
       until: null,
       hubs,
+      zoneWords: [...item.hubs, item.venue ?? "", item.source?.publisher ?? ""].filter(Boolean),
       touchesBook: hubs.some((hub) => bookHubs.has(hub)),
       source: calendarSource(item, t),
       simulated: false,

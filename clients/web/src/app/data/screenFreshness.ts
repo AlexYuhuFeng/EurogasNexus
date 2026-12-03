@@ -5,8 +5,13 @@
  */
 import type { LiveStatus } from "./liveStream";
 
-/** The browser's clock may differ from the server's by this much before the desk is told. */
-export const CLOCK_SKEW_WARN_MS = 5_000;
+/**
+ * The browser's clock may differ from the server's by this much before the desk is told
+ * (review round 3, B9): under 30 s nothing, to 2 min a small mark in the top bar, above it the
+ * line under the top bar.
+ */
+export const CLOCK_SKEW_WARN_MS = 30_000;
+export const CLOCK_SKEW_BANNER_MS = 120_000;
 /** The live connection may be quiet this long (its own stale rule) before figures are stale. */
 export const LIVE_QUIET_STALE_MS = 15_000;
 export const PROBE_START_MS = 5_000;
@@ -72,5 +77,13 @@ export function probeDelayMs(n: number): number {
 /** Whether the browser's clock disagrees with the server's by more than a few seconds. */
 export function clockSkewed(connection: ConnectionState): boolean {
   return connection.clockSkewMs !== null && Math.abs(connection.clockSkewMs) > CLOCK_SKEW_WARN_MS;
+}
+
+/** How the skew is shown: not at all, a small top-bar mark with a tooltip, or the line. */
+export function clockSkewLevel(connection: Pick<ConnectionState, "clockSkewMs">): "none" | "marker" | "banner" {
+  const skew = connection.clockSkewMs === null ? 0 : Math.abs(connection.clockSkewMs);
+  if (skew > CLOCK_SKEW_BANNER_MS) return "banner";
+  if (skew > CLOCK_SKEW_WARN_MS) return "marker";
+  return "none";
 }
 

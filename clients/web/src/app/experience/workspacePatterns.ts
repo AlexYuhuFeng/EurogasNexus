@@ -235,6 +235,8 @@ export function inspectorSubjectsForPage(page: WorkspacePageId): readonly Inspec
  */
 export const taskPatterns: Readonly<Record<PrimaryWorkspaceId, Readonly<Record<string, WorkspacePattern>>>> = {
   market: {
+    // Opportunities (key 1): the landing board (web client design).
+    board: "MONITOR",
     overview: "MONITOR",
     curves: "MONITOR",
     network: "EXPLORE",

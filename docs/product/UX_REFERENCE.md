@@ -7,8 +7,22 @@ repository UI standard.
 
 ## Accepted visual concept for the workstation shell
 
-- Five primary workspace tabs in the persistent topbar; active tab is the only
-  strong emphasis.
+- Three areas in the persistent top bar, in key order 1, 2, 3: **Opportunities**,
+  **Operations** and **Book**. The active area is the only strong emphasis.
+  (Web client design, revision 2; this replaces the earlier five tabs and the four modes
+  Desk, Deals, Book and Research.)
+- Five secondary pages sit in the account menu and Ctrl K, not in the top bar:
+  **Contracts** and **Analysis** (declared as secondary modes, with their own task row),
+  and **Settings**, **Help** and **Administration** (utility pages).
+- At most two levels: an area, then its tabs. A screen that no longer earns a tab is
+  parked: it keeps its address, Ctrl K finds it, and it opens with a way back to its area.
+- Every earlier address still works. The old mode ids (`desk`, `deals`, `research`), the
+  old area ids (`portfolio`, `decision`, `system`, `administration`) and removed task
+  names redirect to the page that now holds the work. Decision Center stays dissolved:
+  its opportunities, review, nomination and storage work each live in an area, and
+  `?workspace=decision` lands on Review.
+- Navigation is presentation only: whether an area or tab is offered follows the
+  caller's permissions, and the backend authorises every request.
 - A compact active local-task chip for the map-first Network view.
 - Persistent gas day, delivery product, source freshness, streaming state, and
   runtime status remain in the topbar context strip.
@@ -23,11 +37,13 @@ repository UI standard.
 ## Reference targets
 
 - 1920x1080 and dense 1440x900 desktop layouts; 2560x1440 remains readable.
-- Desk mode with three tasks: Today, Prices, Network. Network is the map with an information
-  panel beside it (Outages · Capacity · Flows, and Our book in the book view); the former
-  "Outages & capacity" task is that panel, not a page (docs/ux/LIVE_MAP.md). All three share
-  one page frame, so switching tasks does not move the header or the context strip.
-- Research and Decision Center follow the same shell rather than bespoke navigation.
+- Opportunities is one screen (prices, spreads net of transport, the ranked opportunities,
+  deadlines and fundamentals); a contract, auction or cargo quote opens in a drawer or its
+  case. The map, the full price terminal, netback and slot auctions are parked screens of
+  this area. The map is the map with an information panel beside it (Outages · Capacity ·
+  Flows, and Our book in the book view; docs/ux/LIVE_MAP.md).
+- Operations (Gas day, Delivery, Nominations) and Book (Position, Limits, Close) follow the
+  same shell, as do the secondary pages, rather than bespoke navigation.
 
 ## CR-07 Market cockpit references
 

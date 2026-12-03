@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, DataGrid, EvidenceBlock, PanelHeader, PeriodPicker, RecordPicker } from "@/components/ui";
+import { useApiStore } from "@/stores/api";
+import { canReadPlanningInputs } from "@/stores/workspaceReadScope";
 import { api } from "@/api/client";
 import { useCachedRead } from "@/app/data/readCache";
 import { manualInputLabel, manualInputs, nominationDraftFrom, planningContractOptions } from "@/app/model/planningPrefill";
@@ -66,7 +68,9 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
   // Live by default (AGENTS rule 19): the contract in execution is chosen from the book, and its
   // DCQ, the day's nomination and the TSO calendar's windows fill the form; anything typed after
   // that is said in the result. Planning only: nothing is nominated (rule 8).
-  const planning = useCachedRead("/optimization/planning-inputs", (signal) => api.planningInputs(undefined, { signal }));
+  // A role the server refuses the prefill is not sent the request (review round 3, B12).
+  const mayPlan = useApiStore((state) => canReadPlanningInputs(state.currentUser));
+  const planning = useCachedRead(mayPlan ? "/optimization/planning-inputs" : null, (signal) => api.planningInputs(undefined, { signal }));
   const inputs = planning.data?.data ?? null;
   const [contractId, setContractId] = useState<string | null>(null);
   const [prefilled, setPrefilled] = useState<NominationDraft | null>(null);
@@ -110,6 +114,7 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
           title={t("decision.nomination.title")}
           meta={t("decision.nomination.assessment_only")}
         />
+        {mayPlan ? null : <p className="panel-copy" data-role-unavailable="planning-inputs">{t("role.planning_unavailable")}</p>}
         <PanelHelp text={t("decision.nomination.note")} label={t("panel.how_to_read")} />
 
         <div className="decision-assessment-grid">

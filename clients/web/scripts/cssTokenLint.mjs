@@ -23,7 +23,7 @@ export const BASELINE_FILE = path.join(WEB_ROOT, "scripts", "css-token-baseline.
 /** The token file is where raw values live; it is the only file exempt. */
 export const TOKEN_FILE = "src/styles/tokens.css";
 
-const FONT_SIZE_TOKENS = ["xs", "sm", "base", "md", "xl", "num"].map((s) => `var(--ds-text-${s})`);
+const FONT_SIZE_TOKENS = ["xs", "sm", "base", "md", "xl", "num", "table"].map((s) => `var(--ds-text-${s})`);
 const RADIUS_TOKENS = ["sm", "md", "pill"].map((s) => `var(--ds-radius-${s})`);
 /** Older token names that point at a step of the scale; converted files use the step itself. */
 export const DEPRECATED_TOKENS = new Set([
@@ -100,7 +100,7 @@ export function lintCss(text, sharedLocal = new Set()) {
       flag(d, "raw colour: use a colour role");
     }
     if (prop === "font-size" && !FONT_SIZE_TOKENS.includes(value) && !["inherit", "unset"].includes(value)) {
-      flag(d, "font size off the type scale: use var(--ds-text-xs|sm|base|md|xl|num)");
+      flag(d, "font size off the type scale: use var(--ds-text-xs|sm|base|md|xl|num|table)");
     }
     if (prop === "font" && /\d(px|em|rem|%)/.test(value)) flag(d, "font shorthand with a raw size");
     if (/^border(-[a-z]+)*-radius$/.test(prop)) {

@@ -36,13 +36,14 @@ test("commercial workspaces use shared panel hierarchy and canonical tokens", ()
   const css = readWebSource("components/commercial-workflow.css");
 
   assert.match(portfolio, /import \{ (DataGrid, )?(Fold, )?PanelHeader, (Segmented, )?WorkspaceHeader \}/);
-  assert.match(decision, /import \{ Segmented, WorkspaceHeader \}/);
+  assert.match(decision, /import \{ (Segmented, )?WorkspaceHeader \}/);
   // Hand-off links sit in a link row, not a headed panel (#69).
   assert.ok((portfolio.match(/<PanelHeader/g) ?? []).length >= 2);
   // The Decision page's own panels left with Scenario and Optimise (CP-00): its tasks are
-  // composed of shared panels, with the Planning switch between Nominations and Storage.
+  // composed of shared panels. Nominations and Storage are two Operations tasks now (web client
+  // design), so the page carries no switch between them.
   assert.equal((decision.match(/<PanelHeader/g) ?? []).length, 0);
-  assert.match(decision, /<Segmented/);
+  assert.doesNotMatch(decision, /<Segmented/);
   for (const legacy of [
     "var(--border",
     "var(--text-muted",

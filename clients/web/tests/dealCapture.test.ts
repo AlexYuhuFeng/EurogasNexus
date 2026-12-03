@@ -9,7 +9,8 @@ const t = (key: string, options?: Record<string, unknown>) => `${key}${options ?
 
 test("the blotter is a task of the book, not a page of its own", () => {
   const book = PRODUCT_MODES.find((mode) => mode.id === "book");
-  const blotter = book?.tasks.find((task) => task.id === "blotter");
+  // The three-area design: the blotter is Book → Close the business day.
+  const blotter = book?.tasks.find((task) => task.id === "close");
   assert.equal(blotter?.page, "contracts");
   assert.equal(blotter?.pageTask, "deals");
   assert.deepEqual(blotter?.permissions, ["portfolio.read"]);

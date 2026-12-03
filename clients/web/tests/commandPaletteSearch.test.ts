@@ -17,7 +17,11 @@ const labels: Record<string, string> = {
   "nav.market": "Market",
   "nav.network": "Network",
   "nav.mode.desk": "Desk",
-  "nav.mode.desk.prices": "Prices",
+  "nav.area.opportunities": "Opportunities",
+  "nav.area.opportunities.prices": "Prices and curves",
+  "nav.area.operations": "Operations",
+  "nav.area.book.limits": "Limits and P&L",
+  "nav.area.analysis": "Analysis",
   "nav.mode.book": "Book",
   "nav.mode.book.limits": "Limits & P&L",
   "nav.mode.deals": "Deals",
@@ -51,32 +55,33 @@ test("typing a hub offers its glossary entry and its prices first, and never lis
   const order = ["navigate", "glossary", "inspect", "ai", "utility"];
   const results = orderPaletteResults(filterPaletteCommands(all, "NBP", label, 100), "NBP", label, order);
   assert.deepEqual(results.slice(0, 3).map((c) => c.id), ["hub.NBP", "glossary.NBP", "glossary.NBP forward curve"]);
-  assert.equal(label(results[0]), "NBP · Prices");
-  assert.deepEqual(results[0].target, { mode: "desk", modeTask: "prices", page: "market", view: "curves" });
+  assert.equal(label(results[0]), "NBP · Prices and curves");
+  assert.deepEqual(results[0].target, { mode: "opportunities", modeTask: "prices", page: "market", view: "curves" });
   assert.ok(!filterPaletteCommands(all, "", label, 100).some((c) => c.id.startsWith("hub.")));
 });
 
-test("a mode and its first task under the same name are one result each; old names are aliases (WF-05)", () => {
-  const desk = filterPaletteCommands(navigationCommands(), "desk", labelFor);
-  assert.equal(desk.filter((c) => labelFor(c) === "Desk").length, 1);
+test("an area and its first task are one result each; old names are aliases; prices and map are found", () => {
+  const opportunities = filterPaletteCommands(navigationCommands(), "opportunities", labelFor);
+  assert.equal(opportunities.filter((c) => labelFor(c) === "Opportunities").length, 1);
   // The old area and task names still find the new destinations.
   const aliases = (command: PaletteCommand) => (command.aliasKeys ?? []).map((key) => labels[key] ?? key);
   const market = filterPaletteCommands(navigationCommands(), "market", labelFor, 50, aliases).map((c) => c.id);
-  assert.ok(market.includes("navigate.mode.desk"), market.join(","));
-  assert.ok(filterPaletteCommands(navigationCommands(), "decision center", labelFor, 50, aliases).some((c) => c.id === "navigate.mode.deals"));
+  assert.ok(market.includes("navigate.mode.opportunities"), market.join(","));
   assert.ok(filterPaletteCommands(navigationCommands(), "exposure", labelFor, 50, aliases).some((c) => c.id === "navigate.mode.book.limits"));
   assert.ok(filterPaletteCommands(navigationCommands(), "portfolio", labelFor, 50, aliases).some((c) => c.id === "navigate.mode.book"));
+  // "prices" is findable (design amendment 7); parked screens are reached this way.
+  assert.ok(filterPaletteCommands(navigationCommands(), "prices", labelFor, 50, aliases).some((c) => c.id === "navigate.mode.opportunities.prices"));
+  assert.ok(filterPaletteCommands(navigationCommands(), "network", labelFor, 50, aliases).some((c) => c.id === "navigate.mode.opportunities.network"));
   // No page of a mode is listed under its old technical name.
   assert.ok(!navigationCommands().some((c) => c.id === "navigate.page.market" || c.id === "navigate.primary.decision"));
 });
 
-test("modes show the shortcut the key handler binds", () => {
+test("areas show the shortcut the key handler binds", () => {
   const [first] = navigationCommands();
-  assert.equal(first.id, "navigate.mode.desk");
+  assert.equal(first.id, "navigate.mode.opportunities");
   assert.equal(paletteShortcut(first, false), "Ctrl+Shift+1");
   assert.equal(paletteShortcut(first, true), "⌘+Shift+1");
-  assert.equal(paletteShortcut(navigationCommands().find((c) => c.id === "navigate.mode.research")!, false), "Ctrl+Shift+4");
-  assert.equal(paletteShortcut(navigationCommands().find((c) => c.id === "navigate.primary.administration")!, false), "Ctrl+Shift+6");
+  assert.equal(paletteShortcut(navigationCommands().find((c) => c.id === "navigate.mode.analysis")!, false), "Ctrl+Shift+5");
   assert.equal(paletteShortcut(navigationCommands().find((c) => c.id === "navigate.mode.book.limits")!, false), null);
 });
 
@@ -93,7 +98,7 @@ test("each mode and each task is one distinct, correctly tagged result, in both 
     const dict = JSON.parse(readFileSync(new URL(`../src/i18n/${file}.json`, import.meta.url), "utf8")) as Record<string, string>;
     const t = (key: string) => dict[key] ?? key;
     const commands = navigationCommands();
-    assert.equal(PRODUCT_MODES.length, 4);
+    assert.equal(PRODUCT_MODES.length, 5);
     for (const mode of PRODUCT_MODES) {
       const own = commands.filter((c) => c.id === `navigate.mode.${mode.id}` || c.id.startsWith(`navigate.mode.${mode.id}.`));
       const modeCommand = own.find((c) => c.id === `navigate.mode.${mode.id}`)!;
@@ -110,7 +115,7 @@ test("each mode and each task is one distinct, correctly tagged result, in both 
       for (const key of [paletteTagKey(modeCommand), paletteTagKey(tasks[0])]) assert.ok(dict[key], `${file} ${key}`);
     }
     // Searching a mode's name lists its name once as a mode.
-    const deals = filterPaletteCommands(commands, file === "en" ? "deals" : "交易项目", (c) => paletteLabel(c, t));
-    assert.equal(deals.filter((c) => c.kind === "mode").length, 1);
+    const book = filterPaletteCommands(commands, t("nav.area.book"), (c) => paletteLabel(c, t));
+    assert.equal(book.filter((c) => c.kind === "mode").length, 1);
   }
 });

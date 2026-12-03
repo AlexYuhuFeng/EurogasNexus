@@ -596,3 +596,82 @@ export function gwhToMcm(gwh: number, gcvKwhPerM3: number): number {
 export function mcmToGwh(mcm: number, gcvKwhPerM3: number): number {
   return mcm * gcvKwhPerM3;
 }
+
+/** Hubs with a priced cell the board shows as delayed (its age mark), once each. */
+export function boardDelayedHubs(cells: Record<string, Record<string, BoardCell>>): string[] {
+  const hubs = new Set<string>();
+  for (const row of Object.values(cells)) {
+    for (const cell of Object.values(row)) {
+      if (cell.status === "priced" && cell.stale) hubs.add(cell.hub);
+    }
+  }
+  return [...hubs].sort();
+}
+
+/**
+ * Sources the top bar's indicator counts as delayed (review item 9): the hubs whose prices the
+ * board marks delayed, and Today's other delayed figures, each once. The indicator then says
+ * "Live · 2 delayed" whenever the board shows an age mark, not only when Today's read does.
+ */
+export function delayedSourceCount(boardHubs: readonly string[], staleFigures: readonly { key: string }[]): number {
+  const keys = new Set<string>(boardHubs.map((hub) => `price:${hub.toUpperCase()}`));
+  for (const figure of staleFigures) {
+    const price = /^(?:price|prices?)[:._-]([a-z]+)$/i.exec(figure.key);
+    keys.add(price ? `price:${price[1].toUpperCase()}` : figure.key);
+  }
+  return keys.size;
+}
+
+/**
+ * The oldest observation among a hub's delayed quotes (review round 3, A2): the hub's head says
+ * "TTF · delayed 4 min" once, so no age is written over a price. Null when none is delayed.
+ */
+export function hubDelayedSince(cells: Record<string, Record<string, BoardCell>>, hub: string): string | null {
+  let oldest: string | null = null;
+  let oldestMs = Infinity;
+  for (const row of Object.values(cells)) {
+    const cell = row[hub];
+    if (!cell || cell.status !== "priced" || !cell.stale || !cell.observedAt) continue;
+    const at = Date.parse(cell.observedAt);
+    if (Number.isFinite(at) && at < oldestMs) {
+      oldestMs = at;
+      oldest = cell.observedAt;
+    }
+  }
+  return oldest;
+}
+
+/** Rounded to the hub's quoted precision (NBP 2, continent 3), for a copy that matches the board. */
+function hubRounded(value: number | null, hub: string): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  const factor = 10 ** priceDecimals(hub);
+  return Math.round(value * factor) / factor;
+}
+
+/**
+ * The board as Excel takes it (review round 3, B8): a header block first (what it is, the
+ * source, when and in which zone, the unit of each hub), then the table with each figure
+ * rounded to its hub's precision. Pure; the caller passes its words and the formatted time.
+ */
+export function boardExcelTable(
+  contracts: readonly BoardContract[],
+  cells: Record<string, Record<string, BoardCell>>,
+  hubs: readonly string[],
+  words: { title: string; source: string; time: string; units: string; contract: string; bid: string; offer: string; last: string; chg: string },
+): { preamble: string[]; headers: string[]; rows: (string | number | null)[][] } {
+  const byUnit = new Map<string, string[]>();
+  for (const hub of hubs) byUnit.set(hubPriceUnit(hub), [...(byUnit.get(hubPriceUnit(hub)) ?? []), hub]);
+  const units = [...byUnit.entries()].map(([unit, names]) => `${names.join(", ")} ${unit}`).join("; ");
+  return {
+    preamble: [`${words.title} · ${words.source} · ${words.time}`, `${words.units}: ${units}`],
+    headers: [words.contract, ...hubs.flatMap((hub) => [`${hub} ${words.bid}`, `${hub} ${words.offer}`, `${hub} ${words.last}`, `${hub} ${words.chg}`])],
+    rows: contracts.map((contract) => [
+      contract.label,
+      ...hubs.flatMap((hub) => {
+        const cell = cells[contract.key]?.[hub];
+        if (!cell || cell.status !== "priced") return [null, null, null, null];
+        return [hubRounded(cell.bid, hub), hubRounded(cell.offer, hub), hubRounded(cell.last, hub), hubRounded(cell.change, hub)];
+      }),
+    ]),
+  };
+}
