@@ -34,6 +34,8 @@ export type { SegmentedOption, SegmentedProps } from "./Segmented";
 export { Toolbar } from "./Toolbar";
 export type { ToolbarProps } from "./Toolbar";
 export { Field, Select } from "./Field";
+export { FileDrop } from "./FileDrop";
+export type { FileDropProps } from "./FileDrop";
 export type { FieldProps, SelectOption, SelectProps } from "./Field";
 export { Popover } from "./Popover";
 export type { PopoverProps, PopoverTriggerProps } from "./Popover";

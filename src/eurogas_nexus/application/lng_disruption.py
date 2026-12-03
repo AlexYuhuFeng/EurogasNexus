@@ -58,7 +58,11 @@ from eurogas_nexus.application.lng_demurrage import (
     fx_book,
     reporting,
 )
-from eurogas_nexus.application.lng_in_transit import CargoPlanError
+from eurogas_nexus.application.lng_in_transit import (
+    CargoPlanError,
+    _cargo_contract,
+    cargo_boil_off,
+)
 from eurogas_nexus.application.pipeline_outages import effective as effective_curtailment
 from eurogas_nexus.application.pipeline_outages import link_dict as outage_link_dict
 from eurogas_nexus.application.pipeline_outages import link_outages
@@ -299,7 +303,7 @@ def _voyage(session, row, plan_inputs, fx: FxBook) -> dict[str, Any]:
     """Laytime, demurrage (as the contract states it and in EUR), boil-off and diversion
     right, and their sources."""
 
-    from eurogas_nexus.application.lng_in_transit import _cargo_contract, _mspa_terms
+    from eurogas_nexus.application.lng_in_transit import _mspa_terms
     from eurogas_nexus.db.models import LngVoyageTermsRecord
 
     held = session.get(LngVoyageTermsRecord, row.cargo_id)
@@ -322,10 +326,9 @@ def _voyage(session, row, plan_inputs, fx: FxBook) -> dict[str, Any]:
         out["demurrage_source"] = "none applied: waiting costs boil-off only"
         out["demurrage_note"] = ""
         out["warnings"].append(block["warning"])
-    if held is not None and held.boil_off_pct_per_day is not None:
-        out["boil_off_pct"] = float(held.boil_off_pct_per_day)
-    else:
-        out["boil_off_pct"] = plan_inputs.boil_off_pct_per_day
+    # The plan's own boil-off (``lng_in_transit.cargo_boil_off``: the notice, then these voyage
+    # terms, then the approved assumption): the wait at anchor boils off at the same rate.
+    out["boil_off_pct"] = plan_inputs.boil_off_pct_per_day
     term = None
     if contract is not None and contract[1] is not None:
         term = getattr(contract[1], "delivery_term", None)
@@ -471,7 +474,6 @@ def load_book(
         LngCargoRecord,
         LngDeliveryObligationRecord,
         LngSlotTermsRecord,
-        LngVoyageTermsRecord,
         PipelineSupplyRecord,
         RegasSlotRecord,
     )
@@ -529,13 +531,12 @@ def load_book(
         if mine is None or row.eta_utc is None:
             continue
         _row, slot_row, hedges = _cargo_rows(session, cargo_id)
-        held = session.get(LngVoyageTermsRecord, cargo_id)
         try:
             cargo, _sources = _inputs(
                 session,
                 _state(row, slot_row, hedges, moment),
                 now=moment,
-                contract_boil_off=None if held is None else held.boil_off_pct_per_day,
+                **cargo_boil_off(session, cargo_id, _cargo_contract(session, cargo_id)),
             )
         except CargoPlanError as exc:
             warnings.append(f"{row.vessel_name}: {exc.message}; left out")
@@ -844,7 +845,6 @@ def _with_cargo_what_if(
         return book, None
 
     from eurogas_nexus.application.lng_in_transit import _cargo_rows, _inputs, _state
-    from eurogas_nexus.db.models import LngVoyageTermsRecord
     from eurogas_nexus.domain.lng.in_transit import build_plan
 
     base_eta = _aware(eta_utc) if eta_utc is not None else _aware(row.eta_utc)
@@ -854,7 +854,6 @@ def _with_cargo_what_if(
     effective_day = _gas_day(effective_eta)
 
     _row, slot_row, hedges = _cargo_rows(session, row.cargo_id)
-    held = session.get(LngVoyageTermsRecord, row.cargo_id)
     scenario = dict(_state(row, slot_row, hedges, now))
     scenario["eta_utc"] = base_eta.isoformat()
     cargo, _sources = _inputs(
@@ -862,7 +861,7 @@ def _with_cargo_what_if(
         scenario,
         now=now,
         berth_delay_hours=delay,
-        contract_boil_off=None if held is None else held.boil_off_pct_per_day,
+        **cargo_boil_off(session, row.cargo_id, _cargo_contract(session, row.cargo_id)),
     )
     plan = build_plan(cargo, now=now)
     gik = cargo.slot.gas_in_kind_pct if cargo.slot is not None else 0.0

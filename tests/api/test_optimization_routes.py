@@ -116,7 +116,8 @@ def test_capacity_optimization_endpoint() -> None:
     assert response.status_code == 200
     payload = response.json()["data"]
     assert payload["selected_product_ids"] == ["medium", "monthly"]
-    assert payload["total_cost_gbp"] == 240
+    # 180 + 40 fixed; the 20 MWh throughput flows on "medium" (no variable charge).
+    assert payload["total_cost_gbp"] == 220
 
 
 def test_contract_optimization_endpoint() -> None:
@@ -157,6 +158,24 @@ def test_optimization_domain_validation_returns_structured_422() -> None:
                 }
             ],
             "sale_options": [],
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "optimization_input_invalid"
+
+
+def test_capacity_optimization_refuses_more_products_than_it_can_enumerate() -> None:
+    from eurogas_nexus.optimization.capacity import MAX_CAPACITY_PRODUCTS
+
+    response = _client().post(
+        "/api/optimization/capacity",
+        json={
+            "required_capacity_mwh": 5,
+            "products": [
+                {"product_id": f"p{i}", "capacity_mwh": 1, "fixed_cost_gbp": i}
+                for i in range(MAX_CAPACITY_PRODUCTS + 1)
+            ],
         },
     )
 

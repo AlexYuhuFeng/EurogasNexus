@@ -42,6 +42,11 @@ DEFAULT_MIN_OBSERVATIONS = 250
 #: close of any of them, or a held month is in delivery (its own contract has stopped
 #: trading). A figure then would carry a latest market move weeks old (review of PR #90, B1).
 CURVE_REFUSAL_STALE = "tenor_history_stale"
+#: Taken off (added to) ``(1 - confidence) * n`` before the ceiling (floor) of a tail count.
+#: ``1 - 0.975`` is 0.025000000000000022 in binary, so 280 scenarios gave an ES 97.5 % tail of
+#: ``ceil(7.000000000000006) = 8`` instead of 7, and 100 an ES 95 % tail of 6 instead of 5
+#: (audit 2026-12-03). Far below 1/n for any scenario count; the Rust kernel uses the same.
+TAIL_COUNT_TOLERANCE = 1e-9
 _PCA_LABELS = ("PC1_SHIFT", "PC2_SLOPE", "PC3_CURVATURE")
 
 
@@ -200,11 +205,11 @@ def tail_risk_metrics(
     sorted_pnl = pnl_scenarios[order]
 
     def _var_at(conf: float) -> float:
-        idx = max(0, math.floor((1.0 - conf) * n) - 1)
+        idx = max(0, math.floor((1.0 - conf) * n + TAIL_COUNT_TOLERANCE) - 1)
         return max(0.0, float(-sorted_pnl[idx]))
 
     def _cvar_indices(conf: float) -> np.ndarray:
-        tail_count = max(1, math.ceil((1.0 - conf) * n))
+        tail_count = max(1, math.ceil((1.0 - conf) * n - TAIL_COUNT_TOLERANCE))
         return order[:tail_count]
 
     var_95 = _var_at(confidence_var)

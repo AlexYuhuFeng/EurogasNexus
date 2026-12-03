@@ -301,14 +301,28 @@ def _capacity_usage(
     average_mcm = round(sum(used_mcm_values) / len(used_mcm_values), 4) if used_mcm_values else None
     peak_mwh = round(max(used_mwh_values), 4) if used_mwh_values else None
     peak_mcm = round(max(used_mcm_values), 4) if used_mcm_values else None
-    capacity_value = capacity_mwh or capacity_mcm
-    used_value = average_mwh if average_mwh is not None else average_mcm
+    # Usage compares flow and capacity in one unit. Choosing each side's unit on its own put
+    # a MWh/d flow over a mcm/d capacity (52,750 MWh/d over 10 mcm/d read 527,500 %).
+    if capacity_mwh is not None and average_mwh is not None:
+        capacity_value, used_value, peak_used_value = capacity_mwh, average_mwh, peak_mwh
+    elif capacity_mcm is not None and average_mcm is not None:
+        capacity_value, used_value, peak_used_value = capacity_mcm, average_mcm, peak_mcm
+    elif capacity_mcm is not None and average_mwh is not None:
+        capacity_value = round(float(capacity_mcm) * 10550, 4)
+        used_value, peak_used_value = average_mwh, peak_mwh
+        conversion_assumptions.append(
+            "Capacity converted at 1 mcm = 10,550 MWh to compare with MWh flows; replace "
+            "with CV-specific conversion in production."
+        )
+    else:  # no capacity, or no flow held: no ratio to take
+        capacity_value = capacity_mwh or capacity_mcm
+        used_value = average_mwh if average_mwh is not None else average_mcm
+        peak_used_value = peak_mwh if peak_mwh is not None else peak_mcm
     usage_pct = (
         round(float(used_value) / float(capacity_value) * 100, 2)
         if capacity_value and used_value
         else None
     )
-    peak_used_value = peak_mwh if peak_mwh is not None else peak_mcm
     peak_usage_pct = (
         round(float(peak_used_value) / float(capacity_value) * 100, 2)
         if capacity_value and peak_used_value

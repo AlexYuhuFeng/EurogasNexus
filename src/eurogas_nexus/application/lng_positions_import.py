@@ -69,17 +69,20 @@ def store_lng_rows(
             touched.add(held.cargo_id)  # a slot given to another cargo changes both plans
         if kind == "cargo":
             before, after = _aware(held.eta_utc), _aware(row.get("eta_utc"))
+            # The ETA's own source, not the row's last writer: a file without an ETA (an ETRM
+            # energy restatement) leaves the stored ETA, and its source, as they were.
+            eta_source = getattr(held, "eta_source", None) or held.source_system
             if (
                 before is not None
                 and after is not None
                 and before != after
-                and held.source_system != row.get("source_system")
+                and eta_source != row.get("source_system")
             ):
                 eta_disagreements.append(
                     {
                         "cargo_id": held.cargo_id,
                         "eta_before_utc": before.isoformat(),
-                        "eta_before_source": held.source_system,
+                        "eta_before_source": eta_source,
                         "eta_utc": after.isoformat(),
                         "source": row.get("source_system"),
                         "hours": round((after - before).total_seconds() / 3600, 1),

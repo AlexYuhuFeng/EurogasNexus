@@ -94,6 +94,17 @@ HEADLINE_METHOD = "rolling_intrinsic"
 #: v2: rolling-intrinsic headline (no maximum of legs), per-leg percentiles, LSMC on an aligned
 #: grid valued out of sample with a zero-volatility convergence flag.
 STORAGE_EXTRINSIC_METHOD = "highs_rolling_intrinsic_headline_lsmc_check_v2"
+#: Rolling intrinsic re-solves the dispatch once per path for every period after the first, so
+#: its work is ``rolling_intrinsic_paths * (periods - 1)`` HiGHS solves (about 0.6-0.75 ms each
+#: at 30-60 periods). The API bounds that product so a request stays a few seconds: the default
+#: of 64 paths over 60 periods (3,776 solves) is about 3 s; 256 paths over 60 periods was 11 s.
+MAX_ROLLING_INTRINSIC_SOLVES = 4096
+
+
+def rolling_intrinsic_solves(periods: int, rolling_intrinsic_paths: int) -> int:
+    """HiGHS solves the rolling-intrinsic leg makes for this many periods and paths."""
+
+    return rolling_intrinsic_paths * max(periods - 1, 0)
 
 
 @dataclass(frozen=True)

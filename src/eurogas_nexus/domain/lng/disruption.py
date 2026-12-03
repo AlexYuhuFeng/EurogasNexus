@@ -131,6 +131,7 @@ import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import product
 from typing import Any
 
@@ -824,7 +825,10 @@ def _arrival_at(supply: Supply, terminal: str, sailing: Mapping[str, float]) -> 
     if supply.terminal is None or terminal == supply.terminal:
         return supply.arrival
     diff = sailing.get(terminal, 0.0) - sailing.get(supply.terminal, 0.0)
-    return supply.arrival + timedelta(days=round(diff))
+    # To the nearest gas day, a half day away from zero: Python's round() takes halves to the
+    # even day, so 0.5 extra days arrived the same day and 1.5 two days later.
+    whole = int(Decimal(str(diff)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    return supply.arrival + timedelta(days=whole)
 
 
 def _land(
@@ -2284,8 +2288,26 @@ def _direct(
                     "sources": [portfolio.supply(supply_id).demurrage_source or "voyage terms"],
                 }
             )
+        bmwh = (a.boil_off_mwh if a else 0.0) - (b.boil_off_mwh if b else 0.0)
+        if abs(boil) <= EPS_EUR and abs(bmwh) > EPS_MWH:
+            # The boil-off of the wait had no hub price to value it (``_land`` takes it as 0):
+            # said, never a silent zero.
+            held = a if a and a.boil_off_mwh else b
+            month = _month(held.berth) if held and held.berth else ""
+            hub = held.hub if held else ""
+            v.lines.append(
+                {
+                    "label": f"boil-off {supply_id}",
+                    "value": 0.0,
+                    "text": f"{_signed(bmwh)} MWh boils off waiting at anchor: no {hub} {month} "
+                    "price held; not valued",
+                    "sources": [
+                        "boil-off rate from the voyage terms",
+                        f"no {hub} {month} price held",
+                    ],
+                }
+            )
         if abs(boil) > EPS_EUR:
-            bmwh = (a.boil_off_mwh if a else 0.0) - (b.boil_off_mwh if b else 0.0)
             v.lines.append(
                 {
                     "label": f"boil-off {supply_id}",

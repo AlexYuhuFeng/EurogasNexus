@@ -4,6 +4,7 @@ import { splitAtFraction, type DisruptionMark, type ProposalLine } from "@/app/m
 import { drawInDuration, easeOut } from "@/app/mapMotion";
 import { SITUATION_COLOURS } from "@/app/mapSituation";
 import { upsertSource } from "./mapGeoJsonSource";
+import { labelColours } from "@/app/mapPalette";
 
 interface BookOpportunityLayersOptions {
   mapRef: RefObject<MapLibreMap | null>;
@@ -66,7 +67,7 @@ export function useBookOpportunityLayers({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const colour = SITUATION_COLOURS[effectiveTheme].opportunity;
-    const muted = effectiveTheme === "dark" ? "#a1a1aa" : "#71717a";
+    const muted = labelColours(effectiveTheme).quiet;
     const shown = view === "book" ? bookProposals : [];
     const lineData = (share: number) => ({
       type: "FeatureCollection" as const,

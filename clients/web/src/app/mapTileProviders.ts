@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import { outlineColours } from "./mapPalette.ts";
 
 /**
  * The map's one basemap (owner review 2026-11-26: "OpenStreetMap is good enough").
@@ -138,7 +139,7 @@ export interface MapStyleOptions {
 
 /** The outline's colours in each theme (also used to recolour it in place). */
 export function outlinePalette(theme: "light" | "dark") {
-  return theme === "dark" ? { land: "#18181b", coast: "#3f3f46" } : { land: "#ffffff", coast: "#d4d4d8" };
+  return outlineColours(theme);
 }
 
 export function buildMapStyle(

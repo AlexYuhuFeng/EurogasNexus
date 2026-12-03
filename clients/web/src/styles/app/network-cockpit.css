@@ -222,26 +222,6 @@
   content: "";
 }
 
-.map-layer-chip.layer-network::before,
-.node-swatch.network {
-  background: var(--ds-series-1);
-}
-
-.map-layer-chip.layer-lng::before,
-.node-swatch.lng {
-  background: var(--ds-series-4);
-}
-
-.map-layer-chip.layer-ips::before,
-.node-swatch.ips {
-  background: var(--ds-series-3);
-}
-
-.map-layer-chip.layer-hubs::before,
-.node-swatch.hubs {
-  background: var(--ds-series-2);
-}
-
 /* Routes: a short line, not a dot. */
 .map-layer-chip.layer-routes::before {
   flex-basis: 14px;
@@ -259,8 +239,8 @@
 }
 
 .map-layer-chip.active.layer-network {
-  border-color: color-mix(in srgb, var(--ds-map-standard) 48%, transparent);
-  background: color-mix(in srgb, var(--ds-map-standard) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ds-map-node) 48%, transparent);
+  background: color-mix(in srgb, var(--ds-map-node) 16%, transparent);
   color: var(--ds-text-1);
 }
 
@@ -1132,8 +1112,9 @@
 .map-layer-chip.layer-network::before,
 .node-swatch.network,
 .cockpit-app .fallback-node.node circle {
-  background: var(--ds-map-standard);
-  fill: var(--ds-map-standard);
+  /* Neutral, as the live map draws a generic point: blue there means the firm's own positions. */
+  background: var(--ds-map-node);
+  fill: var(--ds-map-node);
 }
 
 .map-layer-chip.layer-lng::before,

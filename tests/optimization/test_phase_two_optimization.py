@@ -92,7 +92,10 @@ def test_capacity_optimizer_selects_lowest_cost_covering_subset() -> None:
     assert result.status == "optimal"
     assert result.selected_product_ids == ("annual-medium", "monthly")
     assert result.total_capacity_mwh == 100.0
-    assert result.total_cost_gbp == 240.0
+    # Fixed 180 + 40; the 20 MWh of throughput flows on annual-medium, which has no variable
+    # charge, so monthly's 1 GBP/MWh applies to nothing: 220 (was 240, which charged the
+    # 20 MWh on monthly although annual-medium had 70 MWh of room at no variable cost).
+    assert result.total_cost_gbp == 220.0
     assert result.excess_capacity_mwh == 10.0
 
 

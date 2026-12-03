@@ -6,7 +6,7 @@
  *
  *   ds-base        element defaults (buttons, inputs, tables) that legacy rules may refine
  *   legacy         every pre-existing stylesheet, wrapped by scripts/ui/layer_legacy_css.mjs
- *   ds-theme       tokens, and the legacy variable families re-pointed at them
+ *   ds-theme       tokens
  *   ds-components  the shell, tabs, panels, tables, badges and states as designed here
  *   ds-motion      transitions and entrances, off under prefers-reduced-motion
  *
@@ -1256,7 +1256,7 @@
   /* Generic network points are neutral on the map; the chip's swatch matches. */
   .map-layer-chip.layer-network::before,
   .node-swatch.network {
-    background: var(--ds-text-3);
+    background: var(--ds-map-node);
   }
 
   /* The line key: one quiet line in the map's bottom-right corner. */

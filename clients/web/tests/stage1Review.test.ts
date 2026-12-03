@@ -4,7 +4,7 @@
  * "layout".
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -235,24 +235,6 @@ test("layout 6: the chart fills a fixed panel's slack and settles where the pane
 });
 
 /* ------------------------------------------------------------------ 22: every token is defined */
-
-function cssFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = path.join(dir, name);
-    if (statSync(full).isDirectory()) return cssFiles(full);
-    return name.endsWith(".css") ? [full] : [];
-  });
-}
-
-test("22: every design token a stylesheet reads is defined somewhere", () => {
-  const files = cssFiles(WEB_SRC);
-  const defined = new Set<string>();
-  const used = new Map<string, string>();
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    for (const match of text.matchAll(/(--ds-[\w-]+)\s*:/g)) defined.add(match[1]);
-    for (const match of text.matchAll(/var\((--ds-[\w-]+)\s*\)/g)) if (!used.has(match[1])) used.set(match[1], path.relative(WEB_SRC, file));
-  }
-  const missing = [...used].filter(([token]) => !defined.has(token)).map(([token, file]) => `${token} (${file})`);
-  assert.deepEqual(missing, []);
-});
+// Held by tests/tokenFoundation.test.ts ("every variable a stylesheet reads is declared
+// somewhere"), which covers every custom property, not only --ds-*, and still requires a --ds-*
+// token to be declared in a stylesheet.

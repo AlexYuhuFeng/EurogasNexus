@@ -35,6 +35,7 @@ quote currency; the native quotation stays in ``metadata_json``.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -109,8 +110,14 @@ JUMP_TEST_MIN_PRICE = 2.0
 
 
 def check_plausible_price(native: float, unit: str, *, product_kind: str, label: str) -> None:
-    """Refuse a native price outside the band for its unit and product kind."""
+    """Refuse a native price outside the band for its unit and product kind.
 
+    A price that is not a finite number (NaN compares false with every bound) is refused in
+    every unit, banded or not.
+    """
+
+    if not math.isfinite(native):
+        raise FeedError(f"{label}: {native!r} is not a price")
     band = PLAUSIBLE_NATIVE_PRICE.get(unit)
     if band is None:
         return
@@ -141,6 +148,8 @@ def check_not_future(observed: datetime, received: datetime, *, label: str) -> N
 def check_jump(new_mid: float, previous_mid: float | None, *, label: str) -> None:
     """Refuse a mid that jumped by more than ``MAX_TICK_JUMP_FACTOR`` from the previous one."""
 
+    if not math.isfinite(new_mid):
+        raise FeedError(f"{label}: mid {new_mid!r} is not a price")
     if previous_mid is None:
         return
     if abs(new_mid) < JUMP_TEST_MIN_PRICE or abs(previous_mid) < JUMP_TEST_MIN_PRICE:

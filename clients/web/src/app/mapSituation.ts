@@ -9,6 +9,7 @@ import type {
 } from "@/api/client";
 import { cargoHeading } from "./mapCargo.ts";
 import { seaRoute } from "./seaLanes.ts";
+import { situationColours } from "./mapPalette.ts";
 
 /**
  * The live map's situation layers as GeoJSON, built from `/api/portfolio/map-situation`.
@@ -56,30 +57,10 @@ export interface Collection<F> {
 
 const collection = <F>(features: F[]): Collection<F> => ({ type: "FeatureCollection", features });
 
-/** Palette aligned with the design-system tokens (light, dark). */
-export const SITUATION_COLOURS = {
-  light: {
-    outageActive: "#b91c1c",
-    outageScheduled: "#b45309",
-    own: "#1d4ed8",
-    market: "#71717a",
-    flow: "#0f766e",
-    facility: "#52525b",
-    // An opportunity's path on the book view (CP-21): margin, apart from our own blue.
-    opportunity: "#15803d",
-    halo: "#ffffff",
-  },
-  dark: {
-    outageActive: "#f87171",
-    outageScheduled: "#fbbf24",
-    own: "#60a5fa",
-    market: "#a1a1aa",
-    flow: "#2dd4bf",
-    facility: "#a1a1aa",
-    opportunity: "#4ade80",
-    halo: "#0a0a0a",
-  },
-} as const;
+/** The overlay's colours by token role (app/mapPalette.ts; tests/mapPalette.test.ts holds them to
+ * tokens.css). An opportunity's path on the book view (CP-21) is the positive role, apart from
+ * our own blue. */
+export const SITUATION_COLOURS = { light: situationColours("light"), dark: situationColours("dark") } as const;
 
 function point(project: Project, lon: number, lat: number, properties: Props): PointFeature {
   return { type: "Feature", properties, geometry: { type: "Point", coordinates: project(lon, lat) } };

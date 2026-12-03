@@ -219,15 +219,26 @@ def periodize_intervals(
 
     * Honors ``as_of_utc`` strictly: revisions with ``last_update_utc > as_of_utc`` are ignored.
     * Missing observations (``value_gwh_d is None``) are omitted rather than coerced to zero.
-    * When multiple revisions cover the same gas day on one channel, the latest
-      ``last_update_utc`` wins (tie-breaking on narrower/later ``period_from_utc``).
+    * The intervals are a step function of a GWh/d rate. At each instant of the gas day the
+      latest revision covering it applies (latest ``last_update_utc``, then the later
+      ``period_from_utc``), and the gas day's value is the time-weighted mean of that step
+      function over the part of the day some interval covers. A revision that covers the
+      whole day therefore replaces the day; one that covers part of it replaces that part.
+
+      Before, the latest revision touching the day won the *whole* day however little of it
+      it covered: a row stamped one hour off the gas-day boundary (05:00 UTC in summer) and
+      revised later took over the next day from a single hour of overlap, and twelve hourly
+      rates at 240 then twelve at 0 gave 240 instead of 120.
     """
 
     if end_day < start_day:
         raise ValueError("end_day must be >= start_day")
 
-    # (channel, gas_day) -> (last_update_utc, period_from_utc, value_gwh_d)
-    latest: dict[tuple[PointOperatorKey, date], tuple[datetime, datetime, float]] = {}
+    # (channel, gas_day) -> (day start, day end, [(from, to, last_update, period_from, value)])
+    pieces: dict[
+        tuple[PointOperatorKey, date],
+        tuple[datetime, datetime, list[tuple[datetime, datetime, datetime, datetime, float]]],
+    ] = {}
 
     for iv in intervals:
         if iv.value_gwh_d is None:
@@ -252,17 +263,43 @@ def periodize_intervals(
                 gd_end = gd_start + timedelta(days=1)
             # Interval overlaps this gas day if period_from < gd_end and period_to > gd_start.
             if iv.period_from_utc < gd_end and iv.period_to_utc > gd_start:
-                key = (chan, day)
-                prev = latest.get(key)
-                rank = (iv.last_update_utc, iv.period_from_utc)
-                if prev is None or rank >= (prev[0], prev[1]):
-                    latest[key] = (iv.last_update_utc, iv.period_from_utc, float(iv.value_gwh_d))
+                entry = pieces.setdefault((chan, day), (gd_start, gd_end, []))
+                entry[2].append(
+                    (
+                        max(iv.period_from_utc, gd_start),
+                        min(iv.period_to_utc, gd_end),
+                        iv.last_update_utc,
+                        iv.period_from_utc,
+                        float(iv.value_gwh_d),
+                    )
+                )
             day += timedelta(days=1)
 
     out: dict[PointOperatorKey, dict[date, float]] = defaultdict(dict)
-    for (chan, day), (_upd, _pf, val) in sorted(latest.items(), key=lambda x: x[0][1]):
-        out[chan][day] = val
+    for (chan, day), (_start, _end, clipped) in sorted(pieces.items(), key=lambda x: x[0][1]):
+        value = _time_weighted_latest(clipped)
+        if value is not None:
+            out[chan][day] = value
     return dict(out)
+
+
+def _time_weighted_latest(
+    clipped: list[tuple[datetime, datetime, datetime, datetime, float]],
+) -> float | None:
+    """Time-weighted mean of the latest-revision step function over the covered seconds."""
+
+    bounds = sorted({point for piece in clipped for point in (piece[0], piece[1])})
+    weighted = 0.0
+    covered = 0.0
+    for left, right in zip(bounds, bounds[1:], strict=False):
+        live = [piece for piece in clipped if piece[0] <= left and piece[1] >= right]
+        if not live:
+            continue
+        winner = max(live, key=lambda piece: (piece[2], piece[3]))
+        seconds = (right - left).total_seconds()
+        weighted += winner[4] * seconds
+        covered += seconds
+    return weighted / covered if covered > 0 else None
 
 
 def reconcile_edge_flows(
