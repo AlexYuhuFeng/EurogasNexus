@@ -601,7 +601,8 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     # anchored to each hub's newest close (its front month is that close).
     ttf_drift: dict[int, float] = {}
     last_closes: dict[str, tuple[float, date]] = {}
-    for hub, currency in DEMO_PRICE_HUBS:
+    walked: dict[int, dict[str, float]] = {}
+    for hub, _currency in DEMO_PRICE_HUBS:
         # A random walk around the seasonal curve; each day's month-ahead is the month after it.
         # The hubs added later walk on their own generator, so the original two (and every
         # series drawn after them) are exactly as before.
@@ -617,30 +618,16 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             else:
                 basis = 0.9 * basis + walk.gauss(0, 0.05)
                 drift = ttf_drift.get(back, 0.0) + basis
-            price = round(_curve_price(hub, front) + drift - back * 0.003, 3)
-            last_closes[hub] = (price, today - timedelta(days=back))
-            session.add(
-                MarketObservationRecord(
-                    observation_id=f"demo-{hub}-ma-{today - timedelta(days=back):%Y%m%d}",
-                    market_venue="Demo",
-                    product=f"{hub} month-ahead",
-                    price=price,
-                    unit=f"{currency}/MWh",
-                    currency=currency,
-                    period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
-                    period_end_utc=datetime.combine(
-                        _month_start(front, 1), datetime.min.time(), tzinfo=UTC
-                    ),
-                    observed_at_utc=now - timedelta(days=back),
-                    source_system=SOURCE,
-                    source_reference="demo:history",
-                    freshness="end_of_day",
-                    quality_score=0.0,
-                    research_only=True,
-                    metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
-                                   **_native(hub, price)},
-                )
-            )
+            walked.setdefault(back, {})[hub] = _curve_price(hub, front) + drift - back * 0.003
+    # Each day's closes are held in the demo market's arbitrage band across hubs, as its board
+    # and feed hold them, so the stored settlement close is the price the feed starts the next
+    # day from (acceptance 2026-12-03: NBP's close 99.5 p/th against a feed at 105.8).
+    market = _demo_market(_load_demo_market())
+    for back in range(history_days, 0, -1):
+        day = today - timedelta(days=back)
+        for hub, price in _banded_month_ahead(market, day, walked[back]).items():
+            last_closes[hub] = (price, day)
+            session.add(_history_row(hub, price, day, now - timedelta(days=back)))
 
     marks: dict[tuple[str, str], float] = {}
     for hub, months in _anchored_curve(last_closes, today).items():
@@ -2569,6 +2556,40 @@ def _real_price_hubs(session) -> set[str]:
     return hubs & set(_CURVE_SHAPE)
 
 
+def _banded_month_ahead(market, day: date, walked: dict[str, float]) -> dict[str, float]:
+    """The day's month-ahead closes (hub -> price per MWh, native currency) held in the demo
+    market's arbitrage band across hubs, exactly as its board prices the month
+    (``DemoMarket.month_price`` with the day's anchors), rounded as stored."""
+
+    market.set_anchors(day, walked)
+    first = _month_start(day, 1)
+    return {hub: round(market.month_price(hub, day, price, first), 3)
+            for hub, price in walked.items()}
+
+
+def _history_row(hub: str, price: float, day: date, observed: datetime) -> MarketObservationRecord:
+    currency = dict(DEMO_PRICE_HUBS)[hub]
+    front = _month_start(day, 1)
+    return MarketObservationRecord(
+        observation_id=f"demo-{hub}-ma-{day:%Y%m%d}",
+        market_venue="Demo",
+        product=f"{hub} month-ahead",
+        price=price,
+        unit=f"{currency}/MWh",
+        currency=currency,
+        period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
+        period_end_utc=datetime.combine(_month_start(front, 1), datetime.min.time(), tzinfo=UTC),
+        observed_at_utc=observed,
+        source_system=SOURCE,
+        source_reference="demo:history",
+        freshness="end_of_day",
+        quality_score=0.0,
+        research_only=True,
+        metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
+                       **_native(hub, price)},
+    )
+
+
 def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
     today = now.date()
     rows = []
@@ -2580,7 +2601,8 @@ def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
         ttf_drift[-1] = float(last_ttf.price) - _curve_price(
             "TTF", _month_start(_aware(last_ttf.observed_at_utc).date(), 1)
         )
-    for hub, currency in DEMO_PRICE_HUBS:
+    walked: dict[int, dict[str, float]] = {}
+    for hub, _currency in DEMO_PRICE_HUBS:
         if hub in real:
             continue  # a provider prices this hub: no simulated series beside it
         last = _last_history(session, hub)
@@ -2604,29 +2626,12 @@ def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
             else:
                 basis = 0.9 * basis + walk.gauss(0, 0.05)
                 drift = ttf_drift.get(back, _ttf_drift_on(session, day)) + basis
-            price = round(_curve_price(hub, front) + drift, 3)
-            rows.append(
-                MarketObservationRecord(
-                    observation_id=f"demo-{hub}-ma-{day:%Y%m%d}",
-                    market_venue="Demo",
-                    product=f"{hub} month-ahead",
-                    price=price,
-                    unit=f"{currency}/MWh",
-                    currency=currency,
-                    period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
-                    period_end_utc=datetime.combine(
-                        _month_start(front, 1), datetime.min.time(), tzinfo=UTC
-                    ),
-                    observed_at_utc=now - timedelta(days=back),
-                    source_system=SOURCE,
-                    source_reference="demo:history",
-                    freshness="end_of_day",
-                    quality_score=0.0,
-                    research_only=True,
-                    metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
-                                   **_native(hub, price)},
-                )
-            )
+            walked.setdefault(back, {})[hub] = _curve_price(hub, front) + drift
+    market = _demo_market(_load_demo_market())
+    for back in sorted(walked, reverse=True):
+        day = today - timedelta(days=back)
+        for hub, price in _banded_month_ahead(market, day, walked[back]).items():
+            rows.append(_history_row(hub, price, day, now - timedelta(days=back)))
     rows = _new_rows_only(session, rows)
     session.add_all(rows)
     return len(rows)

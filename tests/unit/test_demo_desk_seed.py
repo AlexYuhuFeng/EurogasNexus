@@ -913,3 +913,30 @@ def test_the_curve_is_anchored_to_the_newest_month_ahead_close(session):
     rows = session.query(MarketObservationRecord).filter_by(source_reference="demo:curve").all()
     assert all(row.metadata_json["simulated"] is True and row.source_system.endswith("_Sim")
                for row in rows)
+
+
+def test_the_feed_starts_the_front_month_from_the_stored_close(session):
+    # Acceptance 2026-12-03, finding 2: NBP's stored settlement close for Jan-27 was 99.48
+    # p/th while the board and the feed quoted it at 105.8, so "day change" read +6.36 p/th on
+    # a quiet day. The stored close is now held in the same arbitrage band as the board, so the
+    # board's month-ahead (M+1, the stored close carried to the board day) is that close.
+    seed = _load()
+    now = datetime(2026, 12, 3, 9, tzinfo=UTC)
+    seed.seed(session, now, history_days=40)
+    session.commit()
+    _closes, quotes = seed.demo_market_rows(session, now, 5)
+    for hub in ("TTF", "NBP", "THE", "PEG"):
+        close = (
+            session.query(MarketObservationRecord)
+            .filter(MarketObservationRecord.source_reference == "demo:history")
+            .filter(MarketObservationRecord.product == f"{hub} month-ahead")
+            .order_by(MarketObservationRecord.observed_at_utc.desc())
+            .first()
+        )
+        months = [q for q in quotes if q["hub"] == hub
+                  and q["delivery_start_utc"].month == close.period_start_utc.month
+                  and q["delivery_end_utc"] - q["delivery_start_utc"] < timedelta(days=32)
+                  and q["delivery_end_utc"] - q["delivery_start_utc"] > timedelta(days=27)]
+        assert months, hub
+        mid = (months[0]["bid_price"] + months[0]["ask_price"]) / 2
+        assert mid == pytest.approx(close.price, abs=0.02), (hub, mid, close.price)
