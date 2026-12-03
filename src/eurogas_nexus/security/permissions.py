@@ -142,6 +142,8 @@ ROUTE_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     # My gas day checklist: a status recorded by hand for a step of the caller's own gas
     # day (portfolio.write held in the handler, audited); nothing is nominated or sent.
     ("/api/desk/gas-day/status", Permission.WRITE),
+    # The same, several lines in one write (an instruction sheet), each line audited.
+    ("/api/desk/gas-day/status/batch", Permission.WRITE),
     # SCHED-1: the gas day's reconciliation of trades, confirmations and nominations, a read
     # of the caller's own books (portfolio.read held in the handler); nothing is sent.
     ("/api/desk/gas-day/{gas_day}/reconciliation", Permission.READ),
@@ -462,6 +464,7 @@ METHOD_ROUTE_PERMISSIONS: tuple[tuple[str, str, Permission], ...] = (
     ("PUT", "/api/settings/organisation", Permission.ADMIN),
     ("POST", "/api/assumption-sets", Permission.GOVERNED),
     ("POST", "/api/desk/gas-day/status", Permission.WRITE),
+    ("POST", "/api/desk/gas-day/status/batch", Permission.WRITE),
     # Deal capture writes record the desk's own deals and the day's close (portfolio.write
     # held in the handler, audited); nothing is ordered, nominated or booked (rule 8).
     ("POST", "/api/desk/deals/import", Permission.WRITE),

@@ -45,15 +45,18 @@ def _aware(moment):
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def latest_events(session, days: list[date]) -> dict[tuple, Any]:
-    """The newest recorded status per (gas day, line, step)."""
+def latest_events(session, days: list[date], refs: list[str] | None = None) -> dict[tuple, Any]:
+    """The newest recorded status per (gas day, line, step); ``refs`` narrows to those lines."""
 
     from eurogas_nexus.db.models import GasDayNominationEventRecord
 
     out: dict[tuple, Any] = {}
+    query = session.query(GasDayNominationEventRecord).filter(
+        GasDayNominationEventRecord.gas_day.in_(days))
+    if refs is not None:
+        query = query.filter(GasDayNominationEventRecord.line_ref.in_(refs))
     for row in (
-        session.query(GasDayNominationEventRecord)
-        .filter(GasDayNominationEventRecord.gas_day.in_(days))
+        query
         .order_by(GasDayNominationEventRecord.recorded_at_utc,
                   GasDayNominationEventRecord.event_id)
     ):
@@ -92,8 +95,12 @@ def _urgency(item: dict, now: datetime) -> str:
     return "due_soon" if at - now <= DUE_SOON else "open"
 
 
-def checklist(session, caller, *, now: datetime, view=None, inputs=None) -> dict[str, Any]:
-    """The checklist row for this caller (Today ``rows[6]``)."""
+def checklist(session, caller, *, now: datetime, view=None, inputs=None,
+              cutoffs_by: dict | None = None) -> dict[str, Any]:
+    """The checklist row for this caller (Today ``rows[6]``).
+
+    ``cutoffs_by``: the hubs' cut-offs by (hub, gas day) where the caller already read them.
+    """
 
     from eurogas_nexus.application.gas_day import cutoffs_for, gas_day_view, native_quantity
 
@@ -108,18 +115,25 @@ def checklist(session, caller, *, now: datetime, view=None, inputs=None) -> dict
         .filter(ContractDeliveryRecord.contract_id.in_(contract_ids or [""]))
         .filter(ContractDeliveryRecord.gas_day.in_(view.days))
     }
+    from eurogas_nexus.db.models.lng_positions import RegasSlotRecord
+
+    slot_ids = sorted({line.ref.split(":", 1)[1] for day in view.days
+                       for balance in view.balances[day].values() for line in balance.lines
+                       if line.ref.startswith("lng:")})
+    slots = {row.slot_id: row for row in session.query(RegasSlotRecord)
+             .filter(RegasSlotRecord.slot_id.in_(slot_ids or [""]))}
     out_days = []
     for offset, day in enumerate(view.days):
         items: list[dict[str, Any]] = []
         for hub, balance in sorted(view.balances[day].items()):
-            cutoffs = cutoffs_for(session, hub, day, now)
+            cutoffs = (cutoffs_by or {}).get((hub, day)) or cutoffs_for(session, hub, day, now)
             seen: set[str] = set()
             for line in balance.lines:
                 if line.ref in seen:
                     continue
                 seen.add(line.ref)
                 if line.ref.startswith("lng:"):
-                    items += _lng_steps(session, line, day, cutoffs, events, now)
+                    items += _lng_steps(session, line, day, cutoffs, events, now, slots)
                     continue
                 if not line.ref.startswith(("contract:", "schedule:")):
                     continue
@@ -157,13 +171,21 @@ def _nomination_item(line, day, cutoffs, events, nominated, contracts, native_qu
     contract_id = line.ref.split(":", 1)[1] if line.ref.startswith("contract:") else None
     contract = contracts.get(contract_id) if contract_id else None
     delivery = nominated.get((contract_id, day)) if contract_id else None
-    expected = (
-        abs(float(contract.delivery_quantity_mwh_per_day)) if contract is not None
-        else line.mwh
-    )
+    # One expected quantity per line and day (review round 2, T1): what the desk now expects to
+    # flow, the line itself (after an outage at the source, or the desk's re-nomination). The
+    # cell, the sheet, the mismatch test and the record all read it.
+    expected = line.mwh
     renom = events.get((day, line.ref, "renomination"))
     event = renom or events.get((day, line.ref, "nomination"))
-    held = (event.quantity_mwh if event is not None and event.quantity_mwh is not None
+    # What the scheduling agent nominated or confirmed: a quantity the agent's import or a
+    # confirmation carries, else the scheduling system's nomination record. What the desk
+    # recorded as instructed is its own figure, not the agent's.
+    agent_event = next((item for item in (renom, events.get((day, line.ref, "nomination")))
+                        if item is not None and item.quantity_mwh is not None
+                        and (item.origin == "import"
+                             or item.status in {"confirmed", "mismatch_queried", "done"})),
+                       None)
+    held = (agent_event.quantity_mwh if agent_event is not None
             else delivery.nominated_mwh if delivery is not None else None)
     if event is not None:
         status = _status_payload(event, "", "")
@@ -173,6 +195,9 @@ def _nomination_item(line, day, cutoffs, events, nominated, contracts, native_qu
         status["by"] = delivery.source_system
     else:
         status = _status_payload(None, "to_send", "none")
+    instructed = next((item.quantity_mwh for item in (renom, events.get(
+        (day, line.ref, "nomination"))) if item is not None and item.quantity_mwh is not None
+        and item.origin == "manual" and item.status in {"sent", "renominated"}), None)
     tolerance = (float(contract.nomination_tolerance_pct)
                  if contract is not None and contract.nomination_tolerance_pct is not None
                  else DEFAULT_TOLERANCE_PCT)
@@ -202,8 +227,11 @@ def _nomination_item(line, day, cutoffs, events, nominated, contracts, native_qu
         "label": line.label,
         "point": line.point,
         "agent": agent,
-        "expected": native_quantity(line.hub, expected, day),
+        "expected": {**native_quantity(line.hub, expected, day), "basis": line.basis},
         "nominated": None if held is None else native_quantity(line.hub, float(held), day),
+        # What the desk recorded as instructed to the agent, where it did.
+        "instructed": None if instructed is None
+        else native_quantity(line.hub, float(instructed), day),
         "mismatch": mismatch,
         "status": status,
         "deadline": deadline,
@@ -217,11 +245,13 @@ def _nomination_item(line, day, cutoffs, events, nominated, contracts, native_qu
     }
 
 
-def _lng_steps(session, line, day, cutoffs, events, now) -> list[dict[str, Any]]:
+def _lng_steps(session, line, day, cutoffs, events, now, slots=None) -> list[dict[str, Any]]:
+    from eurogas_nexus.application.gas_day import native_quantity
     from eurogas_nexus.db.models.lng_positions import RegasSlotRecord
     from eurogas_nexus.domain.market.gas_day import gas_day_start_for_date
 
-    slot = session.get(RegasSlotRecord, line.ref.split(":", 1)[1])
+    slot_id = line.ref.split(":", 1)[1]
+    slot = slots.get(slot_id) if slots is not None else session.get(RegasSlotRecord, slot_id)
     if slot is None:
         return []
     start, end = _aware(slot.window_start_utc), _aware(slot.window_end_utc)
@@ -248,7 +278,8 @@ def _lng_steps(session, line, day, cutoffs, events, now) -> list[dict[str, Any]]
     # contract's nomination); once sent, the last renomination still ahead.
     to_send = send_out is None or send_out.status == "to_send"
     steps.append({**base, "step": "lng_send_out",
-                  "expected": {"value": round(rate, 1), "unit": "MWh/d", "mwh": round(rate, 1),
+                  # In the hub's own unit (th/d at NBP), with how the rate is known.
+                  "expected": {**native_quantity(line.hub, rate, day),
                                "basis": line.basis, "source_ref": line.source_ref},
                   "status": _status_payload(send_out, "to_send", "none"),
                   "deadline": _deadline(cutoffs, ("nomination",)) if to_send
@@ -307,15 +338,62 @@ class ChecklistError(ValueError):
         self.detail = detail
 
 
+def _record_view(session, caller, now: datetime):
+    """The caller's gas day for a write: quantities only (no marks are resolved)."""
+
+    from eurogas_nexus.application.gas_day import gas_day_view
+    from eurogas_nexus.application.position_inputs import ladder_inputs
+    from eurogas_nexus.domain.market.gas_day import gas_day_label
+
+    today = date.fromisoformat(gas_day_label(now))
+    inputs = ladder_inputs(caller, today, today, today + timedelta(days=1), prices=False)
+    return gas_day_view(session, caller, now=now, inputs=inputs)
+
+
+#: At most this many lines in one batch (a gas day's instruction sheet is a few dozen).
+MAX_BATCH = 200
+
+
+def record_statuses(session, caller, *, items: list[dict[str, Any]], now: datetime) -> dict:
+    """Record several statuses in one write (an instruction sheet's lines): the caller's gas
+    day is read once, each line is checked and written as ``record_status`` does (its own audit
+    row, idempotent against the newest event), and the answer says per line what happened:
+    ``recorded``, ``unchanged`` or ``refused`` with the reason. A refused line never stops the
+    others; nothing is sent anywhere."""
+
+    if not items:
+        raise ChecklistError("no_lines", "name at least one line")
+    if len(items) > MAX_BATCH:
+        raise ChecklistError("too_many_lines", f"at most {MAX_BATCH} lines in one record")
+    view = _record_view(session, caller, now)
+    out = []
+    for item in items:
+        try:
+            result = record_status(session, caller, now=now, view=view, **item)
+        except ChecklistError as exc:
+            out.append({"line_ref": item.get("line_ref"), "step": item.get("step"),
+                        "outcome": "refused", "code": exc.code, "message": exc.detail})
+            continue
+        out.append({"line_ref": item["line_ref"], "step": item["step"],
+                    "outcome": "unchanged" if result["unchanged"] else "recorded", **result})
+    return {
+        "lines": out,
+        "recorded": sum(1 for item in out if item["outcome"] == "recorded"),
+        "unchanged": sum(1 for item in out if item["outcome"] == "unchanged"),
+        "refused": sum(1 for item in out if item["outcome"] == "refused"),
+    }
+
+
 def record_status(session, caller, *, gas_day: date, line_ref: str, step: str, status: str,
-                  quantity_mwh: float | None, note: str | None, now: datetime) -> dict:
+                  quantity_mwh: float | None, note: str | None, now: datetime,
+                  view=None) -> dict:
     """Record a status by hand for a step the caller's gas day holds; labelled and audited.
 
     Refused (``ChecklistError``) for a step or status outside the vocabulary, a gas day other
     than today or tomorrow, or a line the caller's scope does not hold. Sends nothing.
+    ``view``: the caller's gas day where already read (a batch reads it once).
     """
 
-    from eurogas_nexus.application.gas_day import gas_day_view
     from eurogas_nexus.db.models import GasDayNominationEventRecord
     from eurogas_nexus.db.repositories.audit import record_audit_event
 
@@ -323,7 +401,7 @@ def record_status(session, caller, *, gas_day: date, line_ref: str, step: str, s
         raise ChecklistError("unknown_step", f"step must be one of {', '.join(STEPS)}")
     if status not in STATUSES:
         raise ChecklistError("unknown_status", f"status must be one of {', '.join(STATUSES)}")
-    view = gas_day_view(session, caller, now=now)
+    view = view or _record_view(session, caller, now)
     if gas_day not in view.days:
         raise ChecklistError("gas_day_out_of_range", "only today's or tomorrow's gas day")
     line = next((item for balance in view.balances[gas_day].values() for item in balance.lines
@@ -334,6 +412,19 @@ def record_status(session, caller, *, gas_day: date, line_ref: str, step: str, s
     contract = view.contracts.get(line_ref.split(":", 1)[1]) if line_ref.startswith(
         "contract:") else None
     actor = str(getattr(caller.principal, "name", None) or caller.principal_id or "api")
+    newest = latest_events(session, [gas_day], refs=[line_ref]).get((gas_day, line_ref, step))
+    if quantity_mwh is None and newest is not None and newest.quantity_mwh is not None:
+        # A status without a quantity keeps the one recorded for the line (a confirmation
+        # never erases the agent's quantity, nor the mismatch it shows).
+        quantity_mwh = float(newest.quantity_mwh)
+    if newest is not None and newest.status == status and _same_quantity(
+            newest.quantity_mwh, quantity_mwh):
+        # The same status and quantity again (a retried or doubled bulk record): the newest
+        # event already says it; nothing new is stored or audited.
+        return {"event_id": newest.event_id, "status": status, "origin": newest.origin,
+                "recorded_by": newest.recorded_by,
+                "recorded_at_utc": _aware(newest.recorded_at_utc).isoformat(),
+                "unchanged": True}
     row = GasDayNominationEventRecord(
         event_id=uuid.uuid4().hex, gas_day=gas_day, line_ref=line_ref, hub=line.hub,
         book_id=line.book_id or None, step=step, status=status, quantity_mwh=quantity_mwh,
@@ -347,7 +438,13 @@ def record_status(session, caller, *, gas_day: date, line_ref: str, step: str, s
         detail=f"entered by hand; quantity={quantity_mwh}; note={(note or '')[:200]}",
     )
     return {"event_id": row.event_id, "status": status, "origin": "manual",
-            "recorded_by": actor, "recorded_at_utc": now.isoformat()}
+            "recorded_by": actor, "recorded_at_utc": now.isoformat(), "unchanged": False}
+
+
+def _same_quantity(held, given) -> bool:
+    if held is None or given is None:
+        return held is None and given is None
+    return abs(float(held) - float(given)) < 0.05
 
 
 def needs_me_items(row: dict[str, Any]) -> list[dict[str, Any]]:

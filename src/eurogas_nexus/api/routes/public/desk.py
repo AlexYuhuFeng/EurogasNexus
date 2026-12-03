@@ -127,6 +127,62 @@ def post_gas_day_status(body: GasDayStatusRequest, request: Request) -> dict:
     return _env(result, request, "runtime-postgresql:desk-gas-day", [])
 
 
+class GasDayStatusBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[GasDayStatusRequest] = Field(min_length=1, max_length=200)
+
+
+@router.post("/api/desk/gas-day/status/batch")
+def post_gas_day_status_batch(body: GasDayStatusBatchRequest, request: Request) -> dict:
+    """Record several lines' statuses at once (an instruction sheet's lines).
+
+    批量记录提名状态（每行单独审计，重复记录不新增）；不提交任何提名。
+
+    The same check and record as ``POST /api/desk/gas-day/status`` for each line, the caller's
+    gas day read once: each line gets its own audit row, a line already at the same status and
+    quantity is left as it is (``unchanged``), and a line that cannot be recorded is reported
+    (``refused`` with the reason) without stopping the others. Needs ``gas_day.record``.
+    Nothing is nominated or sent.
+    """
+
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.gas_day_checklist import ChecklistError, record_statuses
+    from eurogas_nexus.db.session import get_session_factory, resolve_database_url
+    from eurogas_nexus.security.authorization import Permission, authorize
+
+    principal = getattr(request.state, "identity", None)
+    if principal is None or not authorize(principal, Permission.GAS_DAY_RECORD).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "permission_denied", "permission": Permission.GAS_DAY_RECORD.value},
+        )
+    if resolve_database_url() is None:
+        raise HTTPException(status_code=503, detail={"code": "runtime_db_not_configured"})
+    try:
+        with get_session_factory()() as session:
+            result = record_statuses(
+                session, caller_of(request), now=datetime.now(UTC),
+                items=[{"gas_day": line.gas_day, "line_ref": line.line_ref, "step": line.step,
+                        "status": line.status, "quantity_mwh": line.quantity_mwh,
+                        "note": line.note} for line in body.lines],
+            )
+            session.commit()
+    except ChecklistError as exc:
+        raise HTTPException(status_code=422,
+                            detail={"code": exc.code, "message": exc.detail}) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "runtime_db_unavailable", "error_class": exc.__class__.__name__},
+        ) from exc
+    return _env(result, request, "runtime-postgresql:desk-gas-day", [])
+
+
 @router.get("/api/desk/gas-day/{gas_day}/reconciliation")
 def get_gas_day_reconciliation(
     gas_day: date,
@@ -199,6 +255,10 @@ def get_gas_day_reconciliation(
 
 
 @router.get("/api/desk/operations/timeline")
+# Measured 1.1-1.6 s a read on the demo desk before the read stopped resolving marks it never
+# uses (2026-12-03). Kept warm like deal P&L: a captured deal makes it unservable
+# (``follows_deals``), and a recorded status (a write) makes the writer's view due first.
+@warm_view(ViewSpec("desk.operations_timeline", max_age_seconds=60, follows_deals=True))
 def get_operations_timeline(
     request: Request,
     days: int = Query(default=8, ge=2, le=14),

@@ -588,8 +588,38 @@ export interface OperationsRowDTO {
   book: string | null;
   cargo_id: string | null;
   simulated: boolean;
+  /** Whose gas: the desk's, or a cargo owner's sent out through a slot the desk runs as agent
+   *  (shown apart, never in the balance or on the sheet). Absent from older servers: desk. */
+  whose?: "desk" | "owner";
+  owner?: string | null;
+  /** A trade row's venue (exchange, bilateral), whether it sums today's prompt trades, and how
+   *  many trades it holds. */
+  venue?: string | null;
+  prompt_trade?: boolean;
+  trades?: number | null;
   /** Keyed by gas day; a day the flow does not run is absent. */
   days: Record<string, OperationsCellDTO>;
+}
+
+/** Capacity the firm holds, paired by the server with the flows through its facility (by the
+ *  facility's identifier, hub and book). */
+export interface OperationsCapacityDTO {
+  booking_id: string;
+  facility_kind: string;
+  facility_id: string;
+  facility_name: string;
+  direction: string | null;
+  book_id: string | null;
+  first_gas_day: string;
+  last_gas_day: string;
+  /** As booked, in the booking's own unit. */
+  held: { value: number; unit: string; basis: string };
+  held_mwh: number | null;
+  days: string[];
+  /** The rows (keys) the booking carries; empty on an unpaired booking. */
+  rows?: string[];
+  /** Per gas day, in the hub's desk unit. */
+  per_day?: Record<string, { needed: GasDayQuantityDTO; held: GasDayQuantityDTO | null; short: GasDayQuantityDTO | null }>;
 }
 
 export interface OperationsHubDayDTO {
@@ -612,6 +642,8 @@ export interface OperationsHubDTO {
   currency: string;
   rows: OperationsRowDTO[];
   days: OperationsHubDayDTO[];
+  /** Capacity paired with the hub's flows (absent from older servers). */
+  capacity?: OperationsCapacityDTO[];
 }
 
 /** `GET /desk/operations/timeline`: every flow per hub and gas day; read only, nothing is sent. */
@@ -620,6 +652,8 @@ export interface OperationsTimelineDTO {
   scope: TodayGasDayRowDTO["scope"];
   days: { gas_day: string; which: "today" | "tomorrow" | "ahead"; hours: number; tracked: boolean }[];
   hubs: OperationsHubDTO[];
+  /** Capacity held on the days read that no flow links to (absent from older servers). */
+  unpaired_capacity?: OperationsCapacityDTO[];
   /** Terminal steps and cargo windows that are not a quantity on the instruction sheet. */
   steps: (GasDayChecklistItemDTO & { gas_day: string })[];
   statuses: string[];

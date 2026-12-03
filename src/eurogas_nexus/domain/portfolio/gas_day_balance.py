@@ -72,6 +72,10 @@ class GasDayLine:
     source_ref: str | None = None
     #: What changed the quantity (an outage at the line's source), each with source and id.
     adjustments: tuple[LineAdjustment, ...] = ()
+    #: Whose gas it is when not the desk's: the cargo owner's name on an agency send-out (the
+    #: desk runs the slot, the owner keeps the gas and its price). Such a line is shown apart
+    #: and never counted in the desk's balance or put on its instruction sheet.
+    owner: str | None = None
 
 
 @dataclass(frozen=True)

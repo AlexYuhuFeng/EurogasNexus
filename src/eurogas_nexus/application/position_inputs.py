@@ -885,7 +885,8 @@ def _desc(text: str) -> tuple[int, ...]:
 
 
 def ladder_inputs(
-    who: Any, today, horizon_start, horizon_end, *, now=None, price_book=None
+    who: Any, today, horizon_start, horizon_end, *, now=None, price_book=None,
+    prices: bool = True,
 ) -> LadderInputs:
     """Physical and financial legs in the caller's books, and the monthly marks for them.
 
@@ -895,6 +896,9 @@ def ladder_inputs(
     month enter as ``derived`` candidates beside the held ticks, closes and firm marks.
     ``price_book`` (or the book a composed read shares) is used when given; ``now`` is the
     instant (default: now, or the end of ``today`` for a past day).
+
+    ``prices=False``: the legs, books, contracts and orders only, no closes, curve or marks
+    (a read of quantities, such as the gas-day lines, that never values a leg).
     """
 
     from datetime import UTC, date, datetime, timedelta
@@ -1072,6 +1076,12 @@ def ladder_inputs(
     ]
     legs += cargo
     warnings += cargo_warnings
+    if not prices:
+        return LadderInputs(
+            captured=captured, legs=legs, warnings=warnings, books=books, contracts=contracts,
+            orders=orders, marks={}, mark_method={}, closes={}, curve=None,
+            eur_rates=eur_rates, flat_months=0, simulated_skipped=0,
+        )
     simulated_skipped = 0
     demo_marks_used = demo_marks_allowed()
     usable_rows = []

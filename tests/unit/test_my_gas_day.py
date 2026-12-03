@@ -173,8 +173,9 @@ def test_the_nbp_trader_sees_his_mandated_book_only(desk):
     nbp = hubs["NBP"]
     assert nbp["state"] == "long" and nbp["net"]["unit"] == "th/d"
     assert "contract:demo-kestrel-18" not in _refs(hubs["TTF"])  # the NL book's contract
-    # Today's nomination is read where held; the 200 MWh/d split is with the TTF desk.
-    assert _refs(nbp)["contract:demo-haldor-24"]["basis"] == "nominated"
+    # The line is what the desk expects to flow (review round 2, T1): the contract quantity
+    # capped by the outage, not the agent's nomination; the 200 MWh/d split is with the TTF desk.
+    assert _refs(nbp)["contract:demo-haldor-24"]["basis"] == "contract_quantity"
     ttf = hubs["TTF"]
     kestrel = _refs(ttf)["contract:demo-kestrel-uk-6"]
     assert [item["trader"] for item in ttf["delegated"]] == ["demo.nl.trader"]
@@ -199,7 +200,8 @@ def test_the_ttf_trader_holds_his_book_and_the_split_he_was_given(desk):
     # the band. The slot holds no cargo, so its rate over the window is the line (assumed).
     _, tomorrow = _day(desk, _caller("demo.nl.trader"), "tomorrow")
     assert tomorrow["TTF"]["state"] == "balanced"
-    lng = next(line for line in tomorrow["TTF"]["lines"] if line["kind"] == "lng_send_out")
+    lng = next(line for line in tomorrow["TTF"]["lines"]
+               if line["ref"] == "lng:demo-slot-gate-20261120")
     assert lng["basis"] == "slot" and lng["source_ref"] is None
     assert lng["quantity"]["mwh"] == 480
 
@@ -272,13 +274,13 @@ def test_an_outage_at_the_source_caps_the_supply_line_and_names_the_message(desk
     haldor = _refs(hubs["NBP"])["contract:demo-haldor-24"]
     # The demo Haldor field: 563.16 of 758.1 GWh/d (52/70) out all day. 2,400 MWh/d x
     # (1 - 52/70) is what the field can deliver; the 2,112 nominated is above it, so the line
-    # is capped.
+    # is capped (the line is the contract quantity capped, never the agent's nomination).
     assert haldor["quantity"]["mwh"] == pytest.approx(2_400 * (1 - 52 / 70), abs=0.1)
     (outage,) = haldor["adjustments"]
     assert outage["kind"] == "outage" and outage["source"] == "REMIT"
     assert outage["id"] == "demo-umm-1" and outage["asset"].startswith("Haldor field")
     assert outage["share_out_pct"] == pytest.approx(74.29) and outage["day_share_pct"] == 100
-    assert outage["quantity"]["mwh"] == pytest.approx(2_112 - 2_400 * (1 - 52 / 70), abs=0.1)
+    assert outage["quantity"]["mwh"] == pytest.approx(2_400 * 52 / 70, abs=0.1)
     # A contract whose source has no outage is untouched.
     assert _refs(hubs["NBP"])["contract:demo-brae-10"]["adjustments"] == []
 

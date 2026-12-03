@@ -98,3 +98,20 @@ def test_a_scheduler_records_status_and_nothing_else(tmp_path, monkeypatch):
         ("/api/opportunities/settings", {"persistence": 2}),
     ):
         assert client.put(path, headers=who["scheduler"], json=body).status_code == 403, path
+
+
+def test_a_batch_reports_each_line_and_refuses_the_role_without_the_permission(
+        tmp_path, monkeypatch):
+    """Review round 2, T3: one write for a sheet's lines; each line reported, none lost."""
+
+    client, who = _client(tmp_path, monkeypatch)
+    batch = {"lines": [_body(), _body(step="teleport")]}
+    assert client.post("/api/desk/gas-day/status/batch", headers=who["viewer"],
+                       json=batch).status_code == 403
+    answer = client.post("/api/desk/gas-day/status/batch", headers=who["analyst"], json=batch)
+    assert answer.status_code == 200, answer.text
+    data = answer.json()["data"]
+    assert data["refused"] == 2 and data["recorded"] == 0
+    assert [line["code"] for line in data["lines"]] == ["line_not_in_scope", "unknown_step"]
+    assert client.post("/api/desk/gas-day/status/batch", headers=who["analyst"],
+                       json={"lines": []}).status_code == 422

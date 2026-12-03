@@ -76,6 +76,198 @@ def _status_of(item: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+def _hub_entry(hubs: dict, hub: str, day: date) -> dict[str, Any]:
+    from eurogas_nexus.application.gas_day import native_quantity
+    from eurogas_nexus.domain.ontology.markets import quote_currency
+
+    return hubs.setdefault(hub, {
+        "hub": hub,
+        # The hub's desk unit, from the unit authority (th/d at NBP, MWh/d elsewhere).
+        "unit": native_quantity(hub, 0.0, day)["unit"],
+        "currency": quote_currency(hub),
+        "rows": {},
+        "days": {},
+    })
+
+
+def _place(entry: dict, line, day: date, book_names: dict, native_quantity, inward: str,
+           status: dict[str, Any] | None) -> None:
+    """Put one line on its row for the day. A row holds one line per day: a second line of
+    the same flow on the day (another reference) takes its own row, with its own reference,
+    status, basis and simulated flag, never summed into the first."""
+
+    label = day.isoformat()
+    base = _row_key(line)
+    if line.owner is not None:
+        base = f"owner|{base}"
+    key, n = base, 1
+    while key in entry["rows"] and label in entry["rows"][key]["days"] and \
+            entry["rows"][key]["days"][label]["ref"] != line.ref:
+        n += 1
+        key = f"{base}#{n}"
+    row = entry["rows"].setdefault(key, {
+        "key": key,
+        "ref": line.ref,
+        "group": _group(line),
+        "kind": line.kind,
+        "direction": line.direction,
+        "label": line.label,
+        "point": line.point,
+        "book_id": line.book_id or None,
+        "book": book_names.get(line.book_id, line.book_id) or None,
+        "cargo_id": (line.source_ref.split(":", 1)[1]
+                     if (line.source_ref or "").startswith("cargo:") else None),
+        # Whose gas: the desk's, or the cargo owner's on an agency send-out (shown apart).
+        "whose": "owner" if line.owner is not None else "desk",
+        "owner": line.owner,
+        # A trade row's venue, and for today's prompt trades how many trades it sums.
+        "venue": line.venue,
+        "prompt_trade": line.prompt_trade,
+        "trades": (int(line.label) if line.prompt_trade and line.label.isdigit()
+                   else 1 if line.venue is not None else None),
+        "simulated": False,
+        "days": {},
+    })
+    sign = 1.0 if line.direction == inward else -1.0
+    row["days"][label] = {
+        "gas_day": label,
+        "ref": line.ref,
+        "quantity": native_quantity(line.hub, sign * line.mwh, day),
+        "basis": line.basis,
+        "simulated": line.simulated,
+        "status": status,
+        "adjustments": [
+            {"kind": adj.kind, "source": adj.source, "id": adj.ref,
+             "asset": adj.label, "share_out_pct": round(adj.share * 100.0, 2)}
+            for adj in line.adjustments
+        ],
+    }
+    row["simulated"] = row["simulated"] or line.simulated
+
+
+# ------------------------------------------------------------------ capacity held
+
+
+#: A booking's per-day unit in MWh a day (``capacity_bookings.quantity_unit``); a slot, a pool
+#: or storage space is listed without a comparison.
+PER_DAY_MWH = {"MWh/d": 1.0, "kWh/d": 0.001, "GWh/d": 1000.0, "kWh/h": 0.024}
+
+
+def _bookings(session, gas_days: list[date], now: datetime) -> list:
+    """Capacity held on any of the days, in the caller's books (book isolation applies)."""
+
+    try:
+        from eurogas_nexus.application.capacity_costs import bookings_as_of
+
+        return [record for record in bookings_as_of(session, as_of=now)
+                if record.released_at_utc is None
+                and record.first_gas_day <= gas_days[-1] and record.last_gas_day >= gas_days[0]]
+    except Exception:  # noqa: BLE001 - no booking store: no capacity is paired
+        return []
+
+
+def _norm(text: str | None) -> str:
+    import re
+
+    words = re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).split()
+    while words and words[-1] in {"entry", "exit", "point", "terminal"}:
+        words.pop()
+    return " ".join(words)
+
+
+def _point_id(hub: str, name: str | None) -> str | None:
+    """The point's key as the capacity registers write it: ``<country>-<NAME>``."""
+
+    from eurogas_nexus.domain.ontology.markets import find_market
+
+    market = find_market(hub)
+    country = (market.country if market else "") or ""
+    norm = _norm(name)
+    return f"{country.upper()}-{norm.upper().replace(' ', '-')}" if country and norm else None
+
+
+def _pairs(record, hub: str, row: dict, terminal_ids: dict[str, str]) -> bool:
+    """Whether a booking is the capacity a flow runs on: the same facility by its identifier
+    (the terminal's id for a send-out; the point's key, or exactly its name, for an entry or
+    exit point), the same direction, and the flow's own book (a booking held at firm level,
+    with no book, serves every book)."""
+
+    if record.book_id is not None and record.book_id != row["book_id"]:
+        return False
+    if record.facility_kind == "terminal":
+        if row["group"] != "send_out":
+            return False
+        return terminal_ids.get(str(row["label"]).lower()) == record.facility_id
+    if record.facility_kind != "point" or row["group"] in {"trades", "send_out"} or \
+            not row["point"]:
+        return False
+    wanted = "in" if str(record.direction or "").upper() == "ENTRY" else "out"
+    if row["direction"] != wanted:
+        return False
+    point_id = _point_id(hub, row["point"])
+    country = str(record.facility_id or "").split("-", 1)[0].upper()
+    if point_id and "-" in str(record.facility_id) and country != point_id.split("-", 1)[0]:
+        return False  # another country's point of the same name
+    return (point_id is not None and point_id == str(record.facility_id).upper()) or (
+        bool(record.facility_name) and _norm(record.facility_name) == _norm(row["point"]))
+
+
+def _booking_payload(record, gas_days: list[date]) -> dict[str, Any]:
+    factor = PER_DAY_MWH.get(record.quantity_unit) if record.quantity_basis == "per_day" \
+        else None
+    return {
+        "booking_id": record.booking_id,
+        "facility_kind": record.facility_kind,
+        "facility_id": record.facility_id,
+        "facility_name": record.facility_name or record.facility_id,
+        "direction": record.direction,
+        "book_id": record.book_id,
+        "first_gas_day": record.first_gas_day.isoformat(),
+        "last_gas_day": record.last_gas_day.isoformat(),
+        # As booked, in the booking's own unit.
+        "held": {"value": record.quantity, "unit": record.quantity_unit,
+                 "basis": record.quantity_basis},
+        "held_mwh": None if factor is None else round(record.quantity * factor, 1),
+        "days": [day.isoformat() for day in gas_days
+                 if record.first_gas_day <= day <= record.last_gas_day],
+    }
+
+
+def capacity_pairing(session, hub: str, rows: list[dict], bookings: list,
+                     gas_days: list[date]) -> list[dict[str, Any]]:
+    """Per booking that a flow at the hub runs on: the flows it carries (row keys), and per
+    day the capacity held against the flows' quantity, both in the hub's desk unit, with the
+    held quantity as booked."""
+
+    from eurogas_nexus.application.gas_day import _terminal_ids, native_quantity
+
+    terminal_ids = _terminal_ids(session)
+    out = []
+    for record in bookings:
+        carried = [row for row in rows if row["whose"] == "desk"
+                   and _pairs(record, hub, row, terminal_ids)]
+        if not carried:
+            continue
+        item = _booking_payload(record, gas_days)
+        item["rows"] = [row["key"] for row in carried]
+        per_day = {}
+        for day in gas_days:
+            label = day.isoformat()
+            if label not in item["days"]:
+                continue
+            need = sum(abs(row["days"][label]["quantity"]["mwh"]) for row in carried
+                       if label in row["days"])
+            held = item["held_mwh"]
+            per_day[label] = {
+                "needed": native_quantity(hub, need, day),
+                "held": None if held is None else native_quantity(hub, held, day),
+                "short": None if held is None else native_quantity(hub, need - held, day),
+            }
+        item["per_day"] = per_day
+        out.append(item)
+    return out
+
+
 def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_DAYS,
                         inputs=None) -> dict[str, Any]:
     """The timeline payload for ``GET /api/desk/operations/timeline``."""
@@ -89,7 +281,6 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
     )
     from eurogas_nexus.application.gas_day_checklist import checklist
     from eurogas_nexus.domain.market.gas_day import gas_day_label
-    from eurogas_nexus.domain.ontology.markets import quote_currency
     from eurogas_nexus.domain.portfolio.gas_day_balance import IN
 
     days = max(TRACKED_DAYS, min(int(days), MAX_DAYS))
@@ -98,7 +289,8 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
     if inputs is None:
         from eurogas_nexus.application.position_inputs import ladder_inputs
 
-        inputs = ladder_inputs(caller, today, today, gas_days[-1])
+        # Quantities only: the timeline never values a leg, so no marks are resolved.
+        inputs = ladder_inputs(caller, today, today, gas_days[-1], prices=False)
     view = gas_day_view(session, caller, now=now, inputs=inputs, days=gas_days)
     tracked = GasDayView(
         scope=view.scope,
@@ -107,7 +299,16 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
         book_names=view.book_names,
         contracts=view.contracts,
     )
-    steps = checklist(session, caller, now=now, view=tracked)
+    # Read once for every hub and day: the windows in force, each assumption set and
+    # published cash-out (``hub_payload``'s memo), and the cut-offs the checklist reuses.
+    memo: dict = {}
+    summaries = {
+        (hub, day): hub_payload(session, balance, day, now, view.book_names, memo=memo,
+                                with_lines=False)
+        for day in gas_days for hub, balance in view.balances[day].items()
+    }
+    steps = checklist(session, caller, now=now, view=tracked,
+                      cutoffs_by={key: summary["cutoffs"] for key, summary in summaries.items()})
     # The checklist item behind a line on a tracked day: its nomination (or renomination), or
     # an LNG slot's send-out step.
     status_by: dict[tuple[str, str], dict[str, Any]] = {}
@@ -123,14 +324,8 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
     for day in gas_days:
         label = day.isoformat()
         for hub, balance in view.balances[day].items():
-            entry = hubs.setdefault(hub, {
-                "hub": hub,
-                "unit": "th/d" if hub.upper() == "NBP" else "MWh/d",
-                "currency": quote_currency(hub),
-                "rows": {},
-                "days": {},
-            })
-            summary = hub_payload(session, balance, day, now, view.book_names)
+            entry = _hub_entry(hubs, hub, day)
+            summary = summaries[(hub, day)]
             entry["days"][label] = {
                 "gas_day": label,
                 "state": summary["state"],
@@ -142,53 +337,29 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
                 "cutoffs": summary["cutoffs"],
                 "delegated": summary["delegated"],
                 "simulated": summary["simulated"],
-                "lines": len(summary["lines"]),
+                "lines": summary["line_count"],
             }
             for line in balance.lines:
-                key = _row_key(line)
-                row = entry["rows"].setdefault(key, {
-                    "key": key,
-                    "ref": line.ref,
-                    "group": _group(line),
-                    "kind": line.kind,
-                    "direction": line.direction,
-                    "label": line.label,
-                    "point": line.point,
-                    "book_id": line.book_id or None,
-                    "book": view.book_names.get(line.book_id, line.book_id) or None,
-                    "cargo_id": (line.source_ref.split(":", 1)[1]
-                                 if (line.source_ref or "").startswith("cargo:") else None),
-                    "simulated": False,
-                    "days": {},
-                })
-                sign = 1.0 if line.direction == IN else -1.0
-                cell = row["days"].get(label)
-                mwh = sign * line.mwh + (cell["quantity"]["mwh"] if cell else 0.0)
-                item = status_by.get((label, line.ref))
-                row["days"][label] = {
-                    "gas_day": label,
-                    "ref": line.ref,
-                    "quantity": native_quantity(hub, mwh, day),
-                    "basis": line.basis,
-                    "simulated": line.simulated,
-                    "status": _status_of(item),
-                    "adjustments": [
-                        {"kind": adj.kind, "source": adj.source, "id": adj.ref,
-                         "asset": adj.label, "share_out_pct": round(adj.share * 100.0, 2)}
-                        for adj in line.adjustments
-                    ],
-                }
-                row["simulated"] = row["simulated"] or line.simulated
+                _place(entry, line, day, view.book_names, native_quantity, IN,
+                       _status_of(status_by.get((label, line.ref))))
+        # Gas that is not the desk's (an owner's cargo through a slot the desk runs as agent):
+        # its own rows, outside the balance above and the instruction sheet.
+        for line in view.owner_lines.get(day, []):
+            entry = _hub_entry(hubs, line.hub.upper(), day)
+            _place(entry, line, day, view.book_names, native_quantity, IN, None)
 
+    bookings = _bookings(session, gas_days, now)
     out_hubs = []
     for hub in sorted(hubs, key=lambda name: (name.upper() != "NBP", name)):
         entry = hubs[hub]
         rows = sorted(entry["rows"].values(), key=lambda row: (
             ("entry", "send_out", "storage", "other", "trades").index(row["group"]),
-            row["direction"] != IN, row["label"]))
-        out_hubs.append({**entry, "rows": rows, "days": [entry["days"][d.isoformat()]
-                                                         for d in gas_days
-                                                         if d.isoformat() in entry["days"]]})
+            row["whose"] != "desk", row["direction"] != IN, row["label"], row["key"]))
+        out_hubs.append({**entry, "rows": rows,
+                         "days": [entry["days"][d.isoformat()] for d in gas_days
+                                  if d.isoformat() in entry["days"]],
+                         "capacity": capacity_pairing(session, hub, rows, bookings, gas_days)})
+    paired = {item["booking_id"] for hub in out_hubs for item in hub["capacity"]}
     populated = any(hub["rows"] for hub in out_hubs)
     return {
         "as_of_utc": now.isoformat(),
@@ -201,11 +372,15 @@ def operations_timeline(session, caller, *, now: datetime, days: int = DEFAULT_D
             for offset, day in enumerate(gas_days)
         ],
         "hubs": out_hubs,
+        # Capacity held on the days read that no flow is linked to (by facility, hub and book).
+        "unpaired_capacity": [_booking_payload(record, gas_days) for record in bookings
+                              if record.booking_id not in paired],
         # Terminal steps and cargo windows that are not a quantity on the sheet.
         "steps": other_steps,
         "statuses": steps["statuses"],
         "populated": populated,
-        "simulated": any(hub_row["simulated"] for hub in out_hubs for hub_row in hub["rows"]),
+        "simulated": any(hub_row["simulated"] for hub in out_hubs for hub_row in hub["rows"]
+                         if hub_row["whose"] == "desk"),
         "empty": None if populated else {
             "code": "no_flows",
             "reason": "No physical flow in the books you hold for these gas days",
