@@ -55,7 +55,8 @@ class StorageDay:
 class StorageTrajectory:
     """Trajectory of one storage series against the target.
 
-    ``status`` is one of ``target_met``, ``on_track``, ``behind``, ``unreachable``
+    ``status`` is one of ``target_met`` (the fill reached the target on the latest day or on
+    any earlier day of the target window), ``on_track``, ``behind``, ``unreachable``
     (the deadline day is reached below target) or ``withdrawal_season`` (before
     1 April, when no injection projection is made).
     """
@@ -181,8 +182,23 @@ def storage_trajectory(
     days_to_open = (open_date - latest.gas_day).days
     days_to_deadline = (deadline_date - latest.gas_day).days
 
+    # The target is met when the fill reached it on any day of the window (1 October to
+    # 1 December by default), not only on the latest day: a fill that touched 90 % on
+    # 15 October and has been drawn to 88 % since has met that year's target.
+    met_on = next(
+        (
+            day.gas_day
+            for day in days
+            if open_date <= day.gas_day <= deadline_date
+            and (day.working_capacity_twh or capacity) > 0
+            and day.inventory_twh / (day.working_capacity_twh or capacity) * 100.0
+            >= effective_target
+        ),
+        None,
+    )
+
     def required(days_left: int) -> float | None:
-        if gap <= 0:
+        if gap <= 0 or met_on is not None:
             return 0.0
         return gap / days_left if days_left > 0 else None
 
@@ -196,7 +212,7 @@ def storage_trajectory(
         projected = min(max(projected_inventory / capacity * 100.0, 0.0), 100.0)
 
     in_window = open_date <= latest.gas_day <= deadline_date
-    if gap <= 0:
+    if gap <= 0 or met_on is not None:
         status = "target_met"
     elif days_to_deadline <= 0:
         status = "unreachable"
@@ -216,7 +232,12 @@ def storage_trajectory(
         limitations.append(
             f"Recent pace uses {used} of {pace_days} requested days of reported data."
         )
-    if in_window and gap > 0:
+    if met_on is not None and gap > 0:
+        limitations.append(
+            f"The effective target was reached on {met_on.isoformat()}, inside the target "
+            "window; the fill has been drawn below it since."
+        )
+    elif in_window and gap > 0:
         limitations.append("The target window is open and the effective target is not yet met.")
 
     return StorageTrajectory(
