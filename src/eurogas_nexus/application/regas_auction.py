@@ -2082,6 +2082,13 @@ def optimiser_input(session, caller, case_id: str, *, now: datetime | None = Non
     if not data.get("computed"):
         return {"usable": False, "reason": "missing_inputs", "missing": data.get("missing", []),
                 "body": None}
+    if not (data.get("contract") or {}).get("purchase", True):
+        # The optimiser values every MWh as the desk's own gas bought at the cargo price: for a
+        # cargo the desk does not buy that would be the owner's gas, free to the desk.
+        return {"usable": False, "reason": "desk_does_not_buy",
+                "message": "The desk does not buy this cargo under the contract: the gas is the "
+                           "owner's, so the fleet optimiser cannot value it as the desk's.",
+                "body": None}
     if data["currency"] != "EUR":
         return {"usable": False, "reason": "currency",
                 "message": f"The optimiser works in EUR; this slot's hub is quoted in "

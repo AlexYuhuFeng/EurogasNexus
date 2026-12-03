@@ -243,3 +243,19 @@ def test_a_hand_price_saved_before_units_were_stated_stays_per_mwh():
     assert hand_price_unit("NBP", None, legacy) == "GBP/MWh"
     assert hand_price_unit("NBP", None, None) == "GBp/th"
     assert hand_price_unit("NBP", None, {**legacy, "unit": "GBp/th"}) == "GBp/th"
+
+
+def test_an_agency_case_is_not_fleet_optimiser_input(desk):
+    """The desk does not buy the owner's cargo: the optimiser would value the owner's gas as the
+    desk's, free (it used to be usable with a cargo cost of 0.0)."""
+
+    _engine, who, client = desk
+    body = _agency_fee_body(client, who["trader.a"])
+    body.pop("book_id")
+    agency = _open(client, who["trader.a"], **body)
+    plan = client.get(f"/api/desk/regas-auctions/{agency['case_id']}/optimiser-input",
+                      headers=who["trader.a"])
+    assert plan.status_code == 200, plan.text
+    data = plan.json()["data"]
+    assert data["usable"] is False and data["reason"] == "desk_does_not_buy", data
+    assert data["body"] is None

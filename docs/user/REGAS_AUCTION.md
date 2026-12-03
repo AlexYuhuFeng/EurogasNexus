@@ -207,7 +207,9 @@ arrival tolerance; the cargo arrives delivered with the contract's demurrage whe
 it; the regas tariff is every cost line plus the gas kept in kind, per MWh unloaded. The
 optimiser's margin on that cargo is then the case's room before the slot. The optimiser works in
 EUR and binary floats: a slot at a hub quoted in another currency is said to be unusable rather
-than converted silently, and figures are rounded at that seam. Nothing is booked.
+than converted silently, and figures are rounded at that seam. A case whose contract has the desk
+not buying the cargo (an agency) is unusable too: the optimiser would value the owner's gas as
+the desk's, free; the answer says so (`desk_does_not_buy`). Nothing is booked.
 
 ## What the screen shows
 
