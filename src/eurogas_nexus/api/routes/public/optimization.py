@@ -1638,6 +1638,8 @@ def _status_kind(solver_status: str) -> str:
     mapping = {
         "optimal": StatusKind.SUCCESS.value,
         "feasible": StatusKind.PARTIAL.value,
+        # Deliverable required volume left unserved because it only sells at a loss.
+        "uneconomic": StatusKind.PARTIAL.value,
         "infeasible": StatusKind.BLOCKED.value,
         "success": StatusKind.SUCCESS.value,
         "partial": StatusKind.PARTIAL.value,
