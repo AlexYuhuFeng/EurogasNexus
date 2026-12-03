@@ -59,3 +59,42 @@ def test_throughput_above_the_selected_capacity_is_flagged() -> None:
 
     assert result.total_cost_gbp == 100.0
     assert any("exceeds the selected capacity" in warning for warning in result.warnings)
+
+
+def test_capacity_is_summed_as_typed_decimals() -> None:
+    # 100.1 + 0.3 = 100.4 MWh covers a 100.4 MWh requirement (binary floats give
+    # 100.39999999999999, which reported "infeasible").
+    result = optimize_capacity_bookings(
+        [CapacityProduct("a", 100.1, 10.0), CapacityProduct("b", 0.3, 1.0)],
+        100.4,
+    )
+
+    assert result.status == "optimal"
+    assert result.selected_product_ids == ("a", "b")
+    assert result.total_capacity_mwh == 100.4
+    assert result.excess_capacity_mwh == 0.0
+
+
+def test_held_capacity_leaves_the_exact_remainder() -> None:
+    # Held 100.1 of 100.4 MWh leaves 0.3 MWh, which the 0.3 MWh product covers:
+    # held cost 5 + product 1 = 6 GBP.
+    result = optimize_capacity_bookings(
+        [CapacityProduct("b", 0.3, 1.0)],
+        100.4,
+        held_capacity_mwh=100.1,
+        held_cost_gbp=5.0,
+    )
+
+    assert result.status == "optimal"
+    assert result.total_capacity_mwh == 100.4
+    assert result.total_cost_gbp == 6.0
+
+
+def test_costs_are_summed_as_typed_decimals() -> None:
+    # Fixed 0.1 + 0.2 = 0.3 GBP, not 0.30000000000000004.
+    result = optimize_capacity_bookings(
+        [CapacityProduct("a", 10.0, 0.1), CapacityProduct("b", 10.0, 0.2)],
+        20.0,
+    )
+
+    assert result.total_cost_gbp == 0.3
