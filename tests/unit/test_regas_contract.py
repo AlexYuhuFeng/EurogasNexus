@@ -643,3 +643,18 @@ def test_the_solver_names_why_there_is_no_number():
     # A breakpoint far beyond the context's precision does not break the arithmetic.
     far = D("5E+36")
     assert solve_limit(lambda x: D(100) - min(x, far) * D("1E-34"), D(99), [far])[0] == D(10**34)
+
+
+def test_a_late_or_early_ship_moving_send_out_outside_the_slot_says_so():
+    from eurogas_nexus.domain.lng.regas_contract import outside_window, window_statement
+
+    case = principal()
+    assert outside_window(case, 0) == ()
+    assert outside_window(case, 1) == (date(2027, 1, 14),)
+    assert outside_window(case, -2) == (date(2027, 1, 8), date(2027, 1, 9))
+    assert window_statement(case, 0) == ""
+    said = window_statement(case, 2)
+    assert "2 days late" in said and "2 send-out days past the slot's last day (2027-01-13)" \
+        in said and "must agree" in said
+    rows = {row["offset"]: row for row in timing(case, market(), range(-1, 2), slot_cost=D(0))}
+    assert [rows[k]["outside_window_days"] for k in (-1, 0, 1)] == [1, 0, 1]

@@ -314,3 +314,18 @@ def test_contract_figures_out_of_bounds_are_refused_not_a_server_error(desk):
         costs={"gas_in_kind": {"value": "60"}, "boil_off": {"value": "40"}}))
     assert refused.status_code == 422, refused.text
     assert "under 100 %" in refused.text
+
+
+def test_a_late_ship_moving_send_out_past_the_slot_is_said(desk):
+    _engine, who, client = desk
+    late = _open(client, who["trader.a"], delay_days=2)
+    answer = _answer(client, who["trader.a"], late["case_id"])
+    assert "2 send-out days past the slot's last day (2027-01-13)" in answer["window_note"]
+    timing = answer["timing"]
+    assert timing["window"] == {"first_day": "2027-01-10", "last_day": "2027-01-13"}
+    assert timing["late_leaves_window"] is True
+    rows = {row["offset"]: row for row in timing["rows"]}
+    assert rows[2]["outside_window_days"] == 2 and rows[-2]["outside_window_days"] == 2
+    planned = _answer(client, who["trader.a"], _open(client, who["trader.a"])["case_id"])
+    assert planned["window_note"] is None
+    assert {r["offset"]: r["outside_window_days"] for r in planned["timing"]["rows"]}[0] == 0

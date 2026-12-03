@@ -63,7 +63,10 @@ On the case, the **Contract** section shows:
 - **who nets what**: at the maximum bid, at the auction's current level (and before the slot when
   neither exists): the slot price, the desk's total and per MWh, the owner's total and per MWh,
   and for an agency contract the desk's remuneration;
-- **what a day late or early does**: to the bid limit, to the desk and to the owner;
+- **what a day late or early does**: to the bid limit, to the desk and to the owner. The send-out
+  moves with the ship; where that takes send-out days past the slot's last day (or before its
+  first), each row says how many, and a case entered as late or early says so in words: the
+  figures assume the terminal agrees to send out on those days under the slot;
 - **the exchange exposure** when the cargo is paid in another currency than the hub's: the
   payment, what recorded hedges cover, what is open, and what a 1 % move costs;
 - **the risks the desk keeps** under this contract, in words;

@@ -57,6 +57,7 @@ from eurogas_nexus.domain.lng.regas_auction import (
     _core,
     _holds,
     fixed_price_per_mwh,
+    shifted,
 )
 from eurogas_nexus.domain.valuation.quality import InputClass
 
@@ -789,6 +790,36 @@ def risks(contract: Contract, case: SlotCase) -> list[dict[str, str]]:
     return out
 
 
+def outside_window(case: SlotCase, offset: int) -> tuple[Any, ...]:
+    """The send-out days an arrival ``offset`` days late (negative: early) moves outside the
+    slot's own window (its first to last send-out day), in order.
+
+    The arithmetic shifts the send-out with the ship; whether the terminal sends out on those
+    days under this slot is for the terminal to agree, so every answer that moves days out of
+    the window says so.
+    """
+
+    first, last = case.days[0], case.days[-1]
+    return tuple(day for day in shifted(case.days, offset) if day < first or day > last)
+
+
+def window_statement(case: SlotCase, offset: int) -> str:
+    """In words, what an arrival ``offset`` days off the plan does to the slot's window ("" when
+    every send-out day stays inside it)."""
+
+    days = outside_window(case, offset)
+    if not days:
+        return ""
+    late = offset > 0
+    edge = case.days[-1] if late else case.days[0]
+    return (f"A ship {abs(offset)} day{'s' if abs(offset) != 1 else ''} "
+            f"{'late' if late else 'early'} moves {len(days)} send-out "
+            f"day{'s' if len(days) != 1 else ''} {'past' if late else 'before'} the slot's "
+            f"{'last' if late else 'first'} day ({edge.isoformat()}): the figures assume the "
+            "terminal sends out on those days under this slot; it must agree, or that gas is "
+            "not sent out under the slot.")
+
+
 def timing(case: SlotCase, market: Market, offsets: Iterable[int], *, slot_cost: Decimal | None
            ) -> list[dict[str, Any]]:
     """The answer at each arrival offset (days against the planned date, negative = early).
@@ -802,12 +833,14 @@ def timing(case: SlotCase, market: Market, offsets: Iterable[int], *, slot_cost:
     rows = []
     for offset in offsets:
         moved = replace(case, delay_days=offset)
+        outside = len(outside_window(case, offset))
         if not _holds(moved, market):
-            rows.append({"offset": offset, "computed": False})
+            rows.append({"offset": offset, "computed": False, "outside_window_days": outside})
             continue
         core = _core(moved, market)
         row: dict[str, Any] = {"offset": offset, "computed": True,
-                               "first_day": core.days[0].isoformat(), "max_bid": core.max_bid}
+                               "first_day": core.days[0].isoformat(), "max_bid": core.max_bid,
+                               "outside_window_days": outside}
         if moved.settlement is not None and slot_cost is not None:
             accounts = moved.settlement.accounts(moved, core, slot_cost)
             row["desk"] = accounts.total("desk")
@@ -964,4 +997,6 @@ __all__ = [
     "solve_limit",
     "term",
     "timing",
+    "outside_window",
+    "window_statement",
 ]

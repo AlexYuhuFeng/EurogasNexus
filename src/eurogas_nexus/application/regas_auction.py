@@ -1204,8 +1204,10 @@ def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
         FxHedge,
         describe_price,
         fx_schedule,
+        outside_window,
         risks,
         timing,
+        window_statement,
     )
 
     settlement = case.settlement
@@ -1255,6 +1257,8 @@ def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
         "fx": None,
         "price_terms": None,
         "exposure_by_party": [],
+        # The case's own arrival offset moving send-out days outside the slot's window.
+        "window_note": window_statement(case, case.delay_days) or None,
     }
     if result.state == "bid_limit_undefined":
         out["question"] = {
@@ -1321,7 +1325,13 @@ def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
         "per_day_early": {"max_bid": step(base_delay - 1, "max_bid"),
                           "desk": step(base_delay - 1, "desk"),
                           "owner": step(base_delay - 1, "owner")},
+        # Late or early moves the send-out with the ship, past the slot's window when the
+        # tolerance reaches beyond it: each row says how many days fall outside.
+        "window": {"first_day": case.days[0].isoformat(), "last_day": case.days[-1].isoformat()},
+        "late_leaves_window": bool(outside_window(case, base_delay + 1)),
+        "early_leaves_window": bool(outside_window(case, base_delay - 1)),
         "rows": [{"offset": row["offset"], "computed": row["computed"],
+                  "outside_window_days": row.get("outside_window_days", 0),
                   "first_day": row.get("first_day"),
                   "max_bid": money(row.get("max_bid")), "desk": money(row.get("desk")),
                   "owner": money(row.get("owner"))} for row in rows],
