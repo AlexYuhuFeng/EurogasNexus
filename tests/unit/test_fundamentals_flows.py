@@ -107,6 +107,13 @@ def test_landings_sum_their_points_and_are_ordered_by_flow(store) -> None:
     assert data["landings"][0]["code"] == "emden"
     assert by_code["st_fergus"]["scope"] == "uk_terminal"
     assert "season" not in by_code["emden"], "the full season only on request"
+    # Every series names what it was read from (acceptance 2026-12-03: the drawer said
+    # "Source: ENTSOG" over simulated rows).
+    sources = {s for item in (*data["totals"], *data["landings"]) for s in item["sources"]}
+    assert sources == set(data["sources"]) and sources
+    simulated = data["simulated"]
+    for item in (*data["totals"], *data["landings"]):
+        assert ("Simulated" in item["source_label"]) is simulated
 
 
 def test_part_simulated_landings_are_not_added(store, tmp_path) -> None:
