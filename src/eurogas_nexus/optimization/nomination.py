@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 
 from .models import OptimizationStatus
 
@@ -14,7 +14,8 @@ class NominationWindow:
     """One nomination/renomination window of the gas day.
 
     The times are *clock* times, not instants, and ``_find_window`` matches them against the UTC
-    clock time of the submitting instant (``submitted_at.time()``). That basis is the one
+    clock time of the submitting instant (``_utc_clock_time``: an aware timestamp is converted to
+    UTC first, a naive one is read as UTC). That basis is the one
     ``domain/market/nomination_windows.py`` resolves a gas day against; a master loaded with local
     market times would therefore be matched an hour or two away from the intended deadline, which
     is why the read surface states the basis it assumed.
@@ -100,7 +101,7 @@ def optimize_nomination_schedule(
     decisions: list[NominationDecision] = []
     warnings: list[str] = []
     for instruction in sorted(instructions, key=lambda item: item.submitted_at):
-        window = _find_window(instruction.submitted_at.time(), windows)
+        window = _find_window(_utc_clock_time(instruction.submitted_at), windows)
         if window is None:
             decisions.append(
                 NominationDecision(
@@ -192,6 +193,18 @@ def _validate_inputs(
             raise ValueError("requested_quantity_mwh must be finite")
         if instruction.requested_quantity_mwh < 0:
             raise ValueError("requested_quantity_mwh must be non-negative")
+
+
+def _utc_clock_time(submitted_at: datetime) -> time:
+    """The UTC clock time of a submission, the basis the windows are declared on.
+
+    An aware timestamp is converted to UTC first (14:30+01:00 is 13:30 on the UTC clock); a naive
+    one is read as UTC already.
+    """
+
+    if submitted_at.tzinfo is None:
+        return submitted_at.time()
+    return submitted_at.astimezone(UTC).time()
 
 
 def _find_window(value: time, windows: list[NominationWindow]) -> NominationWindow | None:
