@@ -338,3 +338,17 @@ test("right after sign-in the three areas' landing reads are read into the cache
   assert.match(prefetch, /held\.has\(read\.permission\)/);
   assert.match(prefetch, /\.catch\(\(\) => undefined\)/);
 });
+
+test("found in use: a passed deadline names its zone, a stale timeline states its age once, the sheet copies as a table", () => {
+  const source = readFileSync(new URL("../src/components/operations/OperationsScreen.tsx", import.meta.url), "utf8");
+  const en = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
+  // "passed 13:00" named no zone; the passed line says when in the hub's zone.
+  assert.match(source, /line\.passed \? \(figure \? words\.passed\(figure\.at\) : ""\)/);
+  // The stale line holds the age; the toolbar's "as of" is not repeated beside it.
+  assert.match(source, /state === "stale" \? null : <span className="nx-meta ops-asof">/);
+  assert.doesNotMatch(en["ops.stale"], /as of \{\{time\}\}/);
+  // What is copied is shown cell for cell, and "1 lines" is one line.
+  assert.match(source, /className="ops-sheet-table"/);
+  assert.equal(en["ops.sheet.trade_label_one"], "Hub trades, {{count}} line");
+  assert.equal(en["ops.sheet.trade_label_other"], "Hub trades, {{count}} lines");
+});

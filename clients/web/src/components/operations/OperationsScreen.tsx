@@ -408,7 +408,8 @@ function DeadlineList({ lines, nowMs, t, words, limit, dim }: { lines: DeadlineL
           {line.labels.length ? <span className="nx-meta" title={line.labels.join(", ")}>{line.labels.slice(0, 2).join(", ")}{line.labels.length > 2 ? ` ${t("ops.more", { count: line.labels.length - 2 })}` : ""}</span> : null}
         </span>
         <span className={`ops-dl-at nx-cd-${line.passed ? "neutral" : figure?.tone ?? "neutral"}`}>
-          <span>{line.passed ? figure?.headline : t("ops.deadline.by", { at: figure?.at ?? "" })}</span>
+          {/* A passed deadline names its zone too ("passed Thu 13:00 UK"), never a bare clock. */}
+          <span>{line.passed ? (figure ? words.passed(figure.at) : "") : t("ops.deadline.by", { at: figure?.at ?? "" })}</span>
           {figure?.left ? <span className="nx-meta">{figure.left}</span> : null}
         </span>
       </li>
