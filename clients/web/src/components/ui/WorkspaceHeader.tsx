@@ -93,19 +93,23 @@ export function WorkspaceHeader<T extends string>({
 
   return (
     <>
+    {/* The way back from a parked screen is navigation, not one of the page's actions, and the
+        tab row holds tabs only (UX_REFERENCE rule 26): it stands just above the page head. */}
+    {back ? (
+      <nav className="nx-back-nav" aria-label={back.label}>
+        <button type="button" className="nx-back" onClick={back.onBack} data-back-to={back.label}>
+          <span aria-hidden="true">←</span> {back.label}
+        </button>
+      </nav>
+    ) : null}
     <header className={inlinePurpose ? "workspace-page-header nx-page-head" : "workspace-page-header"}>
       {/* One 40 px row (UX-04): the title on the left, the task tabs and the primary action on
           the right. The active task is the selected tab, so the eyebrow that repeated it is read
           by screen readers only. */}
       <div className="workspace-page-heading">
-        {back ? (
-          <button type="button" className="nx-back" onClick={back.onBack} data-back-to={back.label}>
-            <span aria-hidden="true">←</span> {back.label}
-          </button>
-        ) : null}
         <span className="eyebrow visually-hidden">{taskLabel}</span>
         {heading}
-        {inlinePurpose && purpose ? <p className="nx-page-purpose">{purpose}</p> : null}
+        {inlinePurpose ? <PageIntro purpose={purpose} id={activeId} inline /> : null}
         {readOnlyNote ? <span className="nx-read-only" data-read-only-role="">{readOnlyNote}</span> : null}
       </div>
       {showTabs ? (

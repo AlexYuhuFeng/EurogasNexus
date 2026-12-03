@@ -7,11 +7,12 @@ import type { ReactNode } from "react";
  */
 export const PURPOSE_MAX_CHARS = 110;
 
-export function PageIntro({ purpose, id, children }: { purpose: string; id?: string; children?: ReactNode }) {
+export function PageIntro({ purpose, id, children, inline = false }: { purpose: string; id?: string; children?: ReactNode; inline?: boolean }) {
   if (!purpose) return null;
   return (
     // The title keeps the whole sentence where a narrow layout cuts it to one line (the phone map).
-    <p className="page-intro" data-purpose={id ?? ""} title={purpose}>
+    // `inline`: the design's page head, the purpose on the title's line.
+    <p className={inline ? "nx-page-purpose" : "page-intro"} data-purpose={id ?? ""} title={purpose}>
       {purpose}
       {children}
     </p>
