@@ -327,6 +327,9 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
 
     orders = {order.order_observation_id: order for order in inputs.orders}
     captured_bilateral = getattr(inputs, "captured_counterparties", None) or {}
+    # A captured deal the rule file classes financial (a swap, cash-settled) moves no gas: it
+    # is on the ladder, never a line of the gas day (Operations review T18).
+    captured_kinds = getattr(inputs, "captured_kinds", None) or {}
     prompt_starts = {gas_day_start_for_date(day) for day in days}
     out: list[tuple[date, GasDayLine]] = []
     prompt: dict[tuple, dict] = {}
@@ -334,6 +337,8 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
         # A hedge recorded on a cargo is not a booked trade: the trade, when booked, is. A
         # captured deal is a booked trade whether it counts as physical or financial.
         if not _is_trade_leg(leg):
+            continue
+        if captured_kinds.get(leg.reference) == "financial":
             continue
         order = orders.get(leg.reference)
         simulated = bool(order is not None and str(order.source_system).endswith("_Sim"))

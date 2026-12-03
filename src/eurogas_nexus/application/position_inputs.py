@@ -654,6 +654,12 @@ class LadderInputs:
         return getattr(self.captured, "label", None)
 
     @property
+    def captured_kinds(self) -> dict[str, str]:
+        """Per captured order id (and its ETRM twin), physical or financial by the rule file."""
+
+        return dict(getattr(self.captured, "kinds", None) or {})
+
+    @property
     def captured_counterparties(self) -> dict[str, str]:
         """Per captured order id, the counterparty of a bilateral deal (credit faces it)."""
 

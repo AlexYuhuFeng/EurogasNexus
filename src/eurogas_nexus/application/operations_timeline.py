@@ -73,6 +73,8 @@ def _status_of(item: dict[str, Any] | None) -> dict[str, Any] | None:
         "mismatch": item.get("mismatch"),
         "nominated": item.get("nominated"),
         "expected": item.get("expected"),
+        # What the desk recorded as instructed to the agent (sent or re-nominated by hand).
+        "instructed": item.get("instructed"),
     }
 
 

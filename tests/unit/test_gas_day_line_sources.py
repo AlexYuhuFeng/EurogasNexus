@@ -22,9 +22,9 @@ def _order(order_id: str, provider: str) -> SimpleNamespace:
         venue="ICE Endex", account_label="Desk", contract_code="NBP BOW")
 
 
-def _inputs(*legs: PositionLeg, orders=()) -> SimpleNamespace:
+def _inputs(*legs: PositionLeg, orders=(), kinds=None) -> SimpleNamespace:
     return SimpleNamespace(legs=list(legs), orders=list(orders), contracts=[],
-                           captured_counterparties={})
+                           captured_counterparties={}, captured_kinds=kinds or {})
 
 
 def _leg(reference: str, source: str, kind: str = "physical", mwh: float = 1000.0):
@@ -47,3 +47,16 @@ def test_a_captured_physical_deal_is_one_trade_line_and_counts_once_in_the_net()
     lines = [line for _, line in (*contracts, *trades)]
     hub = balance_for(lines, [])["NBP"]
     assert round(hub.net_mwh, 1) == 500.0 + 1000.0 - 200.0
+
+
+def test_a_captured_deal_classed_financial_is_not_a_gas_day_line():
+    """A cash-settled swap moves no gas: it showed as a daily physical line under Trades (T18)."""
+
+    inputs = _inputs(
+        _leg("CAP-PHYS", "capture"),
+        _leg("CAP-SWAP", "capture", kind="financial"),
+        orders=[_order("CAP-PHYS", "DEAL_CAPTURE"), _order("CAP-SWAP", "DEAL_CAPTURE")],
+        kinds={"CAP-PHYS": "physical", "CAP-SWAP": "financial"},
+    )
+    trades = trade_lines(inputs, [DAY], date(2026, 11, 20))
+    assert [line.ref for _, line in trades] == ["trade:CAP-PHYS"]

@@ -874,8 +874,11 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             trader="demo.trader",
             display_name="NBP desk trader",
             book_ids=["demo-uk-nbp"],
-            hubs=["NBP"],
-            max_net_mwh_per_month=140_000,
+            # The UK desk buys continental gas for delivery at NBP (the Kestrel UK leg buys at
+            # TTF): TTF is inside its mandate, so the first look shows one breach (Rhinmark's
+            # credit line) and one watch (Nordvik), not a hub breach (Operations review 25).
+            hubs=["NBP", "TTF"],
+            max_net_mwh_per_month=160_000,
             max_tenor_months=24,
             physical_allowed=True,
             financial_allowed=True,
@@ -895,7 +898,9 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             # The continental desk may place its TTF gas at the neighbouring hubs, so a
             # locational opportunity out of TTF passes the mandate's hub check.
             hubs=["TTF", "THE", "ZTP", "PEG"],
-            max_net_mwh_per_month=60_000,
+            # Room for the Operations cargo (9.6 GWh sent out over four days, whichever month
+            # they fall in) on top of the desk's largest month, so the size stays below watch.
+            max_net_mwh_per_month=90_000,
             max_tenor_months=12,
             physical_allowed=True,
             financial_allowed=True,
