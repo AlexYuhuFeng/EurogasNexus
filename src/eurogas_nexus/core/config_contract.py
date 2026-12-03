@@ -379,6 +379,50 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         required_when="never (optional native acceleration; ADR Decision 43)",
     ),
     ConfigVar(
+        name="EUROGAS_NEXUS_NUMERIC_THREADS",
+        scope="OPERATOR",
+        purpose=(
+            "Threads each process lets NumPy's BLAS, OpenMP and the HiGHS solver use "
+            "(a whole number, at least 1)."
+        ),
+        default="1",
+        sensitivity="public",
+        example="1",
+        notes=(
+            "Sets OPENBLAS_NUM_THREADS, OMP_NUM_THREADS, MKL_NUM_THREADS, NUMEXPR_NUM_THREADS "
+            "and VECLIB_MAXIMUM_THREADS at package import unless they are set, and the HiGHS "
+            "threads option; an invalid value falls back to 1 with a warning",
+            "1 on the desk's one PC: with several threads per operation a risk read stalls "
+            "under load (docs/operations/API_SERVING_AND_SHARED_CACHE.md, Numerical threads)",
+        ),
+    ),
+    ConfigVar(
+        name="OPENBLAS_NUM_THREADS",
+        scope="OPERATOR",
+        purpose="Threads of NumPy's BLAS (OpenBLAS), read once when NumPy loads.",
+        default="1",
+        example="1",
+        emitted_only=True,
+        notes=(
+            "Unset: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS; set it only to give "
+            "BLAS a different count",
+            "The images and the small-desk compose set it to 1 for any process that loads "
+            "NumPy before the package; raise it together with EUROGAS_NEXUS_NUMERIC_THREADS",
+        ),
+    ),
+    ConfigVar(
+        name="OMP_NUM_THREADS",
+        scope="OPERATOR",
+        purpose="Threads of OpenMP-parallel native code, read once when it loads.",
+        default="1",
+        example="1",
+        emitted_only=True,
+        notes=(
+            "Unset: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS; the images and the "
+            "small-desk compose set it to 1",
+        ),
+    ),
+    ConfigVar(
         name="UVICORN_WORKERS",
         scope="OPERATOR",
         purpose="API processes per server (read by uvicorn); more than one needs the shared cache.",

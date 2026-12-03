@@ -50,10 +50,17 @@ RUN python -m pip wheel --no-deps --no-build-isolation . --wheel-dir /wheels
 # --- Stage 3: runtime -------------------------------------------------------------------
 FROM python:3.11-alpine@sha256:03c8e956bf1eee7763faf3a9fbb24b3ff9c0496cc2dbc5bcb0d6ac1f6268a287
 
+# One thread per process for NumPy's BLAS, OpenMP and HiGHS: several threads per operation
+# stall a risk read when the machine is busy (docs/operations/API_SERVING_AND_SHARED_CACHE.md,
+# "Numerical threads"). The library variables are set here too, for a process that loads NumPy
+# before the package; raise all three together on a server with cores to spare.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PORT=8080
+    PORT=8080 \
+    EUROGAS_NEXUS_NUMERIC_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1
 
 RUN addgroup -S eurogas \
     && adduser -S -G eurogas -h /home/eurogas eurogas

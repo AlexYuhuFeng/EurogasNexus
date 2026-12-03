@@ -75,6 +75,55 @@ Every API statement is cancelled after 30 seconds (`EUROGAS_NEXUS_DB_STATEMENT_T
 `0` switches it off). The workers and migrations, which read the same environment file, are not
 affected.
 
+## Numerical threads
+
+`EUROGAS_NEXUS_NUMERIC_THREADS` (default `1`) is the number of threads each process lets its
+numerical libraries use: NumPy's BLAS (OpenBLAS in the shipped images), OpenMP, and the HiGHS
+solver. It is one setting for all of them:
+
+* At package import, before any module loads NumPy, the package sets `OPENBLAS_NUM_THREADS`,
+  `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` to it,
+  each only if it is not already set: a library variable set explicitly wins. These libraries
+  read their variable once, when they load; changing it in a running process has no effect.
+* A HiGHS model passes `threads` from `eurogas_nexus.core.numeric_threads.highs_threads()` (the
+  LNG fleet MILP does). HiGHS keeps one task scheduler per process, sized by the first solve,
+  and refuses a later model that asks for a different count; `highs_threads()` therefore starts
+  that scheduler with the configured count on its first call, so a model that passes no count
+  then runs on it too. If a model that passes no count solved first, the scheduler has one
+  thread per core: `highs_threads()` then returns 0 (use the running scheduler) and logs that
+  the cap could not apply in that process.
+* An invalid value (not a whole number, or below 1) falls back to 1 with a warning.
+
+The images (`Dockerfile`, `deploy/runtime/Dockerfile.api`) and the small-desk compose set the
+setting and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS` to 1, the library variables for any
+process that loads NumPy before the package. On a server with cores to spare for one heavy
+computation, raise all three together.
+
+Why 1: one process has several request threads plus the scheduler, the market-event listener
+and PostgreSQL beside it on the same cores. With one BLAS thread per core, every matrix
+operation of every request competes for all of them. The desk review of 2026-12-03 measured a
+519 x 90 SVD of the full-curve VaR at 3-4 ms single-threaded and 200-1,936 ms with 4 BLAS
+threads while the test suite ran.
+
+Before and after (2026-12-03, 4-core development container shared with other work, Python
+3.11, NumPy 2.4 with OpenBLAS 0.3.31, HiGHS 1.16). Each figure is a fresh process per round;
+the first call of each workload in a process is discarded. "Under load" is
+`python -m pytest -q -n 3 tests/unit` running at the same time, as in the review. Storage: a
+365-day HiGHS dispatch (`optimize_storage_dispatch`). Risk: `compute_full_curve_var`, 90 monthly
+tenors x 520 days, EWMA on (includes the PCA's SVD). Before: 4 threads (BLAS, OpenMP, and
+HiGHS's default of one per core). After: 1, with HiGHS's scheduler started by `highs_threads()`.
+
+| Workload | Machine | 4 threads: median / max | 1 thread: median / max | Runs each |
+| --- | --- | --- | --- | --- |
+| Storage dispatch, 365 days | quiet | 4.7 / 7.4 ms | 4.4 / 5.1 ms | 15 |
+| Storage dispatch, 365 days | under load | 8.7 / 19.0 ms | 4.6 / 14.3 ms | 100 |
+| Full-curve VaR, 90 x 520, EWMA | quiet | 30 / 38 ms | 24 / 27 ms | 15 |
+| Full-curve VaR, 90 x 520, EWMA | under load | 248 / 1,535 ms | 25 / 51 ms | 100 |
+
+The figures are identical either way (dispatch objective and VaR to the last digit). Reproduce:
+the two configurations differ only in `EUROGAS_NEXUS_NUMERIC_THREADS` (4 or 1), with no library
+variable set, in a fresh process each.
+
 ## What to watch
 
 `GET /metrics` (for Prometheus, [MONITORING.md](MONITORING.md)) or `GET /api/runtime/metrics`

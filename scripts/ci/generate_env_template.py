@@ -87,6 +87,14 @@ SECTIONS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "Numerical threads (BLAS, OpenMP, HiGHS)",
+        (
+            "EUROGAS_NEXUS_NUMERIC_THREADS",
+            "OPENBLAS_NUM_THREADS",
+            "OMP_NUM_THREADS",
+        ),
+    ),
+    (
         "Hosted test/demo server (root Dockerfile only)",
         (
             "EUROGAS_NEXUS_WEB_CLIENT_DIR",

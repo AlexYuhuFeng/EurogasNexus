@@ -29,6 +29,7 @@ from typing import Any
 
 import highspy
 
+from eurogas_nexus.core.numeric_threads import highs_threads
 from eurogas_nexus.domain.ontology.quantity import UNITS
 
 #: Single units-authority conversion (1 MMBtu -> MWh, International Table BTU).
@@ -572,6 +573,7 @@ def optimize_lng_fleet_milp(
 
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", highs_threads())
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
     h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
     if n_bin > 0:
