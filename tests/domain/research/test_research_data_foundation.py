@@ -345,13 +345,25 @@ def test_resampling_has_bounded_carry_forward_and_no_global_ffill() -> None:
         missing_data_policy=MissingDataPolicy.DROP,
     )
 
+    # The gap at 07:00 is filled from the last observation (06:45), never from the
+    # gap marker's own placeholder value, and the age runs from that observation.
+    recent = ResampledValue(
+        timestamp=base + timedelta(minutes=45), value=10.5, is_observed=True
+    )
     carried = bounded_resample(
-        [observed, missing], [base + timedelta(hours=1, minutes=15)], policy
+        [observed, recent, missing], [base + timedelta(hours=1, minutes=15)], policy
     )
     assert carried[0] is not None
+    assert carried[0].value == 10.5
     assert carried[0].is_imputed is True
     assert carried[0].quality_state == "FORWARD_FILLED"
-    assert carried[0].source_age_seconds == 900.0
+    assert carried[0].source_age_seconds == 1800.0
+
+    # The only observation is 75 min old, beyond the 30 min bound: nothing to carry.
+    beyond_bound = bounded_resample(
+        [observed, missing], [base + timedelta(hours=1, minutes=15)], policy
+    )
+    assert beyond_bound[0] is None
 
     too_stale = bounded_resample([observed], [base + timedelta(hours=2)], policy)
     assert too_stale[0] is None
@@ -648,27 +660,43 @@ def test_build_dataset_records_bounded_carry_forward(tmp_path) -> None:
     )
     target = _target()
     spec = _spec(features=[feature], targets=[target])
+    # Observations at 23:30, then gap markers at 00:00 whose placeholder values (0.0)
+    # must never reach a feature: the gaps are filled from the 23:30 observations.
     records = [
+        _record(
+            "nbp-2330",
+            "market.price.NBP.DAY_AHEAD",
+            datetime(2025, 12, 31, 23, 30, tzinfo=UTC),
+            available_at=datetime(2025, 12, 31, 23, 30, tzinfo=UTC),
+            value=20.0,
+        ),
+        _record(
+            "ttf-2330",
+            "market.price.TTF.DAY_AHEAD",
+            datetime(2025, 12, 31, 23, 30, tzinfo=UTC),
+            available_at=datetime(2025, 12, 31, 23, 30, tzinfo=UTC),
+            value=18.0,
+        ),
         _record(
             "nbp-00",
             "market.price.NBP.DAY_AHEAD",
             _dt(2026, 1, 1, 0),
             available_at=_dt(2026, 1, 1, 0),
-            value=20.0,
+            value=0.0,
         ).model_copy(update={"is_observed": False, "quality_state": "MISSING"}),
         _record(
             "ttf-00",
             "market.price.TTF.DAY_AHEAD",
             _dt(2026, 1, 1, 0),
             available_at=_dt(2026, 1, 1, 0),
-            value=18.0,
+            value=0.0,
         ).model_copy(update={"is_observed": False, "quality_state": "MISSING"}),
     ]
     policy = ResamplingPolicy(
         semantic_type="market_price",
         carry_forward_policy=MissingDataPolicy.CARRY_FORWARD,
         missing_data_policy=MissingDataPolicy.CARRY_FORWARD,
-        maximum_carry_seconds=3600,
+        maximum_carry_seconds=7200,
     )
 
     result = build_dataset(
