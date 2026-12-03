@@ -15,10 +15,9 @@ from eurogas_nexus.application.research.duckdb_olap import (
 from eurogas_nexus.compute_kernel import (
     boil_off_delivered_fast,
     ewma_scale_matrix_fast,
-    kernel_backend,
-    reset_kernel_cache,
     tail_risk_fast,
 )
+from tests.support.rust_kernel import active_kernel_backend
 
 
 def test_duckdb_olap_multi_year_spreads_seasonal_quantiles_corr_and_parquet(
@@ -83,9 +82,10 @@ def test_duckdb_olap_multi_year_spreads_seasonal_quantiles_corr_and_parquet(
 
 
 def test_rust_compute_kernel_bit_parity_with_numpy_fallback() -> None:
-    reset_kernel_cache()
-    backend = kernel_backend()
-    assert backend in {"rust_cdylib", "numpy"}
+    # Without a built library both sides below are NumPy. The CI job that builds the crate sets
+    # EUROGAS_EXPECT_RUST_KERNEL=1, and then this fails unless the Rust library is loaded.
+    # More parity cases, shaped as the engines call them: test_rust_compute_kernel_parity.py.
+    active_kernel_backend()
 
     rng = np.random.default_rng(99)
     moves = np.vstack(

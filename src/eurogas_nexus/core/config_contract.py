@@ -1869,6 +1869,15 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         scope="TEST_ONLY",
         purpose="Acknowledge the payment-terms PostgreSQL integration test.",
     ),
+    ConfigVar(
+        name="EUROGAS_EXPECT_RUST_KERNEL",
+        scope="TEST_ONLY",
+        purpose=(
+            "Set to 1 by the CI job that builds crates/eurogas-compute: a kernel parity "
+            "test then fails unless the Rust library is the loaded backend "
+            "(tests/support/rust_kernel.py)."
+        ),
+    ),
 )
 
 CONFIG_VARS_BY_NAME: dict[str, ConfigVar] = {var.name: var for var in CONFIG_VARS}

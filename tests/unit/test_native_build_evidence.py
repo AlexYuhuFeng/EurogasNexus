@@ -337,7 +337,17 @@ def test_native_callers_delegate_to_the_single_reusable_workflow(caller: Path) -
             assert set(other["strategy"]["matrix"]) == {"include"}, name
         else:
             assert "strategy" not in other, name
-        commands = "\n".join(step.get("run", "") for step in other.get("steps", []))
+        steps = other.get("steps", [])
+        if name == "rust-compute-kernel":
+            # The one cargo build in the caller is the zero-crate compute kernel, never the
+            # desktop crate: every cargo step runs in crates/eurogas-compute.
+            cargo = [step for step in steps if str(step.get("run", "")).startswith("cargo ")]
+            assert cargo, name
+            assert all(
+                step.get("working-directory") == "crates/eurogas-compute" for step in cargo
+            ), name
+            steps = [step for step in steps if step not in cargo]
+        commands = "\n".join(step.get("run", "") for step in steps)
         assert "cargo build" not in commands, name
         assert "cargo check" not in commands, name
         assert "--bundles" not in commands, name
