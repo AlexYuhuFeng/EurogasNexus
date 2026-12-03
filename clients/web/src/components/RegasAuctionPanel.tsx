@@ -17,6 +17,7 @@
  * Rule 8: nothing here bids, orders or nominates. "Prepare hedge orders" is disabled with its
  * note; a trader acts in the execution tool and on the terminal's platform.
  */
+import { deskDatesIn, deskDay } from "@/app/time/timeFormat";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "@/api/client";
@@ -306,6 +307,13 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
       </header>
 
       <section className="trader-panel regas-answer" aria-label={t("regas.answer.title")} data-regas-answer={answer.state}>
+        {answer.hand_price_far_from_live ? (
+          <ul className="trader-degraded" data-regas-hand-far="" role="status">
+            {(answer.hand_price_checks ?? []).filter((check) => check.far).map((check) => (
+              <li key={check.key}>{t("regas.hand_far", { hub: check.hub, day: deskDatesIn(check.day), hand: shownDecimal(check.hand_per_mwh, language, 3), live: shownDecimal(check.live_per_mwh, language, 3), gap: check.gap_pct, currency: answer.currency })}</li>
+            ))}
+          </ul>
+        ) : null}
         {answer.computed ? (
           <>
           <div className="regas-figures">
@@ -539,7 +547,23 @@ function CostLines({ lines, t, language, editable, busy, onSave }: { lines: Rega
   const [editing, setEditing] = useState<{ key: string; value: string; link: string } | null>(null);
   const columns = useMemo<DataGridColumn<RegasCostLineDTO>[]>(() => [
     { id: "line", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => t(`regas.cost.${row.key}`, { defaultValue: row.label }) },
-    { id: "value", header: t("regas.col.value"), type: "number", value: (row) => Number(row.value ?? NaN), render: (row) => (row.held ? <>{shownDecimal(row.value, language, row.basis === "per_slot" ? 0 : 3)} <small className="ds-grid-unit">{t(`regas.basis.${row.basis}`)}</small></> : <span className="trader-degraded">{t("regas.not_held")}</span>) },
+    {
+      id: "value",
+      header: t("regas.col.value"),
+      type: "number",
+      value: (row) => Number(row.value ?? NaN),
+      // A computed line's value is what it comes to per MWh, said so; never read as an entered rate.
+      render: (row) =>
+        row.held ? (
+          <span data-value-is={row.value_is ?? "entered"}>
+            {shownDecimal(row.value, language, row.basis === "per_slot" ? 0 : 3)}{" "}
+            <small className="ds-grid-unit">{row.value_is === "computed_per_mwh" ? t("regas.value_is.computed_per_mwh") : t(`regas.basis.${row.basis}`)}</small>
+          </span>
+        ) : (
+          <span className="trader-degraded">{t("regas.not_held")}</span>
+        ),
+      cellTitle: (row) => (row.computed_from ? t("regas.computed_from", { rate: row.computed_from.rate_pct ?? "–", days: row.computed_from.days_tied, count: row.computed_from.day_count, on: row.computed_from.on ?? "–" }) : undefined),
+    },
     { id: "total", header: t("regas.col.total"), type: "number", value: (row) => Number(row.total ?? NaN), format: (_v, row) => shownDecimal(row.total, language, 0) },
     { id: "bearer", header: t("regas.col.bearer"), value: (row) => row.bearer ?? "desk", render: (row) => (row.bearer ? t(`regas.bearer.${row.bearer}`) : t("regas.bearer.desk")), priority: "secondary" },
     {
@@ -549,7 +573,7 @@ function CostLines({ lines, t, language, editable, busy, onSave }: { lines: Rega
       cellTitle: (row) => row.source,
       render: (row) => (
         <span data-origin={row.origin}>
-          {row.origin === "hand" ? t("regas.origin.hand", { who: row.entered_by ?? "", at: (row.entered_at ?? "").slice(0, 10) }) : t(`regas.origin.${row.origin}`)}
+          {row.origin === "hand" ? t("regas.origin.hand", { who: row.entered_by ?? "", at: row.entered_at ? deskDay(row.entered_at.slice(0, 10)) : "" }) : t(`regas.origin.${row.origin}`)}
           {row.link ? <> · <a href={row.link} target="_blank" rel="noreferrer">{t("regas.tariff_link")}</a></> : null}
         </span>
       ),

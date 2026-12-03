@@ -53,7 +53,7 @@ export interface DeskLineFigure {
 export interface DeskLine {
   pnl: DeskLineFigure[];
   /** The tightest limit, labelled by what the server says it is (a credit line or a mandate). */
-  mandate: (DeskLineFigure & { name: string; kind: "credit" | "mandate"; breach: boolean; breaches: number }) | null;
+  mandate: (DeskLineFigure & { name: string; kind: "credit" | "mandate"; limitKind: string; valuedAt: string | null; breach: boolean; breaches: number }) | null;
   position: (DeskLineFigure & { contract: string; selected: boolean; hubs: { hub: string; value: number | null; unit: string | null }[] }) | null;
 }
 
@@ -89,6 +89,8 @@ export function deskLine(
     ? {
         name: limit.name,
         kind: limit.kind === "credit" ? ("credit" as const) : ("mandate" as const),
+        limitKind: limit.limit_kind ?? (limit.kind === "credit" ? "credit_line" : "mandate"),
+        valuedAt: limit.valued_at ?? null,
         value: limit.utilisation_pct,
         unit: "%",
         breach: limit.status === "breach" || (limit.counts?.breach ?? 0) > 0,

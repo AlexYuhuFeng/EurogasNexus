@@ -90,7 +90,7 @@ export interface StripTodayFacts {
    * percentage for the same line, so strip, desk line and Limits agree; an alert's evidence is
    * the figure when it fired.
    */
-  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number } | null;
+  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number; limitKind?: string | null; valuedAt?: string | null } | null;
   /** Day P&L change summed over hubs, when every hub has one in the same unit. */
   dayPnl: { value: number; unit: string } | null;
   simulated: boolean;
@@ -552,7 +552,12 @@ function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boole
   const name = String((credit ? facts.counterparty : facts.name || facts.trader) ?? "");
   const status = String(facts.status ?? alert.severity);
   const fired = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
-  const used = live && live.kind === (credit ? "credit" : "mandate") && live.name === name ? live.pct : fired;
+  const same = Boolean(live && live.kind === (credit ? "credit" : "mandate") && live.name === name);
+  const used = same && live ? live.pct : fired;
+  // What the limit is and what it is valued at, as the server names them (stage 1 carry-over):
+  // the alert's own evidence, else Today's figure for the same line, else the server's defaults.
+  const limitKind = String(facts.limit_kind ?? (same ? live?.limitKind : null) ?? (credit ? "credit_line" : "mandate"));
+  const valuedAt = (facts.valued_at ?? (same ? live?.valuedAt : null) ?? null) as string | null;
   const books = stringList(facts.book_ids);
   const id = credit ? String(facts.counterparty_id ?? alert.entity_id) : String(facts.mandate_id ?? alert.entity_id);
   // A mandate is breached by a rule (a hub, a tenor, a product), not only by size: say which,
@@ -572,7 +577,7 @@ function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boole
         },
     magnitude: used,
     unit: used !== null ? "%" : null,
-    comparison: used !== null && !ruleBreach ? { key: "strip.comparison.used", values: { pct: round(used) } } : null,
+    comparison: used !== null && !ruleBreach ? { key: valuedAt ? "strip.comparison.used_limit_valued" : "strip.comparison.used_limit", values: { pct: round(used), limit_kind: limitKind, valued_at: valuedAt ?? "" } } : null,
     affects: { hubs: stringList(facts.hubs), zones: [], books, contracts: [] },
     occurredAt: iso(becameMs),
     // The register the figure comes from; the alert's own reference stays for the Inspector.
@@ -1255,7 +1260,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
   return {
     bookHubs: hubs.map((row) => row.hub.toUpperCase()),
     limitCounts: counts ? { breach: counts.breach, watch: counts.watch } : null,
-    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct } : null,
+    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct, limitKind: tightest.limit_kind ?? null, valuedAt: tightest.valued_at ?? null } : null,
     dayPnl,
     simulated: Boolean(today.simulated),
   };

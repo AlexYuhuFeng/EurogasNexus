@@ -138,13 +138,20 @@ test("B13: 'Use organisation default (X)' names the organisation's value, never 
 
 test("B6/B7: one unit per figure; the drawer reads before it says no source; the order button says why", () => {
   const screen = source("components/opportunities/OpportunitiesScreen.tsx");
-  assert.ok(screen.includes('figure={rowFigure(row)} unit=""'), "the hedge gap's figure carries its own unit");
+  // The figure carries its own unit; the slot after it holds only the span a grouped total covers.
+  assert.ok(screen.includes("figure={rowFigure(row)} unit={spanText(row, t)}"), "the hedge gap's figure carries its own unit");
+  for (const key of ["opp.worth.over_one", "opp.worth.over_other", "opp.worth.over_count_one", "opp.worth.over_count_other"]) {
+    assert.doesNotMatch(en[key], /MWh|th\/d|GBP|EUR/, key);
+  }
   assert.ok(screen.includes('data-contract-figures="reading"'));
   assert.ok(screen.includes('t("opp.drawer.no_execution_tool")'));
   assert.equal(en["opp.drawer.no_execution_tool"], "No execution tool connected");
   const detail = source("components/TraderDetail.tsx");
   assert.ok(detail.includes('inMcm ? "mcm/d" : "GWh/d"'), "Norway to GB in mcm/d as on the board");
-  assert.ok(detail.includes('row.simulated ? "flows_sim" : "ENTSOG"'), "a simulated series never names ENTSOG");
+  // The source is the server's own label (stage 2): a simulated series says so, and no operator is
+  // named that the server did not name.
+  assert.ok(detail.includes('row.source_label ?? row.sources?.[0] ?? (row.simulated ? "flows_sim" : null)'), "a simulated series never names ENTSOG");
+  assert.doesNotMatch(detail, /"ENTSOG"/, "no fixed operator name");
   assert.ok(detail.includes("frontWhenEmpty"), "a prompt day without history shows its front month");
 });
 

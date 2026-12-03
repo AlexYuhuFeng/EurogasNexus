@@ -68,6 +68,12 @@ function errorText(error: unknown): string | null {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What the limit is and what it is valued at, in words: "credit line, at settlement". */
+function limitBasisText(limitKind: string | undefined, valuedAt: string | null | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const kind = t(`strip.limit_kind.${limitKind ?? "mandate"}`, { defaultValue: (limitKind ?? "mandate").replace(/_/g, " ") });
+  return valuedAt ? t("deskline.limit_valued", { kind, valued_at: t(`strip.valued_at.${valuedAt}`, { defaultValue: valuedAt }) }) : kind;
+}
+
 export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: boolean; onOpenBook: (task: "position" | "limits") => void }) {
   const desk = useDeskToday(enabled);
   const selectedKey = useDeskSelection((state) => state.contractKey);
@@ -134,6 +140,7 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
         {shown.mandate ? (
           <span className="desk-line-value" data-simulated={shown.mandate.simulated ? "true" : undefined}>
             <span className="num">{figureText(shown.mandate, "pct")}</span> <span className="nx-quiet">{shown.mandate.name}</span>
+            <span className="nx-quiet" data-limit-basis={shown.mandate.limitKind}> · {limitBasisText(shown.mandate.limitKind, shown.mandate.valuedAt, t)}</span>
             {shown.mandate.breaches > 1 ? <span className="nx-quiet"> · {t("deskline.breaches", { count: shown.mandate.breaches })}</span> : null}
             {shown.mandate.simulated ? <SimTag t={t} /> : null}
           </span>

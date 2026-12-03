@@ -375,6 +375,9 @@ export interface SpreadFigure {
   /** GBP per EUR implied by that factor (the rate shown on demand). */
   gbpPerEur: number | null;
   closeDay: string | null;
+  /** The server's sign ("NBP minus TTF") and the legs' price basis (one price now, or closes). */
+  sign: string | null;
+  priceBasis: "one_price" | "close" | null;
   simulated: boolean;
   /** What the transport is made of (EUR/MWh): capacity and flow charges, for the title. */
   capacity: number | null;
@@ -407,6 +410,8 @@ export function spreadFigure(tenor: BoardTenorDTO): SpreadFigure {
     // p/th per EUR/MWh = GBP/EUR × 100 ÷ (th per MWh); so GBP/EUR = factor × th-per-MWh ÷ 100.
     gbpPerEur: factor !== null ? (factor * THERMS_PER_MWH) / 100 : null,
     closeDay: tenor.close_day ?? null,
+    sign: tenor.sign ?? null,
+    priceBasis: tenor.price_basis ?? null,
     simulated: Boolean(tenor.simulated),
     capacity: tenor.route?.marginal?.capacity ?? null,
     flow: tenor.route?.marginal?.holder ?? null,

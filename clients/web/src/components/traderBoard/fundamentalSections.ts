@@ -135,7 +135,7 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
       value: gb(norwayGb?.flow_day_gwh_d ?? null),
       unit: gbUnit,
       asOf: norwayGb?.as_of ?? null,
-      source: norwayGb ? "ENTSOG" : null,
+      source: norwayGb ? flowSource(norwayGb) : null,
       simulated: Boolean(norwayGb?.simulated),
       empty: norwayGb ? null : t("board.fund.flow_missing"),
       select: { kind: "flow", key: "norway_gb" },
@@ -146,7 +146,7 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
       value: norwayEu?.flow_day_gwh_d ?? null,
       unit: "GWh/d",
       asOf: norwayEu?.as_of ?? null,
-      source: norwayEu ? "ENTSOG" : null,
+      source: norwayEu ? flowSource(norwayEu) : null,
       simulated: Boolean(norwayEu?.simulated),
       empty: norwayEu ? null : t("board.fund.flow_missing"),
       select: { kind: "flow", key: "norway_eu" },
@@ -229,4 +229,9 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
     { key: "outages", title: t("board.fund.outages"), lines: outages },
     { key: "weather", title: t("board.fund.weather"), lines: weather },
   ];
+}
+
+/** The source a flow total was read from, as the server names it (never a name it did not come from). */
+function flowSource(row: { simulated?: boolean; sources?: string[]; source_label?: string }): string | null {
+  return row.source_label ?? row.sources?.[0] ?? (row.simulated ? "flows_sim" : null);
 }

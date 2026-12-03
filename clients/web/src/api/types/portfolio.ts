@@ -769,6 +769,10 @@ export interface TodayKeyFiguresRowDTO {
   tightest_limit:
     | (TodayFigureDTO & {
         kind: "credit" | "mandate";
+        /** What the limit is (credit_line, mandate, position_limit), as the server names it. */
+        limit_kind?: string;
+        /** What the exposure against it is valued at (credit: "settlement"); mandates: none. */
+        valued_at?: string | null;
         name: string;
         status: string;
         utilisation_pct: number;
@@ -905,11 +909,22 @@ export interface OpportunityGroupMemberDTO {
   expires_at_utc: string;
 }
 
+/** The span a group's totals add up over: how many delivery periods, the first and the last. */
+export interface OpportunitySpanDTO {
+  periods: number;
+  first_period: string | null;
+  first_period_start?: string | null;
+  last_period: string | null;
+  last_period_start?: string | null;
+  basis?: string;
+}
+
 export interface OpportunityGroupDTO {
   count: number;
   members: OpportunityGroupMemberDTO[];
   total_value: { amount: string | null; currency: string } | null;
-  total_volume: { value: string | null; unit: string } | null;
+  total_volume: { value: string | null; unit: string; over?: OpportunitySpanDTO } | null;
+  span?: OpportunitySpanDTO;
 }
 
 export interface OpportunityBucketDTO {
@@ -1272,6 +1287,9 @@ export interface CapacityContractDTO {
 export interface PositionLadderRowDTO {
   hub: string;
   month: string;
+  /** When the price that marked the row was taken, and its kind (live_tick, settlement...). */
+  mark_as_of_utc?: string | null;
+  mark_kind?: string | null;
   physical_mwh: number;
   financial_mwh: number;
   /** Net volume: physical plus financial MWh. */
@@ -1495,6 +1513,9 @@ export interface TradingBookDTO {
 /** Exposure to one counterparty against its approved credit line. */
 export interface CreditExposureRowDTO {
   counterparty_id: string;
+  /** What the limit is ("credit_line") and what the exposure is valued at ("settlement"). */
+  limit_kind?: string;
+  valued_at?: string | null;
   counterparty: string;
   legal_entity: string | null;
   rating: string | null;
@@ -1526,6 +1547,8 @@ export interface CreditExposureRowDTO {
 /** One trader's open positions against their mandate. */
 export interface MandateUsageRowDTO {
   mandate_id: string;
+  /** What the limit is ("mandate"), as the server names it. */
+  limit_kind?: string;
   trader: string;
   name: string;
   books: string;
@@ -1814,8 +1837,17 @@ export interface CapturedPositionDTO {
   warnings: string[];
 }
 
+/** What a ladder column holds, as the server states it (unit, the period it is per, its basis). */
+export interface LadderColumnDTO {
+  unit: string;
+  per: string;
+  basis: string;
+}
+
 export interface PositionLadderDTO {
   rows: PositionLadderRowDTO[];
+  /** Each volume column's unit and basis (physical_mwh, financial_mwh, net_mwh...). */
+  columns?: Record<string, LadderColumnDTO>;
   /** "desk estimate, before ETRM close" while captured deals of an open day are in it. */
   estimate_label?: string | null;
   /** The captured deals in it, exact, in desk units (newer servers). */
