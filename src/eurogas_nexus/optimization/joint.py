@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from eurogas_nexus.domain.economics.financing import simple_interest
-from eurogas_nexus.optimization.circulation import Arc, solve_circulation
+from eurogas_nexus.optimization.circulation import MAX_ARCS, MAX_NODES, Arc, solve_circulation
 
 
 class StrictModel(BaseModel):
@@ -104,7 +104,38 @@ class JointRequest(StrictModel):
                 <= store.maximum_mwh
             ):
                 raise ValueError("terminal inventory outside bounds")
+        arcs, nodes = self.network_size()
+        if arcs > MAX_ARCS or nodes > MAX_NODES:
+            # Refused here, at submission, rather than by the solver inside a queued run.
+            raise ValueError(
+                f"joint network has {arcs} arcs and {nodes} nodes; the solver takes at most "
+                f"{MAX_ARCS} arcs and {MAX_NODES} nodes"
+            )
         return self
+
+    def network_size(self) -> tuple[int, int]:
+        """Arcs and nodes :func:`optimize_joint` will build for this request."""
+
+        n_days = len(self.days)
+        arcs = (
+            len(self.supplies)
+            + len(self.sales)
+            + len(self.transports) * n_days
+            + len(self.stores) * (4 * n_days + 2)
+            + 1
+        )
+        hubs = {(row.day, row.node) for row in (*self.supplies, *self.sales)}
+        hubs |= {
+            (day, node)
+            for edge in self.transports
+            for day in self.days
+            for node in (edge.source, edge.target)
+        }
+        hubs |= {(day, store.node) for store in self.stores for day in self.days}
+        # source and sink, each hub, and per store n_days + 1 inventory states and n_days
+        # "before" nodes.
+        nodes = 2 + len(hubs) + len(self.stores) * (2 * n_days + 1)
+        return arcs, nodes
 
 
 def optimize_joint(payload: JointRequest, checkpoint: Callable[[], None] = lambda: None) -> dict:

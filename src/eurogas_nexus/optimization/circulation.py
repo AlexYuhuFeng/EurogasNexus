@@ -13,6 +13,9 @@ from dataclasses import dataclass
 
 EPS = 1e-9
 VERSION = "bounded-circulation/1"
+#: The largest network one solve accepts (the cycle-cancelling loop is O(nodes x arcs)).
+MAX_ARCS = 2048
+MAX_NODES = 512
 
 
 @dataclass(frozen=True)
@@ -26,11 +29,11 @@ class Arc:
 
 
 def solve_circulation(arcs: list[Arc], checkpoint: Callable[[], None] = lambda: None) -> dict:
-    if len(arcs) > 2048 or len({a.arc_id for a in arcs}) != len(arcs):
-        raise ValueError("arc identifiers must be unique; maximum 2048 arcs")
+    if len(arcs) > MAX_ARCS or len({a.arc_id for a in arcs}) != len(arcs):
+        raise ValueError(f"arc identifiers must be unique; maximum {MAX_ARCS} arcs")
     nodes = sorted({n for arc in arcs for n in (arc.source, arc.target)})
-    if len(nodes) > 512:
-        raise ValueError("maximum 512 nodes")
+    if len(nodes) > MAX_NODES:
+        raise ValueError(f"maximum {MAX_NODES} nodes")
     for arc in arcs:
         if (
             not all(math.isfinite(v) for v in (arc.lower, arc.upper, arc.cost))
