@@ -615,6 +615,37 @@ class LadderInputs:
     #: The captured deals in this read (``captured_position.CapturedBook``): which count,
     #: which ETRM trades they stand for, physical or financial, and whether it is an estimate.
     captured: Any = None
+    #: Reads the per-(hub, month) close history for full-curve VaR (``tenor_close_history``)
+    #: on first use of :attr:`tenor_closes`: most callers (credit, mandates, Today, alerts)
+    #: never compute VaR and do not pay for that read.
+    tenor_loader: Any = field(default=None, repr=False)
+    _tenor: Any = field(default=None, repr=False)
+
+    def _tenor_series(self) -> dict:
+        if self._tenor is None:
+            self._tenor = self.tenor_loader() if self.tenor_loader is not None else {}
+            if any(series.simulated for series in self._tenor.values()) and not any(
+                is_simulated_marks_warning(text) for text in self.warnings
+            ):
+                self.warnings.append(SIMULATED_MARKS_WARNING)
+        return self._tenor
+
+    @property
+    def tenor_closes(self) -> dict:
+        """Per ``(hub, "YYYY-MM")``: {close day: price per MWh} of that delivery month's
+        contract, one source (``tenor_close_series``); what ``ladder_report`` takes as
+        ``daily_closes_by_hub_tenor``. Read once, on first use."""
+
+        return {key: series.closes for key, series in self._tenor_series().items()}
+
+    @property
+    def tenor_close_series(self) -> dict[str, dict]:
+        """Per ``"HUB:YYYY-MM"``: which source and how many closes the curve history holds."""
+
+        return {
+            f"{hub}:{month}": series.describe()
+            for (hub, month), series in sorted(self._tenor_series().items())
+        }
 
     @property
     def estimate_label(self) -> str | None:
@@ -715,6 +746,131 @@ def hub_close_series(rows) -> dict[str, HubCloseSeries]:
             key=lambda c: (not c.simulated, len(c.closes), max(c.closes), _desc(c.source_system)),
         )
     return chosen
+
+
+def delivery_month(start, end) -> str | None:
+    """``"YYYY-MM"`` when a delivery window is exactly one calendar month, else ``None``.
+
+    The window may carry a gas-day offset in its UTC instants (a month delivered from
+    05:00 or 06:00 UTC on the 1st to the same hour on the next month's 1st): instants within
+    twelve hours of midnight count as that day. The end is the next month's first day, or the
+    month's last day for a feed that states it inclusively (as ``curve_snapshot`` reads a
+    month window). A balance-of-month, a quarter or a day is not a month.
+    """
+
+    from datetime import timedelta
+
+    if start is None or end is None:
+        return None
+    half_day = timedelta(hours=12)
+    first, last = (start + half_day).date(), (end + half_day).date()
+    if first.day != 1:
+        return None
+    after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+    if last not in (after, after - timedelta(days=1)):
+        return None
+    return f"{first.year:04d}-{first.month:02d}"
+
+
+def horizon_months(horizon_start, horizon_end) -> tuple:
+    """The first day of each calendar month from ``horizon_start``'s to ``horizon_end``'s."""
+
+    from datetime import timedelta
+
+    months = []
+    month = horizon_start.replace(day=1)
+    while month <= horizon_end:
+        months.append(month)
+        month = (month + timedelta(days=32)).replace(day=1)
+    return tuple(months)
+
+
+def tenor_close_series(rows) -> dict[tuple[str, str], HubCloseSeries]:
+    """Per ``(hub, "YYYY-MM")``, the daily closes of that delivery month's contract.
+
+    The history full-curve VaR reads (``domain.risk.curve_var``): one fixed contract per hub
+    and month, so a series never rolls. ``rows`` are ``daily_rows`` closes (time-ordered;
+    the caller has applied the simulated-price policy). Only windows of exactly one calendar
+    month count (``delivery_month``); the tenor label is not used, so the contract keeps one
+    series as its label changes from its own name to "month-ahead". The source is chosen as
+    ``hub_close_series`` chooses it: a licensed source before a simulated one, then the one
+    holding the most closes, then the newest close, then the name; two sources never mix.
+    """
+
+    from collections import defaultdict
+
+    grouped: dict[tuple[str, str, str], HubCloseSeries] = {}
+    for row in rows:
+        month = delivery_month(row.get("period_start_utc"), row.get("period_end_utc"))
+        if month is None:
+            continue
+        key = (row["hub"], month, row["source_system"])
+        series = grouped.get(key)
+        if series is None:
+            series = grouped[key] = HubCloseSeries(tenor=month, source_system=key[2])
+        series.closes[row["day"]] = row["price_mwh"]  # time-ordered: the day's last wins
+        series.simulated = series.simulated or bool(row.get("simulated"))
+        if series.as_of is None or row["observed_at_utc"] >= series.as_of:
+            series.as_of = row["observed_at_utc"]
+    by_month: dict[tuple[str, str], list[HubCloseSeries]] = defaultdict(list)
+    for (hub, month, _source), series in grouped.items():
+        by_month[(hub, month)].append(series)
+    return {
+        key: max(
+            candidates,
+            key=lambda c: (not c.simulated, len(c.closes), max(c.closes), _desc(c.source_system)),
+        )
+        for key, candidates in by_month.items()
+    }
+
+
+def held_hub_months(legs, horizon_start, horizon_end) -> set[tuple[str, str]]:
+    """The ``(hub, "YYYY-MM")`` of the horizon where any one leg has a flat-price exposure.
+
+    Leg by leg, not netted: a read that values a subset of the legs (a report section) may
+    hold a month the whole book nets to zero, and still finds its history.
+    """
+
+    from eurogas_nexus.domain.portfolio.position_ladder import build_ladder
+
+    return {
+        (row.hub, row.month)
+        for leg in legs
+        for row in build_ladder([leg], horizon_start=horizon_start, horizon_end=horizon_end)
+        if abs(row.price_exposure_mwh) > 1e-9
+    }
+
+
+def tenor_close_history(caller, today, horizon_start, horizon_end, legs=None) -> dict:
+    """``tenor_close_series`` over the same 400 days the hub series reads, for the hub-months
+    the book holds in the horizon (every month of the horizon when ``legs`` is not given).
+
+    The read is bounded in SQL by delivery window (``daily_rows(delivery_months=...)``):
+    only the contracts delivering a month the book holds, never every stored tenor (the
+    reason the hub-series read is bounded by tenor, PR #80). Nothing held, nothing read.
+    Simulated prices follow the hub series' policy: left out unless the operator runs a demo
+    with demo marks.
+    """
+
+    from datetime import date, timedelta
+
+    from eurogas_nexus.application.projections.daily_closes import daily_rows
+
+    held = None if legs is None else held_hub_months(legs, horizon_start, horizon_end)
+    if held is None:
+        months = horizon_months(horizon_start, horizon_end)
+    else:
+        months = tuple(sorted({date.fromisoformat(f"{month}-01") for _hub, month in held}))
+    if not months:
+        return {}
+    allow_simulated = demo_marks_allowed()
+    rows = [
+        row
+        for row in daily_rows(caller, today - timedelta(days=400), today, delivery_months=months)
+        if row.get("hub_resolved", True) and (allow_simulated or not row["simulated"])
+    ]
+    series = tenor_close_series(rows)
+    return series if held is None else {key: s for key, s in series.items() if key in held}
 
 
 def _desc(text: str) -> tuple[int, ...]:
@@ -993,6 +1149,9 @@ def ladder_inputs(
     except Exception:  # noqa: BLE001 - the valuation then says it is spot and undiscounted
         fx_holdings = None
     return LadderInputs(
+        tenor_loader=lambda: tenor_close_history(
+            caller, today, horizon_start, horizon_end, legs=legs
+        ),
         captured=captured,
         fx_holdings=fx_holdings,
         legs=legs,

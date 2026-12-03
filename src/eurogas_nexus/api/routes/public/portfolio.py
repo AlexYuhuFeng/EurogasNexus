@@ -11,6 +11,7 @@ Every response field of every endpoint below is unchanged.
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -189,14 +190,16 @@ def get_position_ladder(
     mark, else the monthly forward curve built from the latest entitled quotes (months,
     quarters, seasons, years) or, beyond it, the hub's latest daily close, and the warnings
     say so; ``resolved_price`` on each row names the kind, source, as-of and state. Legs in a
-    currency other than the hub's mark are left unvalued.
+    currency other than the hub's mark are left unvalued. VaR is full-curve filtered historical
+    simulation on each held month's own contract closes when every held month has a year of
+    them (``var_method`` ``fhs_full_curve_ewma``), else the flat-hub proxy (``hs_flat_hub``)
+    with ``var_method_fallback`` naming why.
     """
-
-    from datetime import UTC, datetime
 
     from eurogas_nexus.application.projections.daily_closes import in_native_unit
     from eurogas_nexus.domain.portfolio.position_ladder import ladder_horizon, ladder_report
 
+    # The module's clock (``datetime`` imported at the top), so a test can pin the day.
     today = datetime.now(UTC).date()
     # The one horizon (``ladder_horizon``) Today's book and the reports read too.
     horizon_start, horizon_end = ladder_horizon(today, months)
@@ -226,12 +229,16 @@ def get_position_ladder(
     # Quant review 2026-11-26: each month's value at the forward FX for its delivery month,
     # discounted to its payment date (``domain.portfolio.mtm_valuation``).
     valuation = inputs.valuation(reporting_currency, today)
+    # Full-curve VaR (``domain/risk/curve_var``) on each held month's own contract history,
+    # so a calendar spread gets a figure; the flat-hub method where that history is short,
+    # named in ``var_method`` and ``var_method_fallback`` (review 2026-12-03, finding 4).
     report = ladder_report(
         legs,
         horizon_start=horizon_start,
         horizon_end=horizon_end,
         marks=marks,
         daily_closes_by_hub=closes,
+        daily_closes_by_hub_tenor=inputs.tenor_closes,
         fx_by_hub=fx_by_hub,
         reporting_currency=reporting_currency,
         tenor_shocks=tenor_shocks or None,
@@ -249,6 +256,8 @@ def get_position_ladder(
         warnings.append(
             "Simulated prices are not used for marks or VaR; connect or import licensed prices."
         )
+    if report.var_method_fallback is not None:
+        warnings.append(var_fallback_sentence(report.var_method_fallback))
     payload = report.as_dict()
     for row in payload["rows"]:
         key = (row["hub"], row["month"])
@@ -285,7 +294,7 @@ def get_position_ladder(
     )
     # Which product and source each hub's VaR and freshness read (one series per hub).
     payload["close_series"] = inputs.close_series
-    payload["methods"] = _ladder_methods(payload, closes, today)
+    payload["methods"] = _ladder_methods(payload, closes, today, inputs.tenor_closes)
     payload["legs"] = {
         "physical": sum(1 for leg in legs if leg.kind == "physical"),
         "financial": sum(1 for leg in legs if leg.kind == "financial"),
@@ -385,8 +394,37 @@ def _cargo_rows(legs, horizon_start, horizon_end) -> dict[tuple[str, str], list[
     return out
 
 
-def _ladder_methods(payload: dict, closes: dict, today) -> dict:
-    """Method notes for the ladder's risk figures, keyed by the response field (NUM-05)."""
+#: ``var_method`` values of the full-curve engine (``domain/risk/curve_var``): with EWMA
+#: filtering (the ladder's default) and without.
+FULL_CURVE_METHODS = frozenset({"fhs_full_curve_ewma", "hs_full_curve"})
+
+
+def var_fallback_sentence(fallback: dict) -> str:
+    """The plain-English warning beside ``var_method_fallback`` (the field carries the code)."""
+
+    reason = fallback.get("reason")
+    if reason == "tenor_history_missing":
+        months = list(fallback.get("hub_months") or [])
+        named = ", ".join(months[:6]) + (f" and {len(months) - 6} more" if len(months) > 6 else "")
+        why = f"no close history of their own contract for {named}"
+    elif reason == "tenor_history_short":
+        why = (
+            f"the delivery months held share {fallback.get('observations')} one-day moves, "
+            f"fewer than {fallback.get('minimum')}"
+        )
+    elif reason == "fx_rate_missing":
+        why = f"no FX rate for {', '.join(fallback.get('hubs') or [])}"
+    else:
+        why = str(reason)
+    return f"Full-curve VaR not computed ({why}); VaR is the flat-hub method."
+
+
+def _ladder_methods(payload: dict, closes: dict, today, tenor_closes: dict | None = None) -> dict:
+    """Method notes for the ladder's risk figures, keyed by the response field (NUM-05).
+
+    The VaR note is the one for the method that ran (``var_method``): ``var_full_curve`` for
+    full-curve FHS, otherwise ``var_proxy`` (flat hub), with ``var_method_fallback`` beside it.
+    """
 
     from eurogas_nexus.application.limits_service import latest_close_day
     from eurogas_nexus.domain.risk.method_notes import method_note
@@ -395,9 +433,22 @@ def _ladder_methods(payload: dict, closes: dict, today) -> dict:
     held_days = [day for hub in held for day in closes.get(hub, {})]
     positions = {"positions": today.isoformat()}
     marks = {**positions, "marks": latest_close_day(closes)}
-    methods = {
-        "mark_to_market": method_note("mark_to_market", inputs_as_of=marks),
-        "var_95_1d": method_note(
+    if payload.get("var_method") in FULL_CURVE_METHODS:
+        held_months = {(row["hub"], row["month"]) for row in payload["rows"]}
+        curve_days = [
+            day for key in held_months for day in (tenor_closes or {}).get(key, {})
+        ]
+        var_note = method_note(
+            "var_full_curve",
+            inputs_as_of={
+                **positions,
+                "closes_from": min(curve_days).isoformat() if curve_days else None,
+                "closes_to": max(curve_days).isoformat() if curve_days else None,
+            },
+            params={"observations": payload["var_observations"]},
+        )
+    else:
+        var_note = method_note(
             "var_proxy",
             inputs_as_of={
                 **positions,
@@ -405,7 +456,10 @@ def _ladder_methods(payload: dict, closes: dict, today) -> dict:
                 "closes_to": max(held_days).isoformat() if held_days else None,
             },
             params={"observations": payload["var_observations"]},
-        ),
+        )
+    methods = {
+        "mark_to_market": method_note("mark_to_market", inputs_as_of=marks),
+        "var_95_1d": var_note,
         "tenor_exposure": method_note("tenor_exposure", inputs_as_of=positions),
     }
     if payload.get("scenario"):

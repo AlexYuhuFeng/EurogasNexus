@@ -1,10 +1,10 @@
 """Method notes behind the risk figures: what each figure is, includes and leaves out (NUM-05).
 
-Every risk figure the API returns (the VaR proxy, mark-to-market, tenor exposure and the tenor
-shock scenario on the position ladder; credit exposure; mandate usage; imported P&L; the
-Today read's day P&L change) carries a ``method`` object built here, so the wording a risk
-officer reviews lives in one place and a figure cannot be shown without saying what it
-leaves out. The text is English; the client translates by ``i18n`` keys
+Every risk figure the API returns (the VaR proxy or the full-curve VaR, mark-to-market,
+tenor exposure and the tenor shock scenario on the position ladder; credit exposure; mandate
+usage; imported P&L; the Today read's day P&L change) carries a ``method`` object built
+here, so the wording a risk officer reviews lives in one place and a figure cannot be shown
+without saying what it leaves out. The text is English; the client translates by ``i18n`` keys
 (``risk.method.<key>.summary`` and ``risk.method.<key>.<includes|excludes>.<item>``, en and
 zh in ``clients/web/src/i18n``). A summary may name parameters in braces (``{observations}``);
 :func:`method_note` fills them from the response, and the client's strings use the same
@@ -57,6 +57,35 @@ _NOTES: tuple[MethodNote, ...] = (
             ("optionality", "Optionality and volume flexibility in contracts"),
             ("shape_volume_credit", "Shape, volume and credit risk"),
             ("offsetting", "Hubs long in one delivery month and short in another: not computed"),
+        ),
+    ),
+    MethodNote(
+        "var_full_curve",
+        "One-day 95% filtered historical simulation over {observations} one-day changes of "
+        "the forward curve: the net open position in each hub and delivery month times the "
+        "daily change of that month's own contract, each change rescaled from that day's "
+        "volatility to today's, summed across hubs and months, and the loss at the 5th "
+        "percentile. Given only with at least 250 changes common to every month held; "
+        "otherwise the flat-hub proxy is shown and the response says why.",
+        includes=(
+            ("legs", "Physical contracts and filled screen trades in the books you can see"),
+            ("index", "Index-priced contracts by their flat-price exposure: on their index, "
+                      "not long or short the hub's flat price"),
+            ("closes", "One series per hub and delivery month: the daily closes of that "
+                       "month's own contract from one source; a missing day is a gap, never "
+                       "filled with another product"),
+            ("spreads", "Hubs long in one delivery month and short in another, valued month "
+                        "by month"),
+            ("volatility", "Each day's change scaled by today's volatility over that day's "
+                           "(exponentially weighted, decay 0.94); a gap of more than four "
+                           "days is not a scenario"),
+        ),
+        excludes=(
+            ("in_delivery", "The month in delivery: its risk is read from its contract's "
+                            "closes before delivery began"),
+            ("fx_correlation", "Moves in exchange rates: other currencies at today's rate"),
+            ("optionality", "Optionality and volume flexibility in contracts"),
+            ("shape_volume_credit", "Shape, volume and credit risk"),
         ),
     ),
     MethodNote(

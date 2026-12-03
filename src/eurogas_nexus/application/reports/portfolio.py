@@ -662,8 +662,12 @@ def _ladder(data: dict[str, Any], legs, *, start: date, end: date, fx=None, curr
         inputs.valuation(currency, data["w"]["today"])
         if currency and hasattr(inputs, "valuation") else None
     )
+    # The same VaR as the position ladder: full curve where each held month's contract has
+    # history enough, else the flat-hub method, named (``var_method``, ``var_method_fallback``).
     return ladder_report(legs, horizon_start=start, horizon_end=end, marks=inputs.marks,
-                         daily_closes_by_hub=inputs.closes, fx_by_hub=fx,
+                         daily_closes_by_hub=inputs.closes,
+                         daily_closes_by_hub_tenor=getattr(inputs, "tenor_closes", None),
+                         fx_by_hub=fx,
                          reporting_currency=currency,
                          close_contracts_by_hub=getattr(inputs, "close_contracts", None),
                          valuation=valuation)
@@ -995,10 +999,11 @@ def outlook(ctx: Ctx) -> SectionResult:
         sens,
     ))
     fx, _missing = fx_by_hub_for(set(hubs), "EUR", data["inputs"].eur_rates)
-    var, var_days = None, 0
+    var, var_days, full_curve = None, 0, False
     if fx and len(fx) == len(hubs):
         report = _ladder(data, legs, start=w["today"], end=w["next_end"], fx=fx, currency="EUR")
         var, var_days = report.var_95_1d, report.var_observations
+        full_curve = report.var_method in ("fhs_full_curve_ewma", "hs_full_curve")
     rest = bucket_rows[0]
     year_row = bucket_rows[-1]
     headline = T(
@@ -1040,7 +1045,13 @@ def outlook(ctx: Ctx) -> SectionResult:
             "exposure to its loading formula until it is sold or discharged at a hub.",
             f"以上数字未含{_num(gwh, 'GWh')} FOB LNG 船货（{names}）：在出售或于枢纽卸货前，"
             "其敞口跟随装货定价公式。"))
-    if var is not None:
+    if var is not None and full_curve:
+        bullets.append(T(f"One-day 95% value at risk of the open position: {_money(var, 'EUR')} "
+                         f"(filtered historical simulation of the forward curve over {var_days} "
+                         "days).",
+                         f"敞口一日95%风险价值：{_money(var, 'EUR')}（远期曲线{var_days}天过滤"
+                         "历史模拟）。"))
+    elif var is not None:
         bullets.append(T(f"One-day 95% value at risk of the open position: {_money(var, 'EUR')} "
                          f"(historical simulation over {var_days} days).",
                          f"敞口一日95%风险价值：{_money(var, 'EUR')}（{var_days}天历史模拟）。"))
@@ -1053,8 +1064,9 @@ def outlook(ctx: Ctx) -> SectionResult:
     result.methods.append({"key": "net_position", "title": T("Net position", "净头寸"),
                            "text": method_note("net_position")["summary"]})
     if var is not None:
-        result.methods.append({"key": "var_proxy", "title": T("Value at risk", "风险价值"),
-                               "text": method_note("var_proxy",
+        var_key = "var_full_curve" if full_curve else "var_proxy"
+        result.methods.append({"key": var_key, "title": T("Value at risk", "风险价值"),
+                               "text": method_note(var_key,
                                                    params={"observations": var_days})["summary"]})
     result.methods.append({"key": "pf_sensitivity", "title": T("Sensitivity", "敏感度"),
                            "text": T("Open MWh of the period times a one-unit rise of the hub's "
