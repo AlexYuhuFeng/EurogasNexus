@@ -109,13 +109,18 @@ pub fn tail_risk_core(pnl: &[f64]) -> (f64, f64, f64, f64) {
     let mut sorted = pnl.to_vec();
     sorted.sort_by(|a, b| a.total_cmp(b));
 
+    // The same tolerance as `curve_var.TAIL_COUNT_TOLERANCE`: 1 - 0.975 is not exact in
+    // binary, so without it 280 scenarios gave an ES 97.5 % tail of 8 instead of 7.
+    const TAIL_COUNT_TOLERANCE: f64 = 1e-9;
     let var_at = |conf: f64| -> f64 {
-        let raw = ((1.0 - conf) * (n as f64)).floor() as isize - 1;
+        let raw = ((1.0 - conf) * (n as f64) + TAIL_COUNT_TOLERANCE).floor() as isize - 1;
         let idx = raw.max(0) as usize;
         (-sorted[idx]).max(0.0)
     };
     let cvar_at = |conf: f64| -> f64 {
-        let count = (((1.0 - conf) * (n as f64)).ceil() as usize).max(1).min(n);
+        let count = (((1.0 - conf) * (n as f64) - TAIL_COUNT_TOLERANCE).ceil() as usize)
+            .max(1)
+            .min(n);
         let mean = sorted[..count].iter().sum::<f64>() / (count as f64);
         (-mean).max(0.0)
     };
@@ -218,5 +223,18 @@ mod tests {
         assert!(v99 >= v95);
         assert!(es975 >= v95);
         assert!(es975 >= es95);
+    }
+
+    #[test]
+    fn test_tail_counts_are_exact_when_the_tail_is_a_whole_number() {
+        // 280 scenarios: ES 97.5 % is the mean of the 7 worst (277), not 8 (276.5).
+        let pnl: Vec<f64> = (1..=280).map(|i| -(i as f64)).collect();
+        let (v95, _v99, es975, es95) = tail_risk_core(&pnl);
+        assert_eq!(es975, 277.0);
+        assert_eq!(es95, 273.5); // mean of the 14 worst: 280..=267
+        assert_eq!(v95, 267.0); // the 14th worst
+        // 100 scenarios: ES 95 % is the mean of the 5 worst.
+        let pnl: Vec<f64> = (1..=100).map(|i| -(i as f64)).collect();
+        assert_eq!(tail_risk_core(&pnl).3, 98.0);
     }
 }
