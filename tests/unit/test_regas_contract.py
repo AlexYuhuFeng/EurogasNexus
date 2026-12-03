@@ -33,7 +33,8 @@ floor 50,000; no port dues; the owner must net 29.00 EUR/MWh unloaded):
 
     owner before fee = 29,299,500 - B;   profit = 799,500 - B;   fee = 0.2 x profit
     29,299,500 - B - 0.2 x (799,500 - B) = 29,000,000   ->   B = 174,500, fee 125,000
-    with the base at 28.95 the share (12,500) is under the floor: fee 50,000, B = 249,500
+    with the base at 28.95 the share (20,000 at that bid) is under the floor:
+    fee 50,000, B = 249,500
 """
 
 from __future__ import annotations

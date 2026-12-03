@@ -375,6 +375,8 @@ def _profile_limits(raw: Any, previous: dict | None, *, actor: str, now: datetim
     out: dict[str, Any] = {}
     for key, label in (("min_mwh_d", "minimum send-out"), ("max_mwh_d", "maximum send-out")):
         value = raw.get(key)
+        if isinstance(value, dict):  # a stored entry sent back as it was read
+            value = value.get("value")
         if value in (None, ""):
             continue
         out[key] = _stamp(_number(value, label, allow_negative=False), prev.get(key), actor, now,

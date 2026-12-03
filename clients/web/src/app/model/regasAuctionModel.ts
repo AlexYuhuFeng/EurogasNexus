@@ -9,6 +9,8 @@ import type {
   RegasCaseBody,
   RegasCaseInputsDTO,
   RegasChoicesDTO,
+  RegasContractFigure,
+  RegasContractTerms,
   RegasState,
 } from "../../api/regasAuction.ts";
 
@@ -31,6 +33,8 @@ export function stateTone(state: RegasState): Tone {
     case "illustration":
       return "simulated";
     case "missing_inputs":
+    case "bid_limit_undefined":
+    case "bid_limit_unbound":
       return "watch";
     default:
       return "neutral";
@@ -143,7 +147,9 @@ export interface RegasDraft {
   level: string;
   owner_id: string;
   owner_name: string;
-  kind: "fixed" | "formula";
+  kind: "fixed" | "formula" | "none";
+  /** The desk template the case's contract starts from ("" keeps the first-version terms). */
+  contract_template: string;
   price: string;
   price_unit: string;
   index_hub: string;
@@ -182,6 +188,7 @@ export function emptyDraft(choices: RegasChoicesDTO | undefined): RegasDraft {
     owner_id: "",
     owner_name: "",
     kind: "fixed",
+    contract_template: "",
     price: "",
     price_unit: "EUR/MWh",
     index_hub: "",
@@ -255,8 +262,11 @@ export function draftToBody(draft: RegasDraft): RegasCaseBody {
       notice_key: draft.notice_key || null,
     },
     owner: { counterparty_id: draft.owner_id || null, name: draft.owner_name },
+    ...(draft.contract_template ? { contract: { template: draft.contract_template } } : {}),
     offer:
-      draft.kind === "fixed"
+      draft.kind === "none"
+        ? { kind: "none", tolerance_pct: draft.tolerance_pct }
+        : draft.kind === "fixed"
         ? { kind: "fixed", price: draft.price, price_unit: draft.price_unit, tolerance_pct: draft.tolerance_pct, expires_at: draft.expires_local ? zonedToUtc(draft.expires_local, zone) : null }
         : {
             kind: "formula",
@@ -307,13 +317,100 @@ export function bodyFromInputs(inputs: RegasCaseInputsDTO, version: number): Reg
     },
     owner: { counterparty_id: inputs.owner.counterparty_id, name: inputs.owner.name },
     offer: { ...offer, expires_at: offer.expires_at },
-    profile: inputs.profile,
+    profile: profileBody(inputs.profile),
     delay_days: inputs.delay_days,
     costs,
     prices,
     ...(inputs.fx ? { fx: inputs.fx.value } : {}),
     ...(inputs.rate_pct ? { rate_pct: inputs.rate_pct.value } : {}),
   };
+}
+
+/** The stored send-out profile as a body: the MWh per day when held, the terminal's limits. */
+function profileBody(profile: RegasCaseInputsDTO["profile"] | undefined): RegasCaseBody["profile"] {
+  if (!profile) return undefined;
+  const limits: { min_mwh_d?: string; max_mwh_d?: string } = {};
+  if (profile.limits?.min_mwh_d) limits.min_mwh_d = profile.limits.min_mwh_d.value;
+  if (profile.limits?.max_mwh_d) limits.max_mwh_d = profile.limits.max_mwh_d.value;
+  return {
+    ...(profile.mwh ? { mwh: profile.mwh } : { weights: profile.weights }),
+    ...(Object.keys(limits).length ? { limits } : {}),
+  };
+}
+
+/** A stored case's body with the send-out entered as MWh per day, and the terminal's limits. */
+export function withProfile(body: RegasCaseBody, mwh: readonly string[], minimum = "", maximum = ""): RegasCaseBody {
+  const limits: { min_mwh_d?: string; max_mwh_d?: string } = {};
+  if (minimum.trim()) limits.min_mwh_d = minimum.trim();
+  if (maximum.trim()) limits.max_mwh_d = maximum.trim();
+  return { ...body, profile: { mwh: mwh.map((value) => value.trim()), ...(Object.keys(limits).length ? { limits } : {}) } };
+}
+
+/** The slot's days, first to last (ISO dates), for the send-out table. */
+export function slotDays(first: string, last: string): string[] {
+  if (!first || !last || last < first) return [];
+  const out: string[] = [];
+  const day = new Date(`${first}T00:00:00Z`);
+  const end = new Date(`${last}T00:00:00Z`);
+  while (day <= end && out.length < 92) {
+    out.push(day.toISOString().slice(0, 10));
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return out;
+}
+
+/** The keys that hold a contract figure (the server's list in application/regas_contract.py). */
+const FIGURE_KEYS = new Set(["value", "amount", "pct", "above_per_mwh", "floor", "cap", "minimum", "capacity"]);
+
+export interface ContractBlank {
+  /** Where the figure sits in the terms, e.g. ["remuneration", "fixed", 0, "amount"]. */
+  path: (string | number)[];
+  /** The element's or the term's own label, as the contract names it. */
+  label: string;
+}
+
+function isBlank(value: RegasContractFigure | unknown): boolean {
+  return value === "" || (typeof value === "object" && value !== null && "value" in value && (value as { value: unknown }).value === "");
+}
+
+/**
+ * The figures the contract leaves to be set ("set by the contract"): each with its place in the
+ * terms and a label. A published cost not held is entered on its cost line instead.
+ */
+export function contractBlanks(terms: RegasContractTerms | null | undefined): ContractBlank[] {
+  const out: ContractBlank[] = [];
+  const walk = (node: unknown, path: (string | number)[], label: string) => {
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, [...path, index], label));
+      return;
+    }
+    if (typeof node !== "object" || node === null) return;
+    const record = node as Record<string, unknown>;
+    if ((record.source === "published" || record.source === "register") && path[0] === "element") return;
+    const here = typeof record.label === "string" ? record.label : label;
+    for (const [key, value] of Object.entries(record)) {
+      if (FIGURE_KEYS.has(key) && isBlank(value)) out.push({ path: [...path, key], label: `${here} · ${key.replace(/_/g, " ")}`.trim() });
+      else if (typeof value === "object" && value !== null && !(FIGURE_KEYS.has(key) && "value" in (value as object))) walk(value, [...path, key], here || key.replace(/_/g, " "));
+    }
+  };
+  walk(terms, [], "");
+  return out.map((blank) => ({ ...blank, label: blank.label.replace(/^ · /, "") }));
+}
+
+/** The terms with one value set at a path (a copy; the stored terms are left as they are). */
+export function setTerm(terms: RegasContractTerms, path: readonly (string | number)[], value: unknown): RegasContractTerms {
+  const copy = JSON.parse(JSON.stringify(terms)) as RegasContractTerms;
+  let node: Record<string | number, unknown> = copy as Record<string, unknown>;
+  path.slice(0, -1).forEach((step) => {
+    node = node[step] as Record<string | number, unknown>;
+  });
+  node[path[path.length - 1]] = value;
+  return copy;
+}
+
+/** A stored case's body with one contract figure entered (the server stamps who and when). */
+export function withContractTerm(body: RegasCaseBody, terms: RegasContractTerms, path: readonly (string | number)[], value: unknown): RegasCaseBody {
+  return { ...body, contract: setTerm(terms, path, typeof value === "string" ? value.trim() : value) };
 }
 
 /** A stored case's body with the trader's new auction level ("" clears it). */

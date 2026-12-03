@@ -55,6 +55,7 @@ import {
   withRate,
   type RegasDraft,
 } from "@/app/model/regasAuctionModel";
+import { RegasContractSection } from "@/components/RegasContractSection";
 import { Button, DataGrid, Field, Instant, PeriodPicker, Select, Skeleton, StatusBadge, UpdatingMark, type DataGridColumn } from "@/components/ui";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -359,6 +360,8 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
         </div>
       )}
 
+      <RegasContractSection item={item} answer={answer} t={t} language={language} editable={editable} busy={busy} save={save} onError={setMessage} />
+
       <section className="trader-panel regas-inputs" aria-labelledby={`regas-inputs-${caseId}`}>
         <div className="trader-panel-head">
           <h2 id={`regas-inputs-${caseId}`}>{t("regas.inputs.title")}</h2>
@@ -462,6 +465,7 @@ function CostLines({ lines, t, language, editable, busy, onSave }: { lines: Rega
     { id: "line", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => t(`regas.cost.${row.key}`, { defaultValue: row.label }) },
     { id: "value", header: t("regas.col.value"), type: "number", value: (row) => Number(row.value ?? NaN), render: (row) => (row.held ? <>{shownDecimal(row.value, language, row.basis === "per_slot" ? 0 : 3)} <small className="ds-grid-unit">{t(`regas.basis.${row.basis}`)}</small></> : <span className="trader-degraded">{t("regas.not_held")}</span>) },
     { id: "total", header: t("regas.col.total"), type: "number", value: (row) => Number(row.total ?? NaN), format: (_v, row) => shownDecimal(row.total, language, 0) },
+    { id: "bearer", header: t("regas.col.bearer"), value: (row) => row.bearer ?? "desk", render: (row) => (row.bearer ? t(`regas.bearer.${row.bearer}`) : t("regas.bearer.desk")), priority: "secondary" },
     {
       id: "source",
       header: t("regas.col.source"),
@@ -574,6 +578,7 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
   const set = (patch: Partial<RegasDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const text = (key: keyof RegasDraft) => ({ value: String(draft[key] ?? ""), onChange: (event: { target: { value: string } }) => set({ [key]: event.target.value } as Partial<RegasDraft>) });
   const gaps = draftGaps(draft);
+  const templates = (choices.contract_templates ?? []).filter((item) => !item.error);
   const [handTerminal, setHandTerminal] = useState(false);
   const [handOwner, setHandOwner] = useState(false);
   const submit = () => {
@@ -647,14 +652,26 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
         </div>
         <h3>{t("regas.form.offer")}</h3>
         <div className="ds-form-grid">
+          <Field label={t("regas.form.contract")} hint={t("regas.form.contract_hint")}>
+            <Select
+              value={draft.contract_template}
+              onChange={(value) => {
+                const chosen = templates.find((item) => item.key === value);
+                const buys = (chosen?.terms?.cargo as { purchase?: boolean } | undefined)?.purchase !== false;
+                set({ contract_template: value, kind: buys ? (draft.kind === "none" ? "fixed" : draft.kind) : "none" });
+              }}
+              options={[{ value: "", label: t("regas.form.contract_first_version") }, ...templates.map((item) => ({ value: item.key, label: item.name ?? item.key }))]}
+              data-regas-contract-template=""
+            />
+          </Field>
           <Field label={t("regas.form.owner")}>
             <Select value={draft.owner_id || (handOwner ? "__hand" : "")} onChange={(value) => { const found = choices.owners.find((item) => item.counterparty_id === value); setHandOwner(value === "__hand"); set(found ? { owner_id: found.counterparty_id, owner_name: found.name } : { owner_id: "", owner_name: "" }); }} options={ownerOptions} />
           </Field>
           {handOwner && <Field label={t("regas.form.owner_name")}><input {...text("owner_name")} /></Field>}
           <Field label={t("regas.form.kind")}>
-            <Select value={draft.kind} onChange={(value) => set({ kind: value as RegasDraft["kind"] })} options={choices.definition.offer_kinds.map((value) => ({ value, label: t(`regas.kind.${value}`) }))} />
+            <Select value={draft.kind} onChange={(value) => set({ kind: value as RegasDraft["kind"] })} options={[...choices.definition.offer_kinds, ...(draft.kind === "none" ? ["none"] : [])].map((value) => ({ value, label: t(`regas.kind.${value}`) }))} />
           </Field>
-          {draft.kind === "fixed" ? (
+          {draft.kind === "none" ? null : draft.kind === "fixed" ? (
             <>
               <Field label={t("regas.form.price")}><input inputMode="decimal" {...text("price")} /></Field>
               <Field label={t("regas.form.price_unit")}>
@@ -676,9 +693,9 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
           <Field label={t("regas.form.expires")}><PeriodPicker kind="datetime" label={t("regas.form.expires")} value={draft.expires_local} clearable onChange={(value) => set({ expires_local: value })} /></Field>
         </div>
         <h3>{t("regas.form.costs")}</h3>
-        <p className="trader-muted">{t("regas.form.costs_lead")}</p>
+        <p className="trader-muted">{draft.contract_template ? t("regas.form.costs_from_contract") : t("regas.form.costs_lead")}</p>
         <div className="ds-form-grid">
-          {choices.definition.costs.filter((cost) => cost.basis !== "financing" && cost.basis !== "hedge_spread").map((cost) => (
+          {(draft.contract_template ? [] : choices.definition.costs).filter((cost) => cost.basis !== "financing" && cost.basis !== "hedge_spread").map((cost) => (
             <Field key={cost.key} label={`${cost.label} (${t(`regas.basis.${cost.basis}`)})`} hint={cost.from === "register" ? t("regas.form.from_register") : cost.default !== null ? t("regas.form.default", { value: cost.default }) : t("regas.form.from_hand")}>
               <input inputMode="decimal" value={draft.costs[cost.key]?.value ?? ""} onChange={(event) => set({ costs: { ...draft.costs, [cost.key]: { value: event.target.value, link: draft.costs[cost.key]?.link ?? "" } } })} />
             </Field>

@@ -13,6 +13,7 @@ import {
   REGAS_LIVE_MS,
   REGAS_LIVE_TOPICS,
   bodyFromInputs,
+  contractBlanks,
   countdownText,
   deadlineTone,
   draftGaps,
@@ -23,11 +24,15 @@ import {
   missingSummary,
   quotedUnit,
   secondsUntil,
+  setTerm,
+  slotDays,
   stateTone,
   utcToZoned,
   withCost,
   withHandPrice,
+  withContractTerm,
   withLevel,
+  withProfile,
   zonedToUtc,
 } from "../src/app/model/regasAuctionModel.ts";
 import { MARKET_TASKS } from "../src/app/model/marketCockpitModel.ts";
@@ -186,7 +191,7 @@ test("every regas string has English and Chinese", () => {
   for (const key of keys) {
     assert.ok(zh[key], `zh ${key}`);
   }
-  for (const state of ["room", "at_limit", "stop", "no_level", "illustration", "missing_inputs"]) {
+  for (const state of ["room", "at_limit", "stop", "no_level", "illustration", "missing_inputs", "bid_limit_undefined", "bid_limit_unbound"]) {
     assert.ok(en[`regas.state.${state}`] && zh[`regas.state.${state}`], state);
   }
 });
@@ -216,4 +221,61 @@ test("a fetched slot offer fills the case: window, slot days, size in m³ LNG an
   assert.equal(filled.notice_key, notice.notice_key);
   // A notice naming a terminal the desk does not hold leaves the terminal to the trader.
   assert.equal(draftFromNotice(draft, { ...notice, facility_id: "elsewhere" }, terminals).terminal_id, draft.terminal_id);
+});
+
+test("a contract's blank figures are found, entered and sent back with the rest kept", () => {
+  const terms = {
+    name: "Agency: fixed fee",
+    role: "agency",
+    element: [
+      { key: "regas_fee", label: "Regasification fee", measure: "per_cargo", source: "published", figure: "regas" },
+      { key: "demurrage", label: "Demurrage", measure: "per_day", source: "contract", value: "" },
+    ],
+    remuneration: { paid_by: "owner", fixed: [{ amount: { value: "0.10", by: "a", at: "x" }, basis: "per_mwh_sent_out" }] },
+    bid_limit: { measured_against: "owner", minimum: "", basis: "per_mwh_unloaded" },
+  };
+  const blanks = contractBlanks(terms);
+  // A published cost not held is entered on its cost line, not here; a stamped figure is held.
+  assert.deepEqual(blanks.map((blank) => blank.path), [["element", 1, "value"], ["bid_limit", "minimum"]]);
+  assert.equal(blanks[0].label, "Demurrage · value");
+  const changed = setTerm(terms, ["bid_limit", "minimum"], "28.50");
+  assert.equal((changed.bid_limit as Record<string, unknown>).minimum, "28.50");
+  assert.equal(terms.bid_limit.minimum, "", "the stored terms are not changed");
+  const body = withContractTerm({ terminal: { name: "x", hub: "TTF" }, slot: { first_day: "", last_day: "", quantity: "1", unit: "GWh" }, auction: { format: "", closes_at: "", time_zone: "", quotation: "per_mwh" }, owner: { name: "o" }, offer: { kind: "none" } }, terms, ["element", 1, "value"], " 40000 ");
+  const element = (body.contract?.element as Record<string, unknown>[])[1];
+  assert.equal(element.value, "40000");
+  assert.deepEqual((body.contract?.remuneration as { fixed: { amount: unknown }[] }).fixed[0].amount, { value: "0.10", by: "a", at: "x" });
+});
+
+test("the send-out is entered as MWh per day with the terminal's limits, and kept on a change", () => {
+  assert.deepEqual(slotDays("2027-01-30", "2027-02-02"), ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]);
+  assert.deepEqual(slotDays("2027-01-02", "2027-01-01"), []);
+  const inputs = {
+    schema: 2,
+    title: "Gate slot",
+    terminal: { terminal_id: "gate-terminal", name: "Gate", hub: "TTF", by_hand: false },
+    slot: { first_day: "2027-01-10", last_day: "2027-01-11", quantity: "500", unit: "GWh", factor: null, factor_source: null },
+    auction: { format: "sealed_bid", opens_at: null, closes_at: "2026-12-02T16:00:00Z", time_zone: "Europe/Amsterdam", quotation: "per_mwh" as const, level: null, level_history: [], notice_key: null, link: null },
+    owner: { counterparty_id: null, name: "Owner", by_hand: true },
+    offer: { kind: "none" as const, tolerance_pct: "5", expires_at: null },
+    profile: { weights: ["250000", "250000"], mwh: ["250000", "250000"], limits: { max_mwh_d: { value: "300000", by: "a", at: "x" } } },
+    delay_days: 0,
+    costs: {},
+    prices: {},
+    fx: null,
+    rate_pct: null,
+  } satisfies RegasCaseInputsDTO;
+  const body = bodyFromInputs(inputs, 2);
+  assert.deepEqual(body.profile, { mwh: ["250000", "250000"], limits: { max_mwh_d: "300000" } });
+  assert.equal(body.contract, undefined, "an unchanged contract is kept by the server");
+  assert.deepEqual(withProfile(body, [" 200000", "300000 "], "100000", "").profile, { mwh: ["200000", "300000"], limits: { min_mwh_d: "100000" } });
+});
+
+test("a case from a template sends the template's key, and an agency case buys no cargo", () => {
+  const draft = { ...emptyDraft(undefined), book_id: "desk-a", terminal_name: "Gate", first_day: "2027-01-10", last_day: "2027-01-13", quantity: "1000", closes_local: "2026-12-02T17:00", owner_name: "Owner", contract_template: "agency_fixed_fee", kind: "none" as const };
+  assert.deepEqual(draftGaps(draft), []);
+  const body = draftToBody(draft);
+  assert.deepEqual(body.contract, { template: "agency_fixed_fee" });
+  assert.deepEqual(body.offer, { kind: "none", tolerance_pct: "5" });
+  assert.equal(draftToBody({ ...draft, contract_template: "" }).contract, undefined);
 });

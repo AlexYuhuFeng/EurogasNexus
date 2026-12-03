@@ -1,17 +1,213 @@
-# Regas auctions: "bid at most X for this slot"
+# Regas auctions: "bid at most X for this slot", under the slot's contract
 
 Desk → Cargoes → **Regas auctions** (`?workspace=market&task=auctions`). The second view of the one
 LNG workspace, behind the switch at the top of Cargoes ("Cargoes in transit | Regas auctions").
 
-When a terminal auctions a regasification slot, the desk asks a cargo owner for a price for the
-cargo (fixed, or a formula on a hub index), valid for the whole auction window, and nets back:
-what the gas fetches at the hub over the send-out days, less every cost of getting it there, less
-the cargo. What is left is the most the slot is worth. The desk bids up to it and stops; if the
-auction goes higher, the window closes and the offer lapses.
+When a terminal auctions a regasification slot, the desk works out the most the slot is worth and
+bids up to it. What "worth" means depends on the **contract** the slot is used under:
 
-The screen computes and prepares. **It never bids, orders or nominates** (`AGENTS.md` rule 8): a
-trader bids on the terminal's platform and puts hedges on in the execution tool. "Prepare hedge
-orders" is shown disabled with the note "later step; a trader confirms in the execution tool".
+- **Principal**: the desk buys the cargo (delivered at the terminal, DES, under the cargo owner's
+  price terms), pays the slot and every cost of getting the gas to the hub, sells the gas at the
+  hub and keeps what is left. The bid limit is the desk's own net, after the margin it keeps.
+- **Agency**: the desk books the slot and sends out the gas **for** the cargo owner, who keeps the
+  gas and its price. The desk is paid a fee (fixed, a share of the owner's profit, or both, with a
+  floor or a cap) and may carry some costs itself. The bid limit is usually the owner's: the least
+  the owner must net per MWh, which the owner tells the desk.
+
+Every contract can be different, so the screen does not know "principal" or "agency" as kinds: a
+case reads its contract as **data** (which costs exist, who bears each, how each is measured,
+whether the desk buys the cargo, who pays the slot, how the desk is paid, what the bid is measured
+against) and computes from that. Three desk templates are starting points; each case keeps its own
+copy, which the desk can change.
+
+The screen computes and prepares. **It never bids, orders, nominates, invoices or books**
+(`AGENTS.md` rule 8): a trader bids on the terminal's platform, puts hedges on in the execution
+tool and sends the owner's statement themselves. "Prepare hedge orders" is shown disabled with the
+note "later step; a trader confirms in the execution tool". Exchange exposure is shown, never
+hedged by the tool.
+
+## Words used here
+
+- **Unloaded energy (E)**: the slot's energy, the cargo discharged into the terminal (MWh).
+- **Sent out**: what reaches the grid after the terminal keeps its fuel and losses ("gas in kind").
+- **Bearer**: who carries a cost line: the desk, the cargo owner, or both in a stated share.
+- **Pass-through**: a cost the desk pays and recharges to the owner at cost (it nets to zero for
+  the desk; the owner bears it).
+- **Measured against**: whose net the bid limit protects: the desk's, or the owner's.
+- **Remuneration**: what the owner pays the desk under an agency contract.
+- **Residual exposure**: what still moves the desk's own account once the contract has said who
+  bears what (the hub price for a principal; the profit share, a cost the desk bears, for an
+  agent).
+
+## The contract
+
+### Choosing one
+
+The new-case form has a **Contract** picker: the desk's templates, and "First version (the desk
+carries every cost)", which is how every case worked before contracts existed. A template copies
+its terms into the case; the case keeps that copy, so editing a template later never changes a
+case already open. A template whose contract does not buy the cargo sets the offer to "No cargo
+purchase (agency)".
+
+On the case, the **Contract** section shows:
+
+- the contract's name and kind, and "carried over from the first version" for an older case;
+- **the question the contract leaves open**, when it does not say what the bid is measured
+  against: "Is the limit the desk's own net, or the cargo owner's net proceeds?" with the two
+  answers as buttons. Until it is answered there is no bid level, never a guess;
+- **figures the contract sets** that are not held yet (a fee, a share, a floor, the owner's
+  minimum, a demurrage rate): each can be entered, and is then marked with who entered it and
+  when. A cost the terminal operator or another body **publishes** is entered on its cost line
+  instead; until then the line says "not held: published by the terminal operator" (or the port
+  authority, the transmission system operator, the grid operator), never zero;
+- **who nets what**: at the maximum bid, at the auction's current level (and before the slot when
+  neither exists): the slot price, the desk's total and per MWh, the owner's total and per MWh,
+  and for an agency contract the desk's remuneration;
+- **what a day late or early does**: to the bid limit, to the desk and to the owner;
+- **the exchange exposure** when the cargo is paid in another currency than the hub's: the
+  payment, what recorded hedges cover, what is open, and what a 1 % move costs;
+- **the risks the desk keeps** under this contract, in words;
+- **send-out per day** as a table of MWh per day, with the terminal's minimum and maximum
+  send-out per day; the server refuses a profile that does not add up to the slot or breaks a
+  limit, and says which day;
+- for an agency contract, the **owner statement** (PDF or XLSX, English or Chinese).
+
+Every cost line on the case also shows **Borne by** (the desk, the cargo owner, shared).
+
+### How the maximum bid is found
+
+The contract splits every amount between the two parties. For any slot price B:
+
+    desk + owner = hub revenue − every cost − B        (the cargo price and the desk's fee
+                                                        move money between them; they cancel)
+
+The bid limit is the B at which the measured party nets exactly its minimum:
+
+- measured against the **desk**: the desk's net after the slot = its minimum (a margin per MWh
+  sent out, or a total);
+- measured against the **owner**: the owner's net proceeds after the slot and the desk's fee =
+  the owner's minimum (per MWh unloaded, per MWh sent out, or a total).
+
+A profit share, a floor or a cap makes the party's account a broken line in B; the limit is solved
+exactly on each straight piece (no search, no rounding). When the slot price does not change the
+measured party's account at all (for example the owner pays the slot but the limit is the desk's
+fixed fee), the answer says "The slot price sets no limit" and asks to check the contract.
+
+### Worked examples, one per template
+
+All three use the first version's market: a TTF slot of 1,000,000 MWh unloaded, sent out evenly
+over 10 to 13 January 2027 at 30.00, 30.40, 30.80 and 31.20 EUR/MWh; gas in kind 1 %; regas fee
+450,000 EUR; entry 0.50 EUR/MWh sent out; hedging at the desk default of half a bid/offer of
+0.05 EUR/MWh (no quotes held). So:
+
+    sent out   = 1,000,000 x 0.99                            =    990,000 MWh
+    hub value  = 250,000 x (30.00 + 30.40 + 30.80 + 31.20)   = 30,600,000.00 EUR
+    gas in kind (1 %)                                       =    306,000.00
+    entry      = 990,000 x 0.50                              =    495,000.00
+    hedging    = 990,000 x 0.05 (sell January)               =     49,500.00
+
+**Principal, DES purchase** (`regas_contract_principal_des.toml`). The desk buys at 28.00 EUR/MWh,
+pays port dues of 120,000, finances the cargo payment at 4.0 % for 30 days (ACT/365) and keeps at
+least 0.25 EUR/MWh sent out. Demurrage, 40,000 a day, applies only when the ship is late.
+
+    desk before the slot = 30,600,000 − 306,000 − 450,000 − 495,000 − 120,000 − 49,500
+                           − 92,054.79 (28,000,000 x 4 % x 30/365) − 28,000,000  = 1,087,445.21
+    maximum bid          = 1,087,445.21 − 0.25 x 990,000                         =   839,945.21
+                         = 0.8399 EUR/MWh unloaded
+
+At that bid the desk nets its 247,500 minimum and the owner receives 28,000,000 for the cargo.
+One day late moves the bid limit by +297,000 (the days slide onto higher prices) − 3,068.49 (one
+more day of money) − 40,000 (demurrage) = +253,931.51; one day early by −346,500 + 3,068.49.
+
+**Agency, fixed fee** (`regas_contract_agency_fixed_fee.toml`). The owner keeps the gas, carries
+the terminal costs, the hedging and the slot; the desk pays port dues of 120,000 and recharges
+them at cost; the desk earns 0.12 EUR/MWh sent out and carries balancing at 0.03 EUR/MWh sent out;
+the owner must net 29.00 EUR/MWh unloaded.
+
+    owner before the slot and the fee = 30,600,000 − 306,000 − 450,000 − 495,000 − 120,000
+                                        − 49,500                                 = 29,179,500
+    desk fee                          = 0.12 x 990,000                           =    118,800
+    maximum bid                       = 29,179,500 − 118,800 − 29,000,000         =     60,700
+                                      = 0.0607 EUR/MWh unloaded
+    desk                              = 118,800 − 29,700 balancing = 89,100 at any slot price
+
+The desk's residual exposure is the balancing charge; the hub price and the slot are the owner's.
+
+**Agency, profit share** (`regas_contract_agency_profit_share.toml`). As above without port dues;
+the desk earns 20 % of the owner's net (slot included) above 28.50 EUR/MWh unloaded, at least
+50,000; the owner must net 29.00 EUR/MWh unloaded.
+
+    owner before the fee = 29,299,500 − B;  profit above the base = 799,500 − B
+    29,299,500 − B − 0.2 x (799,500 − B) = 29,000,000   →   B = 174,500, fee 125,000
+    desk = 125,000 − 29,700 balancing = 95,300
+
+With the base at 28.95 instead, 20 % of the profit (20,000 at that bid) is under the floor: the
+fee is 50,000 and B = 249,500. The desk's residual exposure is the share: it moves with the hub.
+
+### A formula on Henry Hub, with the units
+
+A cargo priced at 120 % of Henry Hub plus 4.50 USD/MMBtu, January Henry Hub at 3.00 USD/MMBtu,
+0.92 EUR per USD:
+
+    (1.2 x 3.00 + 4.50) USD/MMBtu = 8.10 USD/MMBtu
+    x 3.412141633 MMBtu per MWh   = 27.63835 USD/MWh
+    x 0.92 EUR per USD            = 25.4273 EUR/MWh
+
+The case states the formula as written ("1.2 x HH + 4.50 USD/MMBtu"), the factor and the rate it
+used. The formula is short Henry Hub in January: the hedge it implies is to buy it back. The
+cargo study (Cargo economics) prices a DES formula through the same conversion, so a price means
+the same in both.
+
+These examples are the hand-worked tests in `tests/unit/test_regas_contract.py`.
+
+### A new kind of contract, without code
+
+A contract is a TOML file in `src/eurogas_nexus/reference_data/desk/` whose name starts with
+`regas_contract_` (or a file of that name in the folder named by `EUROGAS_NEXUS_DEAL_FORMATS_DIR`).
+Nothing in the code refers to a template by name: a new file appears in the picker. Its parts:
+
+| Part | What it says |
+|---|---|
+| `name`, `role`, `description` | Words shown on the case; `role` is a label, not a branch in the code |
+| `[delivery]` | `term` (DES or FOB) and `shipping_borne_by` |
+| `[cargo] purchase` | Whether the desk buys the cargo; if not, there is no cargo price |
+| `[revenue] desk_share_pct` | The share of the hub proceeds that is the desk's (100 principal, 0 agency) |
+| `[slot]` | `bearer` (desk, owner or shared) and `desk_share_pct` when shared |
+| `[[element]]` | One cost each: `key`, `label`, `measure`, `source`, `bearer` and the options below |
+| `[remuneration]` | `paid_by`; `[[remuneration.fixed]]` with `amount` and `basis`; `[remuneration.share]` with `pct`, `of` (payer_net or revenue), `above_per_mwh`, `include_slot`; `floor`, `cap` |
+| `[bid_limit]` | `measured_against` (desk, owner, or empty to ask), `minimum`, `basis` |
+| `notes` | Lines of text kept with the case |
+
+An element's `measure` is one of per_cargo, per_mwh_unloaded, per_mwh_sent_out, per_day,
+percent_in_kind, capacity_x_tariff, hedge_spread, financing. Its `source` says where the figure
+comes from: published (with `figure` = regas, gas_in_kind, entry or terminal_other when the
+product holds it, and `published_by` for the words shown when it does not), register, contract
+(the figure is in `value`, or empty for "set by the contract"), hand, or computed (with a
+`default`). Options: `pass_through = true` (the desk pays and recharges), `when` = always, late or
+early with `free_days`, `days` for a fixed number of days, `capacity` for capacity x tariff,
+`financing_on` = cargo_payment or hub_value, `desk_share_pct` for a shared cost, and a `note`.
+A figure left as `""` is "set by the contract": the case asks for it and does not compute until
+it is entered.
+
+A contract the calculation cannot use (an unknown key, a share over 100 %, a fee with no basis) is
+refused with what to change.
+
+### Cases from before contracts
+
+A case opened before contracts existed has no contract stored. It is read under "First version":
+every cost line is the desk's, the desk buys the cargo and the bid is measured against the desk's
+net after the cost lines (the desk margin is one of them). Its answer is exactly what it was.
+
+## The won or planned slot in the fleet optimiser
+
+`GET /api/desk/regas-auctions/{case_id}/optimiser-input` returns the case as one terminal and one
+cargo in the body `POST /api/lng/milp/optimize` takes: the slot is a terminal whose tank is the
+slot's energy, whose send-out is the profile's busiest day and which takes the ship within the
+arrival tolerance; the cargo arrives delivered with the contract's demurrage when the desk bears
+it; the regas tariff is every cost line plus the gas kept in kind, per MWh unloaded. The
+optimiser's margin on that cargo is then the case's room before the slot. The optimiser works in
+EUR and binary floats: a slot at a hub quoted in another currency is said to be unusable rather
+than converted silently, and figures are rounded at that seam. Nothing is booked.
 
 ## What the screen shows
 
@@ -52,7 +248,7 @@ orders" is shown disabled with the note "later step; a trader confirms in the ex
   not booked: booking is a later step a person confirms.
 - **Case report**: one PDF and one XLSX, English or Chinese, for the emailed risk pack.
 
-## The formula in plain words
+## The first version's formula in plain words
 
     energy unloaded    E      = slot quantity x the stated factor (MWh)
     energy sent out           = E x (1 - losses %)
@@ -69,7 +265,7 @@ it (day-ahead, balance of month, the month). Revenue is valued at that price; cr
 bid/offer when hedging is the hedging cost line, so the two together are what the desk can sell at.
 Financing is the cargo payment x (benchmark rate + the desk's spread) x days tied up / 365.
 
-## Worked example
+## First-version worked example
 
 A TTF slot at Gate of 1,000 GWh (factor 1,000 MWh per GWh), sent out evenly over 10 to 13 January
 2027; day prices 30.00, 30.40, 30.80 and 31.20 EUR/MWh. Losses 1 %. Regas fee 450,000 EUR; berthing
@@ -158,3 +354,21 @@ and are stated on the screen:
    the operator's factor is entered.
 9. Whether they hedge during the window or only after winning: the hedges are shown either way,
    nothing is placed.
+
+### About the contracts
+
+These are defaults in the templates until the desk confirms them; each is stated on the case:
+
+10. Principal: the bid is measured against the desk's net after a margin of 0.25 EUR/MWh sent
+    out; financing is on the cargo payment; demurrage applies only when the ship is late, with no
+    free days, at the contract's rate.
+11. Agency: the owner bears the terminal costs, the hedging and the slot; port dues are paid by
+    the desk and recharged at cost; balancing charges are the desk's; the bid is measured against
+    the owner's net per MWh unloaded, at a minimum the owner gives.
+12. Profit share: measured on the owner's net including the slot, above a base price per MWh
+    unloaded, with a floor; no cap.
+13. Arrival: the planned day is the slot's first day and the tolerance is the delay horizon
+    (7 days, `delay_horizon_days` in the desk definition) unless entered.
+14. Exchange exposure is the cargo payment in its own currency, spread evenly over the send-out
+    days, at the case's rate; a recorded hedge covers its amount, spread over the days in
+    proportion. Nothing is hedged by the tool.
