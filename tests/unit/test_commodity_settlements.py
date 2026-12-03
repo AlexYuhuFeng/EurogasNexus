@@ -79,3 +79,12 @@ def test_eia_henry_hub_parse_and_url_never_logs_without_key():
     assert "api_key=k" in request_url("k", date(2026, 10, 1))
     with pytest.raises(EiaParseError):
         parse_prices(b"<html>")
+
+
+def test_an_nbp_settlement_in_pounds_per_therm_is_not_read_as_pence():
+    """0.951 GBP/th and 95.10 GBp/th are both 32.4495 GBP/MWh (0.951 x 34.1214163)."""
+
+    text = ("date,market,product,settlement,unit\n"
+            "2026-10-29,NBP,Dec-26,0.951,GBP/th\n")
+    row = parse_settlements(text, source_system="ICE_ENDEX", source_reference="x").rows[0]
+    assert row["unit"] == "GBP/MWh" and row["price"] == pytest.approx(32.4495, abs=1e-4)

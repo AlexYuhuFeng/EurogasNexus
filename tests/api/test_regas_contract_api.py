@@ -222,7 +222,7 @@ def test_a_henry_hub_price_typed_by_hand_is_read_in_usd_per_mmbtu(desk):
 
 def test_a_hand_price_in_a_unit_not_known_or_ambiguous_is_refused(desk):
     _engine, who, client = desk
-    for hub, unit_text in (("HH", "USD/GJ"), ("HH", "EUR/MWh"), ("NBP", "GBP/th"),
+    for hub, unit_text in (("HH", "USD/GJ"), ("HH", "EUR/MWh"), ("NBP", "EUR/MWh"),
                            ("TTF", "EUR/bbl")):
         refused = client.post("/api/desk/regas-auctions", json=_body(
             offer=_HH_FORMULA, fx="0.92",
@@ -234,6 +234,26 @@ def test_a_hand_price_in_a_unit_not_known_or_ambiguous_is_refused(desk):
     case = _open(client, who["trader.a"], offer=_HH_FORMULA, fx="0.92",
                  prices={"TTF": {"all": "30.60"}, "HH": {"all": "10.2364", "unit": "usd/mwh"}})
     assert case["inputs"]["prices"]["HH"]["unit"] == "USD/MWh"
+
+
+def test_an_nbp_price_typed_in_pounds_per_therm_is_a_hundred_times_pence(desk):
+    """NBP typed as 0.70 GBP/th (pounds) and as 70 GBp/th (pence) are one price:
+    0.70 x 34.1214163 th/MWh = 23.8850 GBP/MWh. GBP/th used to be refused, because the unit
+    authority read it as pence (0.70 p/th = 0.2388 GBP/MWh)."""
+
+    _engine, who, client = desk
+    offer = {**_HH_FORMULA, "index_hub": "NBP", "slope": "1", "constant": "0",
+             "constant_unit": "MWh"}
+    indices = {}
+    for typed, unit_text in (("0.70", "GBP/th"), ("70", "GBp/th"), ("0.70", "GBP/therm")):
+        case = _open(client, who["trader.a"], offer=offer, fx="1.15",
+                     prices={"TTF": {"all": "30.60"}, "NBP": {"all": typed, "unit": unit_text}})
+        stored = case["inputs"]["prices"]["NBP"]["unit"]
+        terms = _answer(client, who["trader.a"], case["case_id"])["price_terms"]
+        indices[unit_text] = (stored, terms["index"], terms["index_unit"])
+    assert indices == {"GBP/th": ("GBP/th", "23.8850", "GBP/MWh"),
+                       "GBp/th": ("GBp/th", "23.8850", "GBP/MWh"),
+                       "GBP/therm": ("GBP/th", "23.8850", "GBP/MWh")}
 
 
 def test_a_hand_price_saved_before_units_were_stated_stays_per_mwh():
