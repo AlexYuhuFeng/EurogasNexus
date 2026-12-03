@@ -940,3 +940,27 @@ def test_the_feed_starts_the_front_month_from_the_stored_close(session):
         assert months, hub
         mid = (months[0]["bid_price"] + months[0]["ask_price"]) / 2
         assert mid == pytest.approx(close.price, abs=0.02), (hub, mid, close.price)
+
+
+def test_the_eu_storage_total_is_the_sum_of_its_parts(session):
+    # Acceptance 2026-12-03, finding 5c: the simulated EU total (82.3 %) sat above every
+    # country listed (BE, DE, DK, FR, NL), which put the unlisted ones at about 95 %. The EU
+    # total is now the listed countries' stock plus the rest of the EU a few points fuller.
+    from eurogas_nexus.db.models import StorageObservationRecord
+
+    seed = _load()
+    seed.seed(session, datetime(2026, 12, 3, 9, tzinfo=UTC), history_days=40)
+    session.commit()
+    rows = session.query(StorageObservationRecord).filter(
+        StorageObservationRecord.source_dataset == "AGSI").all()
+    days: dict = {}
+    for row in rows:
+        days.setdefault(row.metadata_json["gasDayStart"], {})[row.country] = row
+    newest = days[max(days)]
+    eu = newest.pop("EU")
+    stock = sum(row.inventory_twh for row in newest.values())
+    capacity = sum(row.working_capacity_twh for row in newest.values())
+    rest_fill = 100 * (eu.inventory_twh - stock) / (eu.working_capacity_twh - capacity)
+    listed_fill = 100 * stock / capacity
+    assert rest_fill == pytest.approx(listed_fill + seed.EU_REST_FILL_PREMIUM_PCT, abs=0.01)
+    assert eu.fill_pct < max(row.fill_pct for row in newest.values()) + 10

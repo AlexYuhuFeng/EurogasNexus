@@ -1811,6 +1811,42 @@ def retire_simulated_tariffs(session) -> int:
 # ---------------------------------------------------------------------------
 
 
+#: The demo's EU countries other than those it lists (IT, AT, ES, HU and the rest) are a few
+#: points fuller than the listed ones, as they usually are in winter; invented.
+EU_REST_FILL_PREMIUM_PCT = 6.0
+EU_REST_FILL_MAX_PCT = 95.0
+
+
+def _aggregate_eu_storage(rows: list, profiles: dict) -> None:
+    """Make each day's simulated EU total the sum of its parts (acceptance 2026-12-03: the
+    EU total at 82.3 % sat above every country listed, implying the unlisted ones were 95 %
+    full). EU stock = the listed countries' stock + the rest of EU's working capacity at the
+    listed countries' fill plus a small premium; flows scale with the listed countries'.
+    The EU rows keep their ids, capacity and every random draw (nothing else moves)."""
+
+    listed = [code for code in profiles if code != "EU"]
+    by_day: dict[str, dict[str, object]] = {}
+    for row in rows:
+        if getattr(row, "source_dataset", None) == "AGSI":
+            by_day.setdefault(row.metadata_json["gasDayStart"], {})[row.country] = row
+    for day_rows in by_day.values():
+        eu = day_rows.get("EU")
+        parts = [day_rows[code] for code in listed if code in day_rows]
+        if eu is None or len(parts) != len(listed):
+            continue
+        capacity = sum(float(part.working_capacity_twh) for part in parts)
+        stock = sum(float(part.inventory_twh) for part in parts)
+        rest = float(eu.working_capacity_twh) - capacity
+        listed_fill = 100 * stock / capacity
+        rest_fill = min(EU_REST_FILL_MAX_PCT, listed_fill + EU_REST_FILL_PREMIUM_PCT)
+        total = stock + rest * rest_fill / 100
+        scale = float(eu.working_capacity_twh) / capacity
+        eu.inventory_twh = round(total, 4)
+        eu.fill_pct = round(100 * total / float(eu.working_capacity_twh), 2)
+        eu.injection_twh_d = round(sum(float(p.injection_twh_d) for p in parts) * scale, 5)
+        eu.withdrawal_twh_d = round(sum(float(p.withdrawal_twh_d) for p in parts) * scale, 5)
+
+
 def _shape(by_month: list[float | None], day: date) -> float:
     """A monthly-mean shape read on one day: linear between mid-months, wrapping the year."""
 
@@ -2020,6 +2056,7 @@ def seed_market_around_the_book(
                     metadata_json={"code": code, "gasDayStart": day.isoformat(), "simulated": True},
                 )
             )
+    _aggregate_eu_storage(rows[before:], profiles["storage"])
     gb = profiles["gb"]
     gb_noise = _Wobble(rng, 0.08)
     for day, start, end in days:
