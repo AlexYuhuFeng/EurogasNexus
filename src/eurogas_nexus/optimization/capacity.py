@@ -9,6 +9,11 @@ from itertools import combinations
 from ._validation import validate_capacity_products
 from .models import CapacityBookingResult, CapacityProduct
 
+#: The most eligible products one request may compare. Every subset is enumerated, so the work
+#: doubles with each product: 16 products are about 65,000 subsets (0.2 s), 20 were 3-4 s and
+#: 30 would run for hours inside an API request on the desk's one PC.
+MAX_CAPACITY_PRODUCTS = 16
+
 
 def optimize_capacity_bookings(
     products: list[CapacityProduct],
@@ -30,8 +35,9 @@ def optimize_capacity_bookings(
     variable rate first; a product's variable cost applies only to what it carries.
 
     The MVP uses exact subset enumeration and is therefore intended for a
-    commercially curated product set. It remains deterministic and dependency
-    free; larger auction universes can later be delegated to a MILP solver.
+    commercially curated product set: more than :data:`MAX_CAPACITY_PRODUCTS` eligible
+    products raise ``ValueError``. It remains deterministic and dependency free; larger
+    auction universes can later be delegated to a MILP solver.
     """
 
     validate_capacity_products(products)
@@ -107,6 +113,11 @@ def optimize_capacity_bookings(
         ),
         key=lambda product: (product.variable_cost_gbp_mwh, product.product_id),
     )
+    if len(eligible) > MAX_CAPACITY_PRODUCTS:
+        raise ValueError(
+            f"at most {MAX_CAPACITY_PRODUCTS} capacity products can be compared exactly; "
+            f"{len(eligible)} were given"
+        )
     if required_capacity_mwh == 0:
         return CapacityBookingResult(
             status="optimal",
