@@ -38,7 +38,10 @@ def test_partial_coverage_integral_matches_the_covered_rate() -> None:
 
 
 def test_partial_coverage_on_a_25_hour_gas_day_keeps_the_day_length() -> None:
-    """The 25 Oct 2025 gas day (clocks go back on the 26th) is 25 h; 23 covered hours at 10 degrees: 10 x 25 / 24."""
+    """The 25 Oct 2025 gas day (clocks go back on the 26th) is 25 h.
+
+    23 covered hours at 10 degrees below base: 10 x 25 / 24.
+    """
 
     day = _day(23, gas_day=date(2025, 10, 25))
     assert day.duration_hours == pytest.approx(25.0)
