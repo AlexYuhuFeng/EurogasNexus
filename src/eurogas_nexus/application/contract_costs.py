@@ -234,7 +234,14 @@ def storage_cost(session, caller, *, facility: str, period: str) -> dict[str, An
     )
     if values is None:
         return _missing(f"no storage contract or tariff for {facility}; {reason}")
-    currency = values[0].currency or "EUR"
+    currencies = {value.currency for value in values}
+    if len(currencies) != 1 or None in currencies:
+        # Each fee names its own currency; fees in two currencies are not added (no FX here).
+        return _missing(
+            f"no storage contract or tariff for {facility}; the assumed storage fees are in "
+            f"different currencies ({', '.join(sorted(str(c) for c in currencies))})"
+        )
+    currency = currencies.pop()
     total = float(sum(value.value for value in values))
     return CostAnswer(
         round(total, 6),
