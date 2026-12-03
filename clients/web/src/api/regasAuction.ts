@@ -13,7 +13,8 @@ export type RegasState =
   | "stop"
   /** The contract does not say what the bid is measured against: the trader is asked. */
   | "bid_limit_undefined"
-  /** The slot price does not move the measured party's account: no bid limit. */
+  /** The measured party keeps its minimum whatever the slot costs: no bid limit. (When it keeps
+   *  it at no slot price the state is "stop", with `limit_reason` "minimum_unreachable".) */
   | "bid_limit_unbound";
 export type RegasCaseState = "open" | "won" | "lost" | "lapsed";
 
@@ -62,7 +63,9 @@ export interface RegasCaseInputsDTO {
   fx_hedges?: { amount: string; rate: string; source: string; reference: string; by: string; at: string }[];
   delay_days: number;
   costs: Record<string, RegasEntryDTO>;
-  prices: Record<string, { all?: RegasEntryDTO; days?: Record<string, RegasEntryDTO> }>;
+  /** Hand-entered hub prices, in the quotation stated in `unit` (the hub's own: USD/MMBtu for
+   *  Henry Hub, GBp/th for NBP); a price stored before units were stated has none and is per MWh. */
+  prices: Record<string, { all?: RegasEntryDTO; days?: Record<string, RegasEntryDTO>; unit?: string }>;
   fx: RegasEntryDTO | null;
   rate_pct: RegasEntryDTO | null;
 }
@@ -140,11 +143,14 @@ export interface RegasPartiesDTO {
 export interface RegasContractAnswerDTO {
   contract: {
     name: string;
-    role: "principal" | "agency";
+    /** A label the contract states (principal, agency or the desk's own word), never a branch. */
+    role: string;
     description: string;
     template: { key: string; file: string } | null;
     carried_over: boolean;
     purchase: boolean;
+    /** What the desk earns from the owner, when the contract pays it anything. */
+    remuneration: { paid_by: "desk" | "owner"; fixed: { amount: string | null; basis: string; period_days: number | null; source: string }[]; share: { pct: string | null; of: string; above_per_mwh: string | null; include_slot: boolean } | null; floor: string | null; cap: string | null } | null;
     bid_limit: { measured_against: "desk" | "owner" | null; minimum: string | null; minimum_source: string; basis: string };
     notes: string[];
   };
@@ -159,8 +165,14 @@ export interface RegasContractAnswerDTO {
     slot_cost: string | null;
     per_day_late: { max_bid: string | null; desk: string | null; owner: string | null };
     per_day_early: { max_bid: string | null; desk: string | null; owner: string | null };
-    rows: { offset: number; computed: boolean; first_day: string | null; max_bid: string | null; desk: string | null; owner: string | null }[];
+    /** The slot's own send-out window; a late or early ship can move days outside it. */
+    window?: { first_day: string; last_day: string };
+    late_leaves_window?: boolean;
+    early_leaves_window?: boolean;
+    rows: { offset: number; computed: boolean; first_day: string | null; max_bid: string | null; desk: string | null; owner: string | null; outside_window_days?: number }[];
   } | null;
+  /** The case's own arrival offset moving send-out days outside the slot's window, in words. */
+  window_note?: string | null;
   /** Exchange exposure on the cargo payment: shown, never hedged by the tool. */
   fx: {
     currency: string;
@@ -278,6 +290,11 @@ export interface RegasAnswerDTO {
   question?: RegasContractAnswerDTO["question"];
   parties?: RegasPartiesDTO[];
   timing?: RegasContractAnswerDTO["timing"];
+  window_note?: RegasContractAnswerDTO["window_note"];
+  /** Why no bid limit is given under the contract: "no_limit" or "minimum_unreachable". */
+  limit_reason?: "no_limit" | "minimum_unreachable" | null;
+  /** The quotation a hub's price is typed in when entered by hand (its own, rule 17). */
+  price_units?: Record<string, string>;
   fx?: RegasContractAnswerDTO["fx"];
 }
 
@@ -367,7 +384,7 @@ export interface RegasCaseBody {
   arrival?: { planned_day?: string; tolerance_days?: number };
   delay_days?: number;
   costs?: Record<string, { value: string; link?: string }>;
-  prices?: Record<string, { all?: string; days?: Record<string, string> }>;
+  prices?: Record<string, { all?: string; days?: Record<string, string>; unit?: string }>;
   fx?: string;
   rate_pct?: string;
 }

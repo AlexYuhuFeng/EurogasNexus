@@ -13,6 +13,7 @@ import type {
   RegasContractTerms,
   RegasState,
 } from "../../api/regasAuction.ts";
+import { formatInstant, type FormattedInstant } from "../time/timeFormat.ts";
 
 /** What re-reads the answer: a price, FX or rate change, and a mark, limit or assumption. */
 export const REGAS_LIVE_TOPICS = ["prices", "book"] as const;
@@ -44,6 +45,26 @@ export function stateTone(state: RegasState): Tone {
 /** Whether the answer may be read as a bid level (a computed answer on real or entered data). */
 export function isBidLevel(answer: Pick<RegasAnswerDTO, "computed" | "simulated">): boolean {
   return answer.computed && !answer.simulated;
+}
+
+/**
+ * A deadline in the auction's own stated zone, the zone named: "2 Dec 2026 17:00 CET" for a window
+ * stated in Europe/Amsterdam, "3 Dec 2026 11:02 GMT" (UK time, BST in summer) in Europe/London.
+ * The zone name follows the event's own date, so a summer deadline reads CEST. The tooltip keeps
+ * the UTC instant. A zone the runtime does not know falls back to UTC, named so.
+ */
+export function deadlineInZone(
+  value: string | null | undefined,
+  zone: string | null | undefined,
+  language: string,
+  nowMs?: number,
+): FormattedInstant | null {
+  const shown = (timeZone: string) => formatInstant(value, { language, preference: "device", deviceZone: timeZone, date: "always", nowMs });
+  try {
+    return shown(zone || "UTC");
+  } catch {
+    return shown("UTC");
+  }
 }
 
 /** A countdown in desk form: "2d 04:05", "04:05:09", "closed". */
@@ -290,9 +311,12 @@ export function bodyFromInputs(inputs: RegasCaseInputsDTO, version: number): Reg
   for (const [key, entry] of Object.entries(inputs.costs ?? {})) {
     costs[key] = { value: entry.value, ...(entry.link ? { link: entry.link } : {}) };
   }
-  const prices: Record<string, { all?: string; days?: Record<string, string> }> = {};
+  const prices: Record<string, { all?: string; days?: Record<string, string>; unit?: string }> = {};
   for (const [hub, entry] of Object.entries(inputs.prices ?? {})) {
     prices[hub] = {
+      // The quotation the price was typed in goes back with it (a price stored without one is
+      // per MWh, and stays so).
+      ...(entry.unit ? { unit: entry.unit } : {}),
       ...(entry.all ? { all: entry.all.value } : {}),
       ...(entry.days ? { days: Object.fromEntries(Object.entries(entry.days).map(([day, item]) => [day, item.value])) } : {}),
     };
@@ -357,6 +381,38 @@ export function slotDays(first: string, last: string): string[] {
     day.setUTCDate(day.getUTCDate() + 1);
   }
   return out;
+}
+
+type ContractFacts = { purchase?: boolean; remuneration?: unknown } | null | undefined;
+
+/** Whether the contract pays the desk a remuneration: the fee column is shown on the server's
+ *  terms, not on the contract's role (a role is a label the desk writes). */
+export function paysRemuneration(contract: ContractFacts): boolean {
+  return Boolean(contract && contract.remuneration);
+}
+
+/** Whether the server writes an owner statement for the case: the desk does not buy the cargo, or
+ *  earns a remuneration from the owner (application/regas_auction.py owner_statement). */
+export function hasOwnerStatement(contract: ContractFacts): boolean {
+  return Boolean(contract && (contract.purchase === false || contract.remuneration));
+}
+
+/** A contract's role as the desk reads it: the translated words for a known role, else the role
+ *  the contract states, written out ("tolling_agent" reads "tolling agent"). */
+export function contractRoleLabel(role: string | null | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const text = String(role ?? "").trim();
+  if (!text) return "";
+  return t(`regas.contract.role.${text}`, { defaultValue: text.replace(/_/g, " ") });
+}
+
+/** The send-out days the case's own arrival offset moves outside the slot's window, or null. */
+export function windowMove(timing: RegasAnswerDTO["timing"] | null | undefined): { count: number; late: boolean; offset: number; edge: string } | null {
+  if (!timing?.window || !timing.delay_days) return null;
+  const row = timing.rows.find((item) => item.offset === timing.delay_days);
+  const count = row?.outside_window_days ?? 0;
+  if (!count) return null;
+  const late = timing.delay_days > 0;
+  return { count, late, offset: Math.abs(timing.delay_days), edge: late ? timing.window.last_day : timing.window.first_day };
 }
 
 /** The keys that hold a contract figure (the server's list in application/regas_contract.py). */

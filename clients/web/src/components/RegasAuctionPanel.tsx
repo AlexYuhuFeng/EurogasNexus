@@ -38,6 +38,7 @@ import {
   REGAS_LIVE_TOPICS,
   bodyFromInputs,
   countdownText,
+  deadlineInZone,
   deadlineTone,
   draftFromNotice,
   draftGaps,
@@ -224,6 +225,12 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
   const expires = secondsUntil(item.offer_expires_at_utc, nowMs);
   const unit = quotedUnit(answer);
   const zone = item.inputs?.auction.time_zone ?? "";
+  // Every deadline in the zone the auction is stated in (UK time for a GB window, CET/CEST by the
+  // event's date for a continental one), the zone named; the UTC instant is the tooltip.
+  const zoned = (value: string | null | undefined) => {
+    const shown = deadlineInZone(value, zone, language, nowMs);
+    return shown ? <time dateTime={shown.iso} title={shown.title}>{shown.text}</time> : "–";
+  };
   const costLabels = Object.fromEntries(answer.cost_lines.map((line) => [line.key, t(`regas.cost.${line.key}`, { defaultValue: line.label })]));
 
   return (
@@ -239,12 +246,12 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
             <StatusBadge tone={open ? deadlineTone(closes) : "neutral"}>
               {open ? t("regas.closes_in", { time: countdownText(closes, t("regas.closed_word")) }) : t(`regas.outcome.${item.state}`)}
             </StatusBadge>{" "}
-            <span className="trader-meta">{t("regas.closes_at")} <Instant value={item.auction_closes_at_utc} date="always" /> · {t("regas.window_zone", { zone })}</span>
+            <span className="trader-meta" data-regas-deadline-zone={zone}>{t("regas.closes_at")} {zoned(item.auction_closes_at_utc)} · {t("regas.window_zone", { zone })}</span>
           </span>
           {item.offer_expires_at_utc && (
             <span data-regas-deadline="offer">
               <StatusBadge tone={open ? deadlineTone(expires) : "neutral"}>{t("regas.offer_in", { time: countdownText(expires, t("regas.lapsed_word")) })}</StatusBadge>{" "}
-              <span className="trader-meta">{t("regas.offer_at")} <Instant value={item.offer_expires_at_utc} date="always" /></span>
+              <span className="trader-meta">{t("regas.offer_at")} {zoned(item.offer_expires_at_utc)}</span>
             </span>
           )}
           {answer.offer_lapses_before_close && <span className="trader-degraded">{t("regas.offer_before_close")}</span>}
@@ -514,13 +521,16 @@ function HandInputs({ answer, hub, t, editable, busy, onPrice, onRate }: { answe
   const [price, setPrice] = useState("");
   const [rate, setRate] = useState("");
   const pricesMissing = answer.missing.some((key) => key.startsWith(`price:${hub}:`));
+  // Typed as the market quotes the hub (USD/MMBtu for Henry Hub, GBp/th for NBP): the server reads
+  // it in that unit.
+  const unit = answer.price_units?.[hub] ?? "";
   const rateMissing = answer.missing.includes("financing_rate");
   if (!editable || (!pricesMissing && !rateMissing)) return null;
   return (
     <div className="ds-form-grid" role="group" aria-label={t("regas.enter_by_hand")} data-regas-hand-inputs="">
       {pricesMissing && (
         <>
-          <Field label={t("regas.hand.price", { hub })} hint={t("regas.hand.price_hint")}>
+          <Field label={`${t("regas.hand.price", { hub })}${unit ? ` (${unit})` : ""}`} hint={t("regas.hand.price_hint")}>
             <input inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
           </Field>
           <div className="ds-form-grid-action desk-actions">

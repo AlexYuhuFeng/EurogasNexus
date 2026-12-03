@@ -14,20 +14,25 @@ import {
   REGAS_LIVE_TOPICS,
   bodyFromInputs,
   contractBlanks,
+  contractRoleLabel,
   countdownText,
+  deadlineInZone,
   deadlineTone,
   draftGaps,
   draftFromNotice,
   draftToBody,
   emptyDraft,
+  hasOwnerStatement,
   isBidLevel,
   missingSummary,
+  paysRemuneration,
   quotedUnit,
   secondsUntil,
   setTerm,
   slotDays,
   stateTone,
   utcToZoned,
+  windowMove,
   withCost,
   withHandPrice,
   withContractTerm,
@@ -252,8 +257,8 @@ test("the send-out is entered as MWh per day with the terminal's limits, and kep
   assert.deepEqual(slotDays("2027-01-02", "2027-01-01"), []);
   const inputs = {
     schema: 2,
-    title: "Gate slot",
-    terminal: { terminal_id: "gate-terminal", name: "Gate", hub: "TTF", by_hand: false },
+    title: "Northbay slot",
+    terminal: { terminal_id: "northbay-terminal", name: "Northbay", hub: "TTF", by_hand: false },
     slot: { first_day: "2027-01-10", last_day: "2027-01-11", quantity: "500", unit: "GWh", factor: null, factor_source: null },
     auction: { format: "sealed_bid", opens_at: null, closes_at: "2026-12-02T16:00:00Z", time_zone: "Europe/Amsterdam", quotation: "per_mwh" as const, level: null, level_history: [], notice_key: null, link: null },
     owner: { counterparty_id: null, name: "Owner", by_hand: true },
@@ -272,10 +277,94 @@ test("the send-out is entered as MWh per day with the terminal's limits, and kep
 });
 
 test("a case from a template sends the template's key, and an agency case buys no cargo", () => {
-  const draft = { ...emptyDraft(undefined), book_id: "desk-a", terminal_name: "Gate", first_day: "2027-01-10", last_day: "2027-01-13", quantity: "1000", closes_local: "2026-12-02T17:00", owner_name: "Owner", contract_template: "agency_fixed_fee", kind: "none" as const };
+  const draft = { ...emptyDraft(undefined), book_id: "desk-a", terminal_name: "Northbay", first_day: "2027-01-10", last_day: "2027-01-13", quantity: "1000", closes_local: "2026-12-02T17:00", owner_name: "Owner", contract_template: "agency_fixed_fee", kind: "none" as const };
   assert.deepEqual(draftGaps(draft), []);
   const body = draftToBody(draft);
   assert.deepEqual(body.contract, { template: "agency_fixed_fee" });
   assert.deepEqual(body.offer, { kind: "none", tolerance_pct: "5" });
   assert.equal(draftToBody({ ...draft, contract_template: "" }).contract, undefined);
+});
+
+test("the fee column and the owner statement follow the server's terms, not the role's label", () => {
+  const fee = { paid_by: "owner" as const, fixed: [], share: null, floor: null, cap: null };
+  // Labelled agency, but the desk buys the cargo and earns nothing: no fee, no owner statement.
+  assert.equal(paysRemuneration({ purchase: true, remuneration: null }), false);
+  assert.equal(hasOwnerStatement({ purchase: true, remuneration: null }), false);
+  // A contract with its own role word that pays the desk: fee column and owner statement.
+  assert.equal(paysRemuneration({ purchase: true, remuneration: fee }), true);
+  assert.equal(hasOwnerStatement({ purchase: true, remuneration: fee }), true);
+  // The desk does not buy the cargo: the owner's statement is written even with no fee.
+  assert.equal(hasOwnerStatement({ purchase: false, remuneration: null }), true);
+  assert.equal(hasOwnerStatement(null), false);
+  const section = read("../src/components/RegasContractSection.tsx");
+  assert.ok(!section.includes('role === "agency"'), "no decision on the role's label");
+});
+
+test("a contract role the desk wrote itself reads as words, a known one as its translation", () => {
+  const known: Record<string, string> = { "regas.contract.role.agency": "agency (the desk acts for the cargo owner)" };
+  const t = (key: string, options?: Record<string, unknown>) => known[key] ?? String(options?.defaultValue ?? key);
+  assert.equal(contractRoleLabel("agency", t), "agency (the desk acts for the cargo owner)");
+  assert.equal(contractRoleLabel("tolling_agent", t), "tolling agent");
+  assert.equal(contractRoleLabel("", t), "");
+});
+
+test("every sensitivity the server sends has words in both languages, a day early included", () => {
+  const en = JSON.parse(read("../src/i18n/en.json")) as Record<string, string>;
+  const zh = JSON.parse(read("../src/i18n/zh.json")) as Record<string, string>;
+  for (const key of ["price", "delay", "early", "losses", "fx"]) {
+    assert.ok(en[`regas.sens.${key}`] && zh[`regas.sens.${key}`], key);
+  }
+  for (const key of ["timing_window", "window_late_one", "window_late_other", "window_early_one", "window_early_other"]) {
+    assert.ok(en[`regas.contract.${key}`] && zh[`regas.contract.${key}`], key);
+  }
+});
+
+test("a late ship moving send-out past the slot's last day is said, with how many days", () => {
+  const timing = {
+    planned_day: "2027-01-10", tolerance_days: 7, delay_days: 2, slot_cost: null,
+    per_day_late: { max_bid: null, desk: null, owner: null }, per_day_early: { max_bid: null, desk: null, owner: null },
+    window: { first_day: "2027-01-10", last_day: "2027-01-13" }, late_leaves_window: true, early_leaves_window: false,
+    rows: [{ offset: 2, computed: true, first_day: "2027-01-12", max_bid: null, desk: null, owner: null, outside_window_days: 2 }],
+  };
+  assert.deepEqual(windowMove(timing), { count: 2, late: true, offset: 2, edge: "2027-01-13" });
+  assert.equal(windowMove({ ...timing, delay_days: -1, rows: [{ ...timing.rows[0], offset: -1, outside_window_days: 1 }] })?.edge, "2027-01-10");
+  assert.equal(windowMove({ ...timing, delay_days: 0 }), null);
+  assert.equal(windowMove(null), null);
+});
+
+test("deadlines are shown in the auction's own zone, named by the event's date, never in UTC", () => {
+  const now = Date.parse("2026-12-03T09:00:00Z");
+  assert.equal(deadlineInZone("2026-12-03T11:02:00Z", "Europe/London", "en", now)?.text, "3 Dec 2026 11:02 GMT");
+  assert.equal(deadlineInZone("2027-07-01T10:00:00Z", "Europe/London", "en", now)?.text, "1 Jul 2027 11:00 BST");
+  assert.equal(deadlineInZone("2026-12-02T16:00:00Z", "Europe/Amsterdam", "en", now)?.text, "2 Dec 2026 17:00 CET");
+  assert.equal(deadlineInZone("2027-07-01T07:30:00Z", "Europe/Amsterdam", "en", now)?.text, "1 Jul 2027 09:30 CEST");
+  // The UTC instant stays in the tooltip.
+  assert.match(deadlineInZone("2026-12-03T11:02:00Z", "Europe/London", "en", now)?.title ?? "", /2026-12-03 11:02:00 UTC/);
+  // A zone the runtime does not know falls back to UTC, named so.
+  assert.equal(deadlineInZone("2026-12-03T11:02:00Z", "Not/AZone", "en", now)?.text, "3 Dec 2026 11:02 UTC");
+  assert.equal(deadlineInZone(null, "Europe/London", "en", now), null);
+  const panel = read("../src/components/RegasAuctionPanel.tsx");
+  assert.ok(!/<Instant value=\{item\.(auction_closes_at_utc|offer_expires_at_utc)\}/.test(panel), "deadlines are not shown in the reader's zone");
+  assert.ok(panel.includes("zoned(item.auction_closes_at_utc)") && panel.includes("zoned(item.offer_expires_at_utc)"));
+  assert.ok(panel.includes("countdownText(closes"), "the countdown stays");
+});
+
+test("a hand-entered hub price goes back with the quotation it was typed in", () => {
+  const inputs = {
+    schema: 2,
+    title: "Northbay slot",
+    terminal: { terminal_id: "northbay-terminal", name: "Northbay", hub: "TTF", by_hand: false },
+    slot: { first_day: "2027-01-10", last_day: "2027-01-11", quantity: "500", unit: "GWh", factor: null, factor_source: null },
+    auction: { format: "sealed_bid", opens_at: null, closes_at: "2026-12-02T16:00:00Z", time_zone: "Europe/Amsterdam", quotation: "per_mwh" as const, level: null, level_history: [], notice_key: null, link: null },
+    owner: { counterparty_id: null, name: "Owner", by_hand: true },
+    offer: { kind: "none" as const, tolerance_pct: "5", expires_at: null },
+    profile: { weights: null },
+    delay_days: 0,
+    costs: {},
+    prices: { HH: { all: { value: "3.00", by: "a", at: "x" }, unit: "USD/MMBtu" }, TTF: { all: { value: "30.60", by: "a", at: "x" } } },
+    fx: null,
+    rate_pct: null,
+  } satisfies RegasCaseInputsDTO;
+  const body = bodyFromInputs(inputs, 3);
+  assert.deepEqual(body.prices, { HH: { unit: "USD/MMBtu", all: "3.00" }, TTF: { all: "30.60" } });
 });
