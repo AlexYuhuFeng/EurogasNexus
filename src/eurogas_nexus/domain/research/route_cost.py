@@ -5,6 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+#: 1 MWh = 3.41214163 MMBtu (``domain/market/units.py``) and 1 boe = 5.8 MMBtu, so one
+#: barrel of oil equivalent is 5.8 / 3.41214163 = 1.6998 MWh. A cost per boe is the cost
+#: per MWh times the MWh in one boe.
+MWH_PER_BOE = 5.8 / 3.41214163
+#: The only unit the components are summed in; anything else is refused, not added.
+SUMMED_UNIT = "EUR/MWh"
+SUMMED_CURRENCY = "EUR"
+
 
 @dataclass(frozen=True)
 class CostComponent:
@@ -60,14 +68,21 @@ class RouteCostOutput:
 def compute_route_cost(input_: RouteCostInput) -> RouteCostOutput:
     """Compute the total cost for a route from its components.
 
-    Sums all component amounts to produce total_cost_eur_mwh.
-    Converts to boe-equivalent using 1 MWh ≈ 0.1706 boe.
+    Sums the EUR/MWh component amounts to produce total_cost_eur_mwh; a
+    component in any other unit or currency is not added (it is reported in
+    ``missing_inputs``), because adding pence per therm or GBP to EUR/MWh is a
+    wrong number, not an approximation. ``total_cost_boe`` is the same cost per
+    barrel of oil equivalent: EUR/MWh x 1.6998 MWh/boe.
+
+    The factor was 0.1706 (labelled "1 MWh = 0.1706 boe"), which is the boe in
+    one MMBtu, and was multiplied where a per-boe cost needs the MWh in one boe:
+    the per-boe figure came out 10x too small (2.35 EUR/MWh gave 0.40, not 3.99).
     """
     missing: list[str] = []
     warnings: list[str] = []
     assumptions: list[str] = [
         "Cost components are additive.",
-        "1 MWh ≈ 0.1706 boe (approximate energy equivalence).",
+        "Cost per boe uses 1 boe = 5.8 MMBtu = 1.6998 MWh (1 MWh = 3.41214163 MMBtu).",
         "FX components are applied at the rate provided.",
     ]
 
@@ -80,8 +95,20 @@ def compute_route_cost(input_: RouteCostInput) -> RouteCostOutput:
     if not input_.components:
         warnings.append("No cost components provided; total cost is zero.")
 
-    total_eur_mwh = sum(c.amount for c in input_.components)
-    total_boe = total_eur_mwh * 0.1706
+    summed = []
+    for component in input_.components:
+        if (
+            component.unit.strip().casefold() != SUMMED_UNIT.casefold()
+            or component.currency.strip().upper() != SUMMED_CURRENCY
+        ):
+            missing.append(
+                f"{component.component_type} component in {component.currency} "
+                f"{component.unit} was not added: convert it to {SUMMED_UNIT} first."
+            )
+            continue
+        summed.append(component)
+    total_eur_mwh = sum(c.amount for c in summed)
+    total_boe = total_eur_mwh * MWH_PER_BOE
 
     return RouteCostOutput(
         route_name=input_.route_name,
