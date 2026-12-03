@@ -8,7 +8,10 @@ sees every book. Nothing here depends on an HTTP request.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import contextlib
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -87,6 +90,48 @@ LIMIT_KIND_POSITION = "position_limit"
 CREDIT_VALUED_AT = "settlement"
 
 
+#: One composed read's credit and mandate inputs, computed once (``shared_limit_reads``).
+_SHARED_READS: ContextVar[dict | None] = ContextVar("limits_shared_reads", default=None)
+
+
+@contextlib.contextmanager
+def shared_limit_reads() -> Iterator[None]:
+    """Within the block, credit inputs and mandate rows are computed once per caller and day.
+
+    Today read them seven times (its tightest limit, the discoveries twice, the book), each a
+    full position-ladder build: 4-5 s of its 6 s (2026-12-03 speed pass). Outside the block
+    every call computes, as before.
+    """
+
+    token = _SHARED_READS.set({})
+    try:
+        yield
+    finally:
+        _SHARED_READS.reset(token)
+
+
+def _who(caller: Caller) -> tuple:
+    principal = caller.principal
+    return (
+        getattr(principal, "principal_id", None),
+        getattr(principal, "role", None),
+        tuple(getattr(principal, "roles", ()) or ()),
+        tuple(getattr(principal, "data_scopes", ()) or ()),
+        getattr(principal, "auth_method", None),
+        id(principal) if getattr(principal, "principal_id", None) is None else None,
+    )
+
+
+def _shared(name: str, caller: Caller, today: date, compute: Callable[[], Any]) -> Any:
+    store = _SHARED_READS.get()
+    if store is None:
+        return compute()
+    key = (name, _who(caller), today)
+    if key not in store:
+        store[key] = compute()
+    return store[key]
+
+
 def settled_price_book(caller: Caller, today: date):
     """The caller's price book without live ticks: settlements, derived months and firm marks.
 
@@ -124,6 +169,11 @@ def settled_price_book(caller: Caller, today: date):
 
 def credit_inputs(caller: Caller, today: date) -> CreditInputs:
     """The legs facing each counterparty with an approved credit line (one place builds them)."""
+
+    return _shared("credit_inputs", caller, today, lambda: _credit_inputs(caller, today))
+
+
+def _credit_inputs(caller: Caller, today: date) -> CreditInputs:
 
     from eurogas_nexus.application.position_inputs import ladder_inputs
     from eurogas_nexus.core.config import demo_marks_allowed
@@ -375,6 +425,15 @@ def books_elsewhere(records, record) -> frozenset[str]:
 
 def mandate_usage_rows(caller: Caller, today: date) -> LimitRows:
     """Each trader's open positions against their mandate: size, hubs, tenor and products."""
+
+    held = _shared("mandate_usage_rows", caller, today,
+                   lambda: _mandate_usage_rows(caller, today))
+    # Each reader gets its own rows to annotate.
+    return replace(held, rows=[dict(row) for row in held.rows], warnings=list(held.warnings),
+                   books=list(held.books))
+
+
+def _mandate_usage_rows(caller: Caller, today: date) -> LimitRows:
 
     from eurogas_nexus.application.position_inputs import ladder_inputs
     from eurogas_nexus.db.models import TraderMandateRecord

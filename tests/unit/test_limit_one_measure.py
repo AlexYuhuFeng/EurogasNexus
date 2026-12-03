@@ -85,3 +85,31 @@ def test_every_mandate_row_states_its_kind(desk):
     _engine, now = desk
     rows = mandate_usage_rows(firm_caller(), now.date()).rows
     assert rows and all(row["limit_kind"] == "mandate" for row in rows)
+
+
+def test_one_composed_read_builds_the_limit_inputs_once(desk, monkeypatch):
+    # 2026-12-03 speed pass: Today built the position ladder seven times, five of them for the
+    # same credit and mandate inputs (its tightest limit, the discoveries twice).
+    from eurogas_nexus.application import position_inputs
+    from eurogas_nexus.application.limits_service import credit_inputs, shared_limit_reads
+
+    _engine, now = desk
+    real = position_inputs.ladder_inputs
+    calls = {"n": 0}
+
+    def counted(*args, **kwargs):
+        calls["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(position_inputs, "ladder_inputs", counted)
+    caller, today = firm_caller(), now.date()
+    with shared_limit_reads():
+        first = credit_exposure_rows(caller, today).rows
+        assert credit_exposure_rows(caller, today).rows == first
+        credit_inputs(caller, today)
+        mandates = mandate_usage_rows(caller, today).rows
+        mandates[0]["annotated"] = True  # a reader's own copy
+        assert "annotated" not in mandate_usage_rows(caller, today).rows[0]
+    assert calls["n"] == 2  # once for credit, once for the mandates
+    credit_exposure_rows(caller, today)  # outside the block every call computes
+    assert calls["n"] == 3

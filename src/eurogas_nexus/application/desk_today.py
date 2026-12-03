@@ -191,6 +191,7 @@ def build_today(
 ) -> dict[str, Any]:
     """The Today read for this caller. ``balance_reader`` returns the NW Europe balance."""
 
+    from eurogas_nexus.application.limits_service import shared_limit_reads
     from eurogas_nexus.application.price_resolver import shared_price_book
 
     now = now or datetime.now(UTC)
@@ -198,7 +199,7 @@ def build_today(
     # P-08: one price per hub and month for every figure on the page, the book's marks and
     # the risk reads inside it (credit lines, mandates), loaded once.
     price_book = _price_book(session, caller, now, read)
-    with shared_price_book(price_book):
+    with shared_price_book(price_book), shared_limit_reads():
         return _compose_today(session, caller, now, balance_reader, read, price_book)
 
 
