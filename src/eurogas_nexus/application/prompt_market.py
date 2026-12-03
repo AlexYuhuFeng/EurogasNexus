@@ -90,6 +90,34 @@ def prompt_days(today: date) -> dict[str, date]:
     return {"within_day": today, "day_ahead": resolve_product("DA", today).first_gas_day}
 
 
+def order_price_per_mwh(order, quote_currency: str | None) -> float | None:
+    """A booked trade's price per MWh in the quotes' currency, or ``None`` when it is not one.
+
+    The prompt quotes are stored per MWh in the quote currency (NBP in GBP/MWh); an order may
+    carry its screen unit (``p/th``) or another currency. Its price is converted through the
+    unit authority when only the unit differs, and refused (``None``) when the unit is unknown
+    or the currency differs (that would need FX). An order without a unit is per MWh in its
+    currency, as every other reader of booked orders takes it.
+    """
+
+    from eurogas_nexus.application.projections.daily_closes import _price_unit, per_mwh
+
+    if order.price is None:
+        return None
+    currency = (order.currency or quote_currency or "").upper()
+    unit = (order.unit or "").strip()
+    if not unit or unit.upper() == "MWH":
+        converted: tuple[float, str] | None = (float(order.price), f"{currency}/MWh")
+    else:
+        converted = per_mwh(float(order.price), _price_unit(currency, unit))
+    if converted is None:
+        return None
+    value, per_unit = converted
+    if quote_currency and per_unit.split("/")[0].upper() != quote_currency.upper():
+        return None
+    return value
+
+
 def _at(rows, moment: datetime):
     """The newest quote at or before ``moment`` (rows newest first)."""
 
@@ -170,10 +198,28 @@ def prompt_market(session, who: Any, hub: str, *, now: datetime | None = None,
             continue
         sign = 1 if str(order.side).lower() in {"buy", "b"} else -1
         qty = float(order.filled_quantity_mwh or 0.0)
-        price = float(order.price)
         rows = quote_rows[key]
         at = _at(rows, traded_at)
         current = market[key]["quote"]
+        quote_currency = (current or {}).get("currency") or (
+            at.currency if at is not None else None)
+        price = order_price_per_mwh(order, quote_currency)
+        if price is None:
+            # A price the quotes cannot be compared with is not compared: no P&L, no
+            # benchmark, and the trade says why.
+            warnings.append(
+                f"trade {order.external_order_id}: its price in "
+                f"{order.currency or '?'} {order.unit or ''} cannot be compared with the "
+                f"{quote_currency or '?'}/MWh quotes; it is not marked"
+            )
+            trades.append({
+                "id": order.external_order_id, "product": key,
+                "side": "buy" if sign > 0 else "sell", "price": float(order.price),
+                "mwh": qty, "traded_at_utc": traded_at.isoformat(), "vs_vwap": None,
+                "vs_settlement": None, "vs_decision_mid": None, "slippage_vs_touch": None,
+                "pnl": None, "simulated": str(order.source_system).endswith("_Sim"),
+            })
+            continue
         decision_mid = None if at is None or at.bid_price is None or at.ask_price is None else (
             (at.bid_price + at.ask_price) / 2)
         touch = None if at is None else (at.ask_price if sign > 0 else at.bid_price)
