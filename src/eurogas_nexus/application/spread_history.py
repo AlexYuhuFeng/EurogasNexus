@@ -457,18 +457,26 @@ def _fx_note(normalisation: list[dict[str, Any]]) -> str:
 
 
 def _money_per_unit(display: str) -> tuple[float, str]:
-    """(currency per MWh for one display unit, the currency): p/th -> (0.3412, GBP)."""
+    """(currency per MWh for one display unit, the currency): p/th -> (0.3412, GBP).
 
-    from eurogas_nexus.domain.market.units import canonical_price_unit, convert_price
+    Through the normalisation service, so a display unit per volume (``EUR/m3``) is turned into
+    money per MWh with the same heating value the legs were converted with (the desk's assumed
+    GCV), not taken as if it were per MWh. A unit the service does not know keeps the display
+    unit (factor 1.0), as a legacy row stored per MWh does.
+    """
+
+    from eurogas_nexus.application.market_normalisation import (
+        NormalisationError,
+        conversion,
+        parse_price_unit,
+    )
+    from eurogas_nexus.domain.market.fx_forward import FxHoldings
 
     try:
-        unit = canonical_price_unit(display)
-    except Exception:  # noqa: BLE001 - an unknown unit keeps the display unit
+        unit = parse_price_unit(display)
+        factor = conversion(
+            display, f"{unit.currency}/MWh", holdings=FxHoldings(), as_of=date.min
+        ).unit_factor
+    except NormalisationError:
         return 1.0, display.split("/")[0]
-    if unit.endswith("/MWh"):
-        return 1.0, unit.split("/")[0]
-    currency = "GBP" if unit.startswith("GBp") else unit.split("/")[0]
-    try:
-        return round(convert_price(1.0, unit, f"{currency}/MWh"), 9), currency
-    except Exception:  # noqa: BLE001
-        return 1.0, unit.split("/")[0]
+    return factor, unit.currency
