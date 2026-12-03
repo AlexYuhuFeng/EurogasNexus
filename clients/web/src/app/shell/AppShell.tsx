@@ -51,6 +51,7 @@ import { useWideContent } from "@/app/shell/useWideContent";
 import { FirstRunSetupGate } from "@/components/FirstRunSetup";
 import { ToastHost } from "@/components/ui/Toast";
 import { DeskLine } from "@/components/DeskLine";
+import { useDeskSelection } from "@/stores/deskSelection";
 import { useTimePreferenceStore } from "@/stores/timePreference";
 import { invalidateReads, setReadCacheScope, useCachedRead } from "@/app/data/readCache";
 import { CARGO_BOARD_KEY, readCargoBoard } from "@/app/hooks/useCargoBoard";
@@ -206,6 +207,12 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
   // Personal preferences follow the principal across clients and offices: load the server
   // copy once per signed-in identity. A failed read keeps the browser's local copy.
   const principalId = api.currentUser?.principal_id ?? null;
+  // The desk line's chosen contract belongs to the person who chose it: cleared on sign-out and
+  // when someone else signs in (review item 8).
+  const resetDeskSelection = useDeskSelection((state) => state.reset);
+  useEffect(() => {
+    resetDeskSelection();
+  }, [principalId, resetDeskSelection]);
   const hasCsrf = Boolean(api.currentUser?.csrf_token);
   const prefsLoadRef = useRef<{ principalId: string | null; canWrite: boolean }>({
     principalId: null,

@@ -2,6 +2,19 @@ import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type Rea
 import { useTranslation } from "react-i18next";
 
 import { IconButton } from "./Button";
+import { layerAboveDrawer, outsideDrawer, returnFocusTarget } from "./drawerFocus";
+
+/** The last element focused outside any drawer, kept for the whole page (one listener). */
+let lastOutside: HTMLElement | null = null;
+let tracking = false;
+function trackFocus() {
+  if (tracking || typeof document === "undefined") return;
+  tracking = true;
+  document.addEventListener("focusin", (event) => {
+    const node = event.target instanceof HTMLElement ? outsideDrawer(event.target, document.body) : null;
+    if (node) lastOutside = node;
+  }, true);
+}
 
 /**
  * Drawer (design system addition `.nx-drawer`): detail docked to the end of the screen under the
@@ -51,22 +64,30 @@ export function Drawer({ open, title, meta, size = "md", onClose, actions, foote
 
   useEffect(() => {
     if (!open) return;
-    opener.current = document.activeElement;
+    trackFocus();
+    const active = document.activeElement instanceof HTMLElement ? outsideDrawer(document.activeElement, document.body) : null;
+    opener.current = active ?? lastOutside;
+    if (active) lastOutside = active;
     const node = ref.current;
     // Move focus into the drawer unless the opener asked to keep it (a list the arrows still drive).
     if (node && !node.contains(document.activeElement)) node.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      // An open dialog or the command bar handles its own Escape first.
-      if (document.querySelector("dialog[open]")) return;
+      // A dialog, the command bar, a menu or a list above the drawer takes this Esc; the drawer stays.
+      if (layerAboveDrawer(document)) return;
       event.preventDefault();
       closeRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      const back = opener.current;
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      const back = returnFocusTarget(lastOutside, opener.current instanceof HTMLElement ? opener.current : null);
+      // After the commit: when another drawer replaced this one, it holds focus and this one
+      // gives none back (focus would otherwise land on the first drawer's opener).
+      setTimeout(() => {
+        if (document.querySelector(".nx-drawer")) return;
+        if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+      }, 0);
     };
   }, [open]);
 

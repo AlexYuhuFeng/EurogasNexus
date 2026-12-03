@@ -20,6 +20,9 @@ import {
 import { caseReferences, caseSteps, CASE_WORDS } from "../src/app/model/regasCaseModel.ts";
 import { countdown, deskTimeZone, zonedClock } from "../src/components/ui/countdownModel.ts";
 import { deskLine } from "../src/app/model/deskLineModel.ts";
+import { liveIndicatorState } from "../src/components/ui/liveIndicatorModel.ts";
+import { quoteAge } from "../src/components/ui/countdownModel.ts";
+import { spreadInputStale } from "../src/app/model/opportunitiesScreenModel.ts";
 import { tenorTitle } from "../src/app/model/tenorTerms.ts";
 
 const NOW = Date.parse("2026-12-03T11:22:00Z");
@@ -75,7 +78,7 @@ test("amendment 1: two reference figures, never a maximum or a limit", () => {
   assert.equal(en["opp.case.break_even"], "Break-even slot price");
   // The API holds only the figure with the margin: the break-even is "not held".
   const refs = caseReferences({ case: regasCase("r", 60), answer: { computed: true, currency: "EUR", quotation: "per_mwh", max_bid_quoted: "1.250" } } as never);
-  assert.deepEqual(refs, { targetPrice: "1.250", breakEven: null, unit: "EUR/MWh" });
+  assert.deepEqual(refs, { targetPrice: "1.250", breakEven: null, unit: "EUR/MWh", estimate: false, simulated: false });
   assert.equal(en["opp.case.not_held"], "not held");
   // No case or Opportunities string says maximum, limit or stop.
   for (const [key, value] of Object.entries(en)) {
@@ -96,9 +99,20 @@ test("the case's steps: Quote, Netback, Outcome follow the case", () => {
   assert.equal(caseSteps(won)[2].detail, "won");
   const missing = { case: { state: "open" }, answer: { computed: false } } as never;
   assert.deepEqual(caseSteps(missing).map((step) => step.state), ["attn", "locked", "locked"]);
-  for (const id of ["quote", "netback", "outcome"]) for (const detail of ["reading", "later", "done", "missing", "after_quote", "running", "after_result", "won", "lost", "lapsed"]) {
-    const key = `opp.case.step.${id}.${detail}`;
-    if (en[key]) assert.ok(zh[key], key);
+  // Every step line the model can produce (each case state, quoted or not, and no case), and the
+  // panel's neutral first step while a case is being created, says something in both languages.
+  const produced = new Set<string>(["opp.case.step.quote.new"]);
+  const inputs = [null, ...(["open", "won", "lost", "lapsed"] as const).flatMap((state) =>
+    [true, false].map((computed) => ({ case: { state }, answer: { computed } }) as never))];
+  for (const input of inputs) for (const step of caseSteps(input)) {
+    produced.add(`opp.case.step.${step.id}`);
+    produced.add(`opp.case.step.${step.id}.${step.detail}`);
+  }
+  assert.ok(produced.size >= 14, `too few step keys: ${produced.size}`);
+  for (const key of produced) {
+    assert.ok(typeof en[key] === "string" && en[key].length > 0, `en lacks ${key}`);
+    assert.ok(typeof zh[key] === "string" && zh[key].length > 0, `zh lacks ${key}`);
+    assert.notEqual(zh[key], en[key], `zh copies en for ${key}`);
   }
 });
 
@@ -183,12 +197,25 @@ test("amendment 6: nothing below 12 px; Compact table numerals 13 px, Comfortabl
 });
 
 test("amendment 3: no green Live while a shown source is delayed; a delayed cell says its age", () => {
-  const live = readFileSync(new URL("../src/components/ui/LiveIndicator.tsx", import.meta.url), "utf8");
-  assert.match(live, /state === "live" && delayedSources > 0 \? "live_delayed" : state/);
+  // The indicator's state, from what is on screen.
+  assert.equal(liveIndicatorState("live", 2), "live_delayed");
+  assert.equal(liveIndicatorState("live", 0), "live");
+  assert.equal(liveIndicatorState("live", 0, true), "simulated");
+  assert.equal(liveIndicatorState("connecting", 0, true), "simulated");
+  assert.equal(liveIndicatorState("live", 1, true), "live_delayed");
+  assert.equal(liveIndicatorState("offline", 0, true), "offline");
+  // The watch tone is a stylesheet rule: the only part read from source.
   const css = readFileSync(new URL("../src/components/ui/liveIndicator.css", import.meta.url), "utf8");
   assert.match(css, /data-live-state="live_delayed"\] \.ds-live-dot \{\s*background: var\(--ds-status-watch\)/);
-  const board = readFileSync(new URL("../src/components/traderBoard/TraderBoardPanels.tsx", import.meta.url), "utf8");
-  assert.match(board, /cell\.stale \? <span className="trader-age" data-age>\{quoteAge\(cell\.observedAt\)\}<\/span>/);
-  const screen = readFileSync(new URL("../src/components/opportunities/OpportunitiesScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /staleInput \? <ValueMark kind="stale" \/> : figure\.net !== null && figure\.net > 0 \? <ValueMark kind="pays" \/>/);
+  // A delayed cell says its age.
+  const now = Date.parse("2026-12-03T11:00:00Z");
+  assert.equal(quoteAge("2026-12-03T10:22:00Z", now), "38 min");
+  assert.equal(quoteAge("2026-12-03T08:20:00Z", now), "2 h 40 min");
+  assert.equal(quoteAge(null, now), "");
+  // A spread is marked stale only when an input of its own tenor is stale (review item 5).
+  const rows = [{ pair: "TTF-NBP", hub: "TTF", reference: "NBP" }] as never;
+  const cells = { DA: { TTF: { stale: false }, NBP: { stale: false } }, M1: { TTF: { stale: true }, NBP: { stale: false } } };
+  assert.equal(spreadInputStale("TTF-NBP", rows, cells, "da"), false);
+  assert.equal(spreadInputStale("TTF-NBP", rows, cells, "ma"), true);
+  assert.equal(spreadInputStale("ZTP-NBP", rows, cells, "ma"), false);
 });

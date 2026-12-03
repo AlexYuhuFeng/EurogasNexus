@@ -16,7 +16,8 @@
 import type { OpportunityListDTO, OpportunityRowDTO, TodayNeedsMeItemDTO } from "../../api/client.ts";
 import type { RegasAnswerDTO, RegasCaseDTO } from "../../api/regasAuction.ts";
 import type { BoardEvent } from "./traderEventsModel.ts";
-import { deskTimeZone } from "../../components/ui/countdownModel.ts";
+import { deskTimeZone, UK_TIME_ZONE } from "../../components/ui/countdownModel.ts";
+import { MARKET_TIME_ZONE } from "../time/timeFormat.ts";
 
 /* ------------------------------------------------------------------ the ranked list */
 
@@ -231,17 +232,59 @@ export function deadlineLines(
     if (entry.deadlineMs === null || entry.deadlineMs <= nowMs) continue;
     if (entry.kind === "regas") {
       if (entry.item.state !== "open") continue;
-      out.push({ key: entry.key, atMs: entry.deadlineMs, text: label.auction(entry.item), kind: "auction", timeZone: deskTimeZone([entry.item.hub, entry.item.terminal_name]) });
+      out.push({ key: entry.key, atMs: entry.deadlineMs, text: label.auction(entry.item), kind: "auction", timeZone: caseTimeZone(entry.item) });
     } else if (entry.row.deadline_utc) {
       out.push({ key: entry.key, atMs: entry.deadlineMs, text: label.opportunity(entry.row), kind: "opportunity", timeZone: deskTimeZone(entry.row.subject) });
     }
   }
+  // One deadline per event: an open case's close is in the list already; the desk calendar's
+  // copy of it ("regas_auction_close:<case id>") is not repeated.
+  const listedCases = new Set(out.filter((line) => line.kind === "auction").map((line) => line.key.replace(/^regas:/, "")));
   for (const event of calendar) {
     const at = parseMs(event.at);
     if (at === null || at < nowMs - 3_600_000) continue;
-    out.push({ key: event.key, atMs: at, text: event.what, kind: "calendar", timeZone: deskTimeZone(event.hubs) });
+    const closes = /regas_auction_close:([^:]+)$/.exec(event.key);
+    if (closes && listedCases.has(closes[1])) continue;
+    // The calendar item names no country or zone (the API has no such field): its hubs and the
+    // words that name it (venue, publisher, title) decide UK or CET.
+    out.push({ key: event.key, atMs: at, text: event.what, kind: "calendar", timeZone: deskTimeZone([...event.hubs, ...(event.zoneWords ?? []), event.what]) });
   }
   return out.sort((a, b) => a.atMs - b.atMs).slice(0, limit);
+}
+
+/**
+ * The zone a case is dated in: its own stated auction zone when it has one (UK time for
+ * Europe/London, the continent's CET/CEST for another European zone, else the stated zone), so
+ * the list and the case screen agree; the hub and terminal rule only as a fallback (item 17).
+ */
+export function caseTimeZone(item: Pick<RegasCaseDTO, "hub" | "terminal_name" | "inputs">, stated: string | null = null): string {
+  const zone = stated ?? item.inputs?.auction?.time_zone ?? null;
+  if (zone) {
+    if (zone === UK_TIME_ZONE) return UK_TIME_ZONE;
+    if (zone.startsWith("Europe/")) return MARKET_TIME_ZONE;
+    return zone;
+  }
+  return deskTimeZone([item.hub, item.terminal_name]);
+}
+
+export type EngineDeadline =
+  | { kind: "deadline"; iso: string }
+  | { kind: "under_way" }
+  | { kind: "delivery" }
+  | { kind: "none" };
+
+/**
+ * What the list's deadline column says for an engine row (review item 4b/4d): its decision
+ * deadline when it has one; "under way" once delivery has started; else its delivery period
+ * (an indication's validity months out is not a deadline); else nothing.
+ */
+export function engineDeadline(row: Pick<OpportunityRowDTO, "deadline_utc" | "period_start" | "period">, nowMs: number): EngineDeadline {
+  const deadline = parseMs(row.deadline_utc);
+  if (row.deadline_utc && deadline !== null && deadline > nowMs) return { kind: "deadline", iso: row.deadline_utc };
+  const start = parseMs(row.period_start);
+  if (start !== null && start <= nowMs) return { kind: "under_way" };
+  if (row.deadline_utc && deadline !== null) return { kind: "deadline", iso: row.deadline_utc };
+  return row.period ? { kind: "delivery" } : { kind: "none" };
 }
 
 /* ------------------------------------------------------------------ the screen's state */
@@ -284,4 +327,34 @@ export function screenLayout(width: number): ScreenLayout {
   if (width >= 1200) return "desk";
   if (width >= 768) return "tablet";
   return "phone";
+}
+
+/**
+ * Next chart height for a panel with `slack` spare pixels below the chart (negative when the
+ * chart overflows), or null to keep the current height. `lastGrowSlack` is the slack measured
+ * before the previous grow: if growing did not reduce it, the panel follows its content and a
+ * further grow would loop forever, so the chart stays put.
+ */
+export function chartHeightStep(current: number, slack: number, lastGrowSlack: number | null, min = 140): number | null {
+  const delta = slack - 2;
+  if (Math.abs(delta) <= 4) return null;
+  if (delta > 0 && lastGrowSlack !== null && slack >= lastGrowSlack - 2) return null;
+  const next = Math.max(min, Math.floor(current + delta));
+  return next === current ? null : next;
+}
+
+/**
+ * A spread's inputs for one tenor: its two hubs' quotes in that tenor (day-ahead "DA", the
+ * month-ahead "M1"). Either one delayed makes that tenor's figures stale, not the other's.
+ */
+export function spreadInputStale(
+  pair: string,
+  rows: readonly { pair: string; hub: string; reference: string }[],
+  cells: Record<string, Record<string, { stale: boolean } | undefined>>,
+  tenor: "da" | "ma" = "da",
+): boolean {
+  const row = rows.find((item) => item.pair === pair);
+  if (!row) return false;
+  const contract = tenor === "da" ? "DA" : "M1";
+  return [row.hub, row.reference].some((hub) => Boolean(cells[contract]?.[hub]?.stale));
 }

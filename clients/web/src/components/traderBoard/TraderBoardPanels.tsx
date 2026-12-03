@@ -3,7 +3,7 @@
  * Extracted from TraderScreen.tsx so each trading board grid is maintainable independently.
  */
 import { tenorTitle } from "@/app/model/tenorTerms";
-import { leftText } from "@/components/ui/countdownModel";
+import { countdownWords, quoteAge, type CountdownWords } from "@/components/ui/countdownModel";
 import { useMemo, useState, type ReactNode } from "react";
 
 import type { DealPnlDTO } from "@/api/deals";
@@ -113,12 +113,7 @@ export interface PriceBoardProps {
   withLast?: boolean;
 }
 
-/** "12 min", "3 h": how old a delayed quote is, read at render. */
-export function quoteAge(observedAt: string | null | undefined, nowMs: number = Date.now()): string {
-  const at = observedAt ? Date.parse(observedAt) : NaN;
-  if (!Number.isFinite(at)) return "";
-  return leftText(Math.max(0, Math.floor((nowMs - at) / 60_000)));
-}
+export { quoteAge } from "@/components/ui/countdownModel";
 
 /** Contracts down, hubs across; Bid | Offer | Last | Chg under each hub, in its quotation. */
 export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso) => iso ?? "", compact = false, onSelect, selected = null, loading = false, withLast = true }: PriceBoardProps) {
@@ -129,7 +124,8 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
         id: "contract",
         header: t("board.contract"),
         rowHeader: true,
-        width: "64px",
+        // A screen may set its own column widths (Opportunities: --board-col-*); else as before.
+        width: "var(--board-col-contract, 64px)",
         value: (row) => row.contract.label,
         // What the abbreviation means, on hover (design amendment 7).
         cellTitle: (row) => {
@@ -173,6 +169,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
       out.push(
         {
           id: `${hub}-bid`,
+          width: "var(--board-col-bid, auto)",
           header: t("board.bid"),
           type: "number",
           group,
@@ -214,6 +211,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
         },
         {
           id: `${hub}-offer`,
+          width: "var(--board-col-offer, auto)",
           header: t("board.offer"),
           type: "number",
           group,
@@ -236,6 +234,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
         },
         ...(withLast ? [{
           id: `${hub}-last`,
+          width: "var(--board-col-last, auto)",
           header: t("board.last"),
           type: "number",
           group,
@@ -251,6 +250,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
         } satisfies DataGridColumn<BoardRow>] : []),
         {
           id: `${hub}-chg`,
+          width: "var(--board-col-chg, auto)",
           header: t("board.chg"),
           headerTitle: t("board.chg_long"),
           type: "number",
@@ -266,7 +266,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
                 <DirectionMark direction={directionOf(cell.change)} />
                 {cell.simulated ? <SimMark t={t} /> : null}
                 {/* A delayed quote says its age in words, not by colour alone (amendment 3). */}
-                {cell.stale ? <span className="trader-age" data-age>{quoteAge(cell.observedAt)}</span> : null}
+                {cell.stale ? <span className="trader-age" data-age>{quoteAge(cell.observedAt, Date.now(), countdownWords(t))}</span> : null}
               </>
             );
           },
@@ -335,10 +335,12 @@ export interface SpreadsProps {
   selected?: string | null;
   /** Day-ahead only: where the column is narrow (Opportunities at 1440, as in the design). */
   dayAheadOnly?: boolean;
+  /** The time spreads' units once in a caption, not in each hub's header (narrow columns). */
+  timeUnitsInCaption?: boolean;
 }
 
 /** Hub spreads net of transport, and the time spreads at each hub. */
-export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect, selected = null, dayAheadOnly = false }: SpreadsProps) {
+export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect, selected = null, dayAheadOnly = false, timeUnitsInCaption = false }: SpreadsProps) {
   const pairColumns = useMemo<DataGridColumn<HubSpreadRow>[]>(() => {
     const tenorColumns = (tenor: "da" | "ma"): DataGridColumn<HubSpreadRow>[] => {
       const group = { id: tenor, header: t(`board.spread.${tenor}`) };
@@ -374,7 +376,7 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
       ...hubs.map<DataGridColumn<{ key: TimeSpreadKey; cells: Record<string, TimeSpreadCell> }>>((hub) => ({
         id: hub,
         header: hub,
-        unit: hubPriceUnit(hub),
+        unit: timeUnitsInCaption ? undefined : hubPriceUnit(hub),
         type: "number",
         keepWhenEmpty: true,
         value: (row) => row.cells[hub]?.value ?? null,
@@ -396,8 +398,9 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
         },
       })),
     ],
-    [hubs, t],
+    [hubs, t, timeUnitsInCaption],
   );
+  const units = [...new Set(hubs.map((hub) => hubPriceUnit(hub)))];
   return (
     <>
       <DataGrid
@@ -413,7 +416,7 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
         onRowAction={onSelect ? (row) => onSelect({ kind: "spread", pair: row.pair, tenor: row.da?.available || !row.ma?.available ? "DA" : "MA" }) : undefined}
         selectedKey={onSelect ? (selected?.startsWith("spread:") ? selected.split(":")[1] ?? null : null) : undefined}
       />
-      <p className="trader-rule" data-transport-rule="">{t("board.spread.rule")}</p>
+      <p className="trader-rule" data-transport-rule="" title={t("board.spread.rule")}>{t("board.spread.rule")}</p>
       <DataGrid
         id="trader-time-spreads"
         label={t("board.spread.time")}
@@ -423,6 +426,11 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
         density="compact"
         phoneLayout="scroll"
       />
+      {timeUnitsInCaption ? (
+        <p className="trader-rule" data-time-units="">
+          {t("board.time.units", { units: units.map((unit) => `${hubs.filter((hub) => hubPriceUnit(hub) === unit).join(", ")} ${unit}`).join(" · ") })}
+        </p>
+      ) : null}
     </>
   );
 }

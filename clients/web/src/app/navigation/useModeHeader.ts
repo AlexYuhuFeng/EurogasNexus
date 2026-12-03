@@ -9,7 +9,7 @@ import i18n from "i18next";
 import { useApiStore } from "@/stores/api";
 import type { WorkspacePageId } from "@/workspaceNavigation";
 
-import { modeLocationFor, modeTabs, visibleModes, type ModeTask } from "./modeNavigation";
+import { modeLocationFor, modeTabs, parkedBackTarget, visibleModes, type ModeTask } from "./modeNavigation";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -28,10 +28,11 @@ export interface ModeHeader {
   purpose: string;
   onActivate: (id: string) => void;
   /**
-   * A parked screen (no tab of its own): its name, and the way back to its area's first tab.
-   * Null on a tab.
+   * A parked screen (no tab of its own): its name, and the way back to its area's first tab
+   * this person can open. `back` is null when there is none (the crumb is not drawn rather than
+   * doing nothing: review item 21). Null on a tab.
    */
-  parked: { title: string; backLabel: string; onBack: () => void } | null;
+  parked: { title: string; back: { label: string; onBack: () => void } | null } | null;
 }
 
 /** Sub-view purpose lines for consolidated tasks behind a level-2 segmented switch. */
@@ -72,7 +73,7 @@ export function useModeHeader(
   const tasks = mode?.tasks ?? [];
   const tabs = mode ? modeTabs(mode) : [];
   const activeTask = location?.task ?? null;
-  const landing = tabs[0] ?? null;
+  const landing = mode ? parkedBackTarget(mode) : null;
   return {
     title: mode ? t(mode.labelKey) : null,
     modeId: mode?.id ?? null,
@@ -84,10 +85,7 @@ export function useModeHeader(
       mode && activeTask?.parked
         ? {
             title: t(activeTask.labelKey),
-            backLabel: t(mode.labelKey),
-            onBack: () => {
-              if (landing) openWorkspace(landing.page, landing.pageTask);
-            },
+            back: landing ? { label: t(mode.labelKey), onBack: () => openWorkspace(landing.page, landing.pageTask) } : null,
           }
         : null,
     purpose: (() => {

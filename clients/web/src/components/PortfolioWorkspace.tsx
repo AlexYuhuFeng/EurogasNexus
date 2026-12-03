@@ -246,7 +246,7 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
     <div className="commercial-workspace">
       <WorkspaceHeader
         title={mode.parked?.title ?? mode.title ?? t("nav.area.book")}
-        back={mode.parked ? { label: mode.parked.backLabel, onBack: mode.parked.onBack } : null}
+        back={mode.parked?.back ?? null}
         taskLabel={t(`portfolio.task.${task}`)}
         idPrefix={`${mode.modeId ?? "book"}-task`}
         tabs={mode.tabs}

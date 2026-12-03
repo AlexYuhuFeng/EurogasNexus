@@ -84,7 +84,7 @@ export function zoneAbbreviation(instant: Date, timeZone: string): string {
 }
 
 /** The desk's month names in English ("Sep", never ICU's "Sept"); Chinese uses its own form. */
-const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function yearOf(instant: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric" }).format(instant);

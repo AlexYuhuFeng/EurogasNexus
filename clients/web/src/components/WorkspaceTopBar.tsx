@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { showsKeyboardHints, useShellLayout } from "@/app/shell/useShellLayout";
 import { needsCommercialWorkspaceReads } from "@/stores/workspaceReadScope";
@@ -12,7 +12,7 @@ import {
   compositionFromProfile,
   compositionSeesAdministration,
 } from "@/app/experience/experienceProfile";
-import { BrandMark, LiveIndicator, UK_TIME_ZONE, WorkspaceTabs, zonedClock } from "@/components/ui";
+import { BrandMark, LiveIndicator, UK_TIME_ZONE, WorkspaceTabs, useCountdownWords, zonedClock } from "@/components/ui";
 import { MARKET_TIME_ZONE } from "@/app/time/timeFormat";
 import type { WorkspacePageId } from "@/workspaceNavigation";
 import { useApiStore, type ApiState } from "@/stores/api";
@@ -36,6 +36,8 @@ import { resolveComposition } from "@/app/experience/roleComposition";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { focusFigure } from "./TodayScreen";
 import { canAcknowledgeAlerts } from "@/app/model/tickerItems";
+import { BOARD_HUBS, boardContracts, boardDelayedHubs, buildBoard, delayedSourceCount, gasDayOf } from "@/app/model/traderBoardModel";
+import { useNow } from "@/app/data/connection";
 import "./WorkspaceTopBar.css";
 import { Icon } from "@/components/ui/Icon";
 
@@ -58,10 +60,11 @@ export function TopBarClocks({ t, nowMs }: { t: (key: string) => string; nowMs?:
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, [nowMs]);
+  const words = useCountdownWords();
   return (
     <span className="topbar-clocks" role="group" aria-label={t("topbar.clocks")} data-topbar-clocks>
-      <span title={t("topbar.clock_uk")} data-clock="uk">{zonedClock(now, UK_TIME_ZONE)}</span>
-      <span title={t("topbar.clock_cet")} data-clock="cet">{zonedClock(now, MARKET_TIME_ZONE)}</span>
+      <span title={t("topbar.clock_uk")} data-clock="uk">{zonedClock(now, UK_TIME_ZONE, words)}</span>
+      <span title={t("topbar.clock_cet")} data-clock="cet">{zonedClock(now, MARKET_TIME_ZONE, words)}</span>
     </span>
   );
 }
@@ -228,6 +231,14 @@ export function WorkspaceTopBar({
   // Each simulated figure carries its own source mark; the shell adds no badge for it.
   const simulatedPrices = useApiStore((state) => state.runtimeRelease?.demo_marks === true) || deskToday.today?.simulated === true;
   const storeSources = useApiStore((state) => state.sources);
+  // The same staleness the board shows (review item 9): hubs whose prices carry an age mark.
+  const marketQuotes = useApiStore((state) => state.marketQuotes);
+  const boardNow = useNow(60_000);
+  const delayedHubs = useMemo(() => {
+    if (!seesCommercial || !marketQuotes?.length) return [];
+    return boardDelayedHubs(buildBoard(marketQuotes, boardContracts(gasDayOf(boardNow)), BOARD_HUBS, boardNow));
+  }, [seesCommercial, marketQuotes, boardNow]);
+  const delayedSources = seesCommercial ? delayedSourceCount(delayedHubs, deskToday.today?.stale_figures ?? []) : 0;
   const heldSources = heldApprovalSources(storeSources ?? []).length;
   const closeDrawer = () => {
     setDrawerOpen(false);
@@ -390,7 +401,7 @@ export function WorkspaceTopBar({
             onAnalyze={monitoring.analyzeMonitoringAlert}
           />
           {/* Live updates: a quiet "Live" while they arrive, the age of the last one when not. */}
-          <LiveIndicator t={t} delayedSources={seesCommercial ? deskToday.today?.stale_figures?.length ?? 0 : 0} />
+          <LiveIndicator t={t} delayedSources={delayedSources} simulated={simulatedPrices} />
           {!compact ? <TopBarClocks t={t} /> : null}
           {gasDayText && !compact ? (
             <span className="topbar-gas-day" data-gas-day={gasDay ?? undefined}>

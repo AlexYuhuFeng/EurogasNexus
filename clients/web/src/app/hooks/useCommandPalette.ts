@@ -13,7 +13,7 @@
  * authorisation; the backend re-authorises every request.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   DEFAULT_PALETTE_LIMIT,
@@ -29,6 +29,8 @@ import {
   bareShortcutCommand,
   workspaceShortcutCommand,
   currentCommandId,
+  GO_TO_WINDOW_MS,
+  shortcutsSuspended,
   paletteCommandAvailable,
   type PaletteAvailability,
   type PaletteCargo,
@@ -211,38 +213,54 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
     [availability, options],
   );
 
+  // The listener is registered once and reads the latest state through a ref, so a re-render
+  // (the shell passes a fresh options object each time) never drops a pending G (review item 10).
+  const latest = useRef({ open, commands, availability, run });
+  latest.current = { open, commands, availability, run };
+  const pendingG = useRef<number | null>(null);
+
   useEffect(() => {
     function editing() {
-      const target = document.activeElement;
-      return target instanceof HTMLElement && Boolean(target.closest(
-        "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]",
-      ));
+      return shortcutsSuspended(document.activeElement, document);
     }
-    let pendingG: number | null = null;
+    let clearG: ReturnType<typeof setTimeout> | undefined;
+    function setPendingG(at: number | null) {
+      pendingG.current = at;
+      if (clearG !== undefined) clearTimeout(clearG);
+      clearG = at === null ? undefined : setTimeout(() => { pendingG.current = null; }, GO_TO_WINDOW_MS);
+    }
     function onKeyDown(event: KeyboardEvent) {
-      if (open || event.defaultPrevented) return;
-      const bare = bareShortcutCommand(event, editing(), pendingG, Date.now());
-      pendingG = bare.pendingG;
-      const id = bare.commandId ?? workspaceShortcutCommand(event, editing());
-      const command = commands.find((item) => item.id === id);
-      if (command && paletteCommandAvailable(command, availability)) {
+      const { open: isOpen, commands: list, availability: gate, run: runCommand } = latest.current;
+      if (isOpen || event.defaultPrevented) return;
+      const typing = editing();
+      const bare = bareShortcutCommand(event, typing, pendingG.current, Date.now());
+      setPendingG(bare.pendingG);
+      const id = bare.commandId ?? workspaceShortcutCommand(event, typing);
+      const command = list.find((item) => item.id === id);
+      if (command && paletteCommandAvailable(command, gate)) {
         event.preventDefault();
-        run(command);
+        runCommand(command);
       }
     }
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void listenDesktopCommands((id) => {
       if (id === "palette.toggle") { setOpen(true); return; }
-      if (open || editing()) return;
+      const { open: isOpen, commands: list, run: runCommand } = latest.current;
+      if (isOpen || editing()) return;
       const wanted = currentCommandId(id);
-      const command = commands.find((item) => item.id === wanted);
-      if (command) run(command);
+      const command = list.find((item) => item.id === wanted);
+      if (command) runCommand(command);
     }).then((cleanup) => { if (disposed) cleanup(); else unlisten = cleanup; })
       .catch(() => { /* Older hosts still support the keyboard and on-screen entry. */ });
     window.addEventListener("keydown", onKeyDown);
-    return () => { disposed = true; unlisten?.(); window.removeEventListener("keydown", onKeyDown); };
-  }, [open, commands, availability, run]);
+    return () => {
+      disposed = true;
+      unlisten?.();
+      if (clearG !== undefined) clearTimeout(clearG);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   const runActive = useCallback(() => {
     const command = results[activeIndex];

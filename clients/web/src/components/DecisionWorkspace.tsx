@@ -156,7 +156,7 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
     <div className="commercial-workspace">
       <WorkspaceHeader
         title={mode.parked?.title ?? mode.title ?? t("nav.area.operations")}
-        back={mode.parked ? { label: mode.parked.backLabel, onBack: mode.parked.onBack } : null}
+        back={mode.parked?.back ?? null}
         taskLabel={t(`decision.task.${task}`)}
         idPrefix={`${mode.modeId ?? "deals"}-task`}
         tabs={mode.tabs}

@@ -18,7 +18,7 @@
  * Today read); where none prices a value it says "no source".
  */
 import { useDeskSelection } from "@/stores/deskSelection";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { api, type MarketQuoteDTO, type NormalizedMarketObsDTO, type OpportunityListDTO, type OpportunityRowDTO } from "@/api/client";
 import type { RegasCaseAnswerDTO, RegasCaseDTO, RegasCasesDTO } from "@/api/regasAuction";
@@ -47,8 +47,12 @@ import { DEFAULT_SELECTION, selectionKey, type BoardSelection } from "@/app/mode
 import { boardEvents, calendarEvents } from "@/app/model/traderEventsModel";
 import { dueOf, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
 import {
+  caseTimeZone,
+  chartHeightStep,
+  spreadInputStale,
   deadlineLines,
   dueElsewhere,
+  engineDeadline,
   rankedItems,
   regasRoom,
   screenLayout,
@@ -59,9 +63,9 @@ import {
   type OppItem,
   type ScreenLayout,
 } from "@/app/model/opportunitiesScreenModel";
-import { countdown, deskTimeZone } from "@/components/ui/countdownModel";
-import { Button, CopyExcelButton, Drawer, NoSource, Skeleton, StatusBadge, ValueMark } from "@/components/ui";
-import { SimulatedScope, simulatedScopeOf } from "@/components/ui/SimulatedScope";
+import { countdown, deskTimeZone, type CountdownWords } from "@/components/ui/countdownModel";
+import { Button, CopyExcelButton, Drawer, NoSource, Skeleton, StatusBadge, ValueMark, useCountdownWords } from "@/components/ui";
+import { SimulatedScope, simulatedScopeOf, useSimulatedPills } from "@/components/ui/SimulatedScope";
 import { TraderDetail } from "@/components/TraderDetail";
 import { useFitHeight } from "@/components/TraderScreen";
 import { DESK_NETWORK_KEPT } from "@/components/DeskNetworkTask";
@@ -89,6 +93,8 @@ export interface OpportunitiesScreenProps {
   quotes: readonly MarketQuoteDTO[];
   markets?: readonly NormalizedMarketObsDTO[];
   quotesLoading?: boolean;
+  /** The quotes read failed (its own error, not another panel's). */
+  quotesFailed?: boolean;
   /** The five-second clock the board ages its quotes by. */
   nowMs: number;
   t: Translate;
@@ -119,14 +125,49 @@ function useScreenLayout(): ScreenLayout {
   return layout;
 }
 
+/**
+ * The chart's height from its panel (review items 6 and 8): what the panel's body leaves after
+ * the detail's own header, tabs and caption, so every axis label shows at every width and a tall
+ * panel gives the chart the height. Re-measured when the panel resizes.
+ */
+function useChartHeight(fallback: number, min = 140) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [height, setHeight] = useState(fallback);
+  const current = useRef(fallback);
+  // Slack seen before the last grow. A panel whose height follows its content grows with the
+  // chart, so its slack never falls; growing again would never settle (React error 185).
+  const lastGrow = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const body = ref.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const detail = body.firstElementChild as HTMLElement | null;
+      if (!detail) return;
+      const next = chartHeightStep(current.current, body.clientHeight - detail.offsetHeight, lastGrow.current, min);
+      if (next === null) return;
+      lastGrow.current = next > current.current ? body.clientHeight - detail.offsetHeight : null;
+      current.current = next;
+      setHeight(next);
+    };
+    const reset = () => { lastGrow.current = null; measure(); };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    window.addEventListener("resize", reset);
+    return () => { observer.disconnect(); window.removeEventListener("resize", reset); };
+  });
+  return [ref, height] as const;
+}
+
 function cellPrice(value: number | null, hub: string): string {
   return formatMeasure("price", value, { decimals: priceDecimals(hub) });
 }
 
 /* ------------------------------------------------------------------ the screen */
 
-export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = false, nowMs, t, canSeeBook, compact = false, administers = false, onOpen }: OpportunitiesScreenProps) {
+export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = false, quotesFailed = false, nowMs, t, canSeeBook, compact = false, administers = false, onOpen }: OpportunitiesScreenProps) {
   const layout = useScreenLayout();
+  const words = useCountdownWords();
   const [selection, setSelection] = useState<BoardSelection>(DEFAULT_SELECTION);
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const chosen = selectionKey(selection);
@@ -182,6 +223,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
     [items, calendarLines, nowMs, t, layout],
   );
 
+  const [chartBody, chartHeight] = useChartHeight(compact ? 220 : 280);
   const flags = boardSimulation(cells);
   const scope = simulatedScopeOf(flags);
   const priced = flags.length;
@@ -191,7 +233,8 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
   const state = screenState({
     pricesLoading: quotesLoading,
     listLoading: opportunities.loading || regas.loading,
-    pricesFailed: priced === 0 && !quotesLoading && Boolean(spreads.error),
+    // The prices failed when their own read did (not the spreads'): review item 16.
+    pricesFailed: priced === 0 && !quotesLoading && quotesFailed,
     listFailed: Boolean(opportunities.error) && Boolean(regas.error),
     priced,
     stale: staleCount,
@@ -210,12 +253,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
   const selectForDeskLine = useDeskSelection((state) => state.select);
   const choose = (next: BoardSelection) => {
     setSelection(next);
-    if (next.kind === "price") {
-      // The desk line shows the chosen contract's net position at every hub (amendment 4).
-      const label = contracts.find((item) => item.key === next.contract)?.label ?? next.contract;
-      const row = position?.[next.contract] ?? {};
-      selectForDeskLine({ contract: label, nets: HUBS.map((hub) => ({ hub, net: row[hub]?.net ?? null, unit: row[hub]?.unit ?? null })) });
-    }
+    // The desk line shows the chosen contract's net at every hub (amendment 4): the store keeps
+    // the choice only; the desk line reads the nets live from the position ladder.
+    if (next.kind === "price") selectForDeskLine(next.contract);
     if (next.kind === "price" || next.kind === "curve") setDrawer({ kind: "contract", selection: next });
     else if (next.kind === "spread") setDrawer({ kind: "spread", selection: next });
     else setDrawer({ kind: "fundamental", selection: next });
@@ -250,7 +290,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       <header className="nx-ph">
         <h2 id="opp-prices-title">{t("board.prices_title")}</h2>
         <span className="nx-meta">
-          {newest ? t("opp.prices.meta", { time: formatTime(newest) }) : quotesLoading ? "" : t("opp.prices.no_feed")}
+          {newest ? t(layout === "desk" ? "opp.prices.meta_no_last" : layout === "tablet" || layout === "phone" ? "opp.prices.meta_glance" : "opp.prices.meta", { time: formatTime(newest) }) : quotesLoading ? "" : t("opp.prices.no_feed")}
         </span>
         {staleCount > 0 ? <span className="nx-attn" data-stale-count={staleCount}>{t("opp.prices.delayed", { count: staleCount })}</span> : null}
         <span className="nx-ph-actions">
@@ -274,7 +314,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       </header>
       <div className="nx-pb">
         {layout === "tablet" ? (
-          <GlanceBoard cells={cells} contracts={contracts} t={t} loading={quotesLoading} onSelect={choose} />
+          <SimulatedScope scope={scope} notice={t("board.all_simulated")}>
+            <GlanceBoard cells={cells} contracts={contracts} t={t} loading={quotesLoading} onSelect={choose} />
+          </SimulatedScope>
         ) : (
           <SimulatedScope scope={scope} notice={t("board.all_simulated")}>
             <PriceBoard contracts={contracts} cells={cells} t={t} formatTime={formatTime} compact={compact} onSelect={choose} selected={chosen} loading={quotesLoading} withLast={layout !== "desk"} />
@@ -309,6 +351,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       canSeeBook={canSeeBook}
       loading={(opportunities.loading && !opportunities.data) || (regas.loading && !regas.data)}
       failed={Boolean(opportunities.error) && !opportunities.data && Boolean(regas.error) && !regas.data}
+      // One of the two reads failed: the list says what is missing (review item 7).
+      partial={Boolean(opportunities.error) && !opportunities.data ? "opportunities" : Boolean(regas.error) && !regas.data ? "cases" : null}
+      words={words}
       readOnly={layout === "tablet" || layout === "phone"}
       twoLine={layout === "phone"}
       administers={administers}
@@ -332,7 +377,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
           <ErrLine text={t("opp.error.spreads")} t={t} onRetry={spreads.refresh} />
         ) : (
           <SimulatedScope scope={spreadScope} notice={t("board.all_simulated")}>
-            <Spreads rows={spreadRows} time={time} t={t} compact={compact} onSelect={choose} selected={chosen} dayAheadOnly={layout === "desk"} />
+            <Spreads rows={spreadRows} time={time} t={t} compact={compact} onSelect={choose} selected={chosen} dayAheadOnly={layout === "desk"} timeUnitsInCaption />
           </SimulatedScope>
         )}
       </div>
@@ -344,7 +389,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       <header className="nx-ph">
         <h2 id="opp-chart-title" className="ds-visually-hidden">{t("board.detail.title")}</h2>
       </header>
-      <div className="nx-pb">{detail(selection, compact ? 220 : 280)}</div>
+      <div className="nx-pb opp-chart-body" ref={chartBody}>{detail(selection, chartHeight)}</div>
       <footer className="nx-pf"><span>{t("opp.chart.foot")}</span></footer>
     </section>
   );
@@ -372,7 +417,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       </header>
       {/* A scrolling list is reachable from the keyboard (axe scrollable-region-focusable). */}
       <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-due-title">
-        <DueList lines={due} t={t} nowMs={nowMs} loading={desk.loading && !desk.today} onOpen={(line) => {
+        <DueList lines={due} t={t} nowMs={nowMs} words={words} loading={desk.loading && !desk.today} failed={Boolean(desk.error) && !desk.today} onRetry={desk.refresh} onOpen={(line) => {
           if (line.where === "map") setDrawer({ kind: "map" });
           else if (line.where === "book") onOpen({ kind: "book", task: "limits" });
           else onOpen({ kind: "operations" });
@@ -389,16 +434,31 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       </header>
       <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-deadlines-title">
         {deadlines.length === 0 ? (
-          <p className="nx-quiet">{calendar.loading && !calendar.data ? t("board.loading") : t("opp.deadlines.none")}</p>
+          calendar.error && !calendar.data ? (
+            // A failed read never says "no deadlines" (review item 7).
+            <ErrLine text={t("opp.error.deadlines")} t={t} onRetry={calendar.refresh} />
+          ) : (
+            <p className="nx-quiet">{calendar.loading && !calendar.data ? t("board.loading") : t("opp.deadlines.none")}</p>
+          )
         ) : (
-          <ul className="opp-deadline-list">
-            {deadlines.map((line) => (
-              <li key={line.key} data-deadline-kind={line.kind}>
-                <span className="opp-deadline-at">{countdown(line.atMs, nowMs, line.timeZone)?.at ?? ""}</span>
-                <span className="opp-deadline-text">{line.text}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            {calendar.error && !calendar.data ? <p className="nx-quiet" role="status">{t("opp.error.deadlines_partial")}</p> : null}
+            <ul className="opp-deadline-list">
+              {deadlines.map((line) => {
+                const figure = countdown(line.atMs, nowMs, line.timeZone, words);
+                return (
+                  <li key={line.key} data-deadline-kind={line.kind}>
+                    {/* Time and zone, then how long from now, so a mixed UK/CET list reads in order. */}
+                    <span className="opp-deadline-at">
+                      {figure?.at ?? ""}
+                      {figure?.left ? <span className={`opp-deadline-in nx-cd-${figure.tone}`}> · {words.inTime(figure.left)}</span> : null}
+                    </span>
+                    <span className="opp-deadline-text" title={line.text}>{line.text}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </div>
     </section>
@@ -484,7 +544,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       >
         {drawer?.kind === "spread" ? (
           <>
-            <SpreadFigures pair={drawer.selection.pair} rows={spreadRows} t={t} staleInput={spreadInputStale(drawer.selection.pair, spreadRows, cells)} />
+            <SpreadFigures pair={drawer.selection.pair} rows={spreadRows} t={t} staleInput={(tenor) => spreadInputStale(drawer.selection.pair, spreadRows, cells, tenor)} />
             {detail(drawer.selection, 260)}
           </>
         ) : null}
@@ -550,6 +610,9 @@ function ErrLine({ text, t, onRetry }: { text: string; t: Translate; onRetry: ()
 /** The tablet's prices: each hub's day-ahead and front month, bid and offer. */
 function GlanceBoard({ cells, contracts, t, loading, onSelect }: { cells: Record<string, Record<string, BoardCell>>; contracts: readonly BoardContract[]; t: Translate; loading: boolean; onSelect: (selection: BoardSelection) => void }) {
   const front = contracts.find((item) => item.key === "M1");
+  // No simulated price unmarked at any width (review item 2): the scope above says it once when
+  // every price is simulated; otherwise each simulated price carries its tag.
+  const pills = useSimulatedPills();
   const value = (contract: string, hub: string, side: "bid" | "offer") => {
     const cell = cells[contract]?.[hub];
     if (!cell || cell.status !== "priced") return loading ? <span className="nx-quiet">{t("board.reading")}</span> : side === "bid" ? <NoSource /> : null;
@@ -558,6 +621,7 @@ function GlanceBoard({ cells, contracts, t, loading, onSelect }: { cells: Record
       <button type="button" className="opp-glance-cell" onClick={() => onSelect({ kind: "price", contract, hub })} data-stale={cell.stale ? "true" : undefined}>
         {shown}
         {cell.stale && side === "bid" ? <ValueMark kind="stale" /> : null}
+        {cell.simulated && pills ? <SimTag t={t} /> : null}
       </button>
     );
   };
@@ -656,18 +720,13 @@ function ContractPosition({ contract, hub, position, t }: { contract: BoardContr
   );
 }
 
-/** A spread's inputs: its two hubs' day-ahead quotes. Either one delayed makes it stale. */
-export function spreadInputStale(pair: string, rows: ReturnType<typeof hubSpreadRows>, cells: Record<string, Record<string, { stale: boolean } | undefined>>): boolean {
-  const row = rows.find((item) => item.pair === pair);
-  if (!row) return false;
-  return [row.hub, row.reference].some((hub) => Boolean(cells.DA?.[hub]?.stale));
-}
 
-function SpreadFigures({ pair, rows, t, staleInput = false }: { pair: string; rows: ReturnType<typeof hubSpreadRows>; t: Translate; staleInput?: boolean }) {
+function SpreadFigures({ pair, rows, t, staleInput }: { pair: string; rows: ReturnType<typeof hubSpreadRows>; t: Translate; staleInput: (tenor: "da" | "ma") => boolean }) {
   const row = rows.find((item) => item.pair === pair);
   if (!row) return <p className="nx-quiet"><NoSource /></p>;
   const block = (tenor: "da" | "ma") => {
     const figure = row[tenor];
+    const stale = staleInput(tenor);
     return (
       <div className="opp-figures" data-spread-figures={`${pair}:${tenor}`}>
         <h3>{t(`board.spread.${tenor}`)}</h3>
@@ -679,7 +738,8 @@ function SpreadFigures({ pair, rows, t, staleInput = false }: { pair: string; ro
             <div className="opp-figure"><span>{t("board.spread.transport")}</span><strong>{figure.transport === null ? "–" : formatMeasure("spread", figure.transport, { signed: false })}</strong></div>
             <div className="opp-figure"><span>{t("board.spread.net")}</span><strong>{figure.net === null ? t("board.spread.no_route") : formatMeasure("spread", figure.net)}
               {/* A derived chip goes neutral when an input is delayed (amendment 3). */}
-              {staleInput ? <ValueMark kind="stale" /> : figure.net !== null && figure.net > 0 ? <ValueMark kind="pays" /> : null}</strong></div>
+              {stale ? <ValueMark kind="stale" /> : figure.net !== null && figure.net > 0 ? <ValueMark kind="pays" /> : null}
+              {figure.simulated ? <SimTag t={t} /> : null}</strong></div>
             <p className="nx-quiet">{figure.unit}{figure.direction ? ` · ${t("board.spread.flows", { direction: figure.direction })}` : ""}</p>
           </>
         )}
@@ -694,29 +754,58 @@ function SpreadFigures({ pair, rows, t, staleInput = false }: { pair: string; ro
   );
 }
 
-function DueList({ lines, t, nowMs, loading, onOpen }: { lines: readonly DueLine[]; t: Translate; nowMs: number; loading: boolean; onOpen: (line: DueLine) => void }) {
+function DueList({ lines, t, nowMs, words, loading, failed, onRetry, onOpen }: {
+  lines: readonly DueLine[];
+  t: Translate;
+  nowMs: number;
+  words: CountdownWords;
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
+  onOpen: (line: DueLine) => void;
+}) {
   if (loading) return <Skeleton rows={3} label={t("board.loading")} />;
+  // A failed read never says "nothing due" (review item 7).
+  if (failed && lines.length === 0) return <ErrLine text={t("opp.error.due")} t={t} onRetry={onRetry} />;
   if (lines.length === 0) return <p className="nx-quiet">{t("opp.due.none")}</p>;
   return (
-    <ul className="opp-due-list">
-      {lines.map((line) => (
-        <li key={line.key} data-due-where={line.where} data-due-happened={line.happened ? "true" : undefined}>
-          <span className="opp-due-at">{line.atMs === null ? "" : countdown(line.atMs, nowMs, line.timeZone)?.at ?? ""}</span>
-          <span className="opp-due-text">
-            {line.happened ? null : <span className="nx-quiet">{t("opp.due.due")} · </span>}
-            {line.text}
-            {line.simulated ? <span className="nx-quiet"> · {t("board.sim")}</span> : null}
-          </span>
-          <Button size="sm" variant="quiet" onClick={() => onOpen(line)}>{t(`opp.due.where.${line.where}`)}</Button>
-        </li>
-      ))}
-    </ul>
+    <>
+      {failed ? <p className="nx-quiet" role="status">{t("opp.error.due_partial")}</p> : null}
+      <ul className="opp-due-list">
+        {lines.map((line) => {
+          const text = `${line.happened ? "" : `${t("opp.due.due")} · `}${line.text}`;
+          return (
+            // Time, then the text on up to two lines, then where it is worked on under the text:
+            // the link never takes the text's width (review item 2).
+            <li key={line.key} data-due-where={line.where} data-due-happened={line.happened ? "true" : undefined}>
+              <span className="opp-due-at">{line.atMs === null ? "" : countdown(line.atMs, nowMs, line.timeZone, words)?.at ?? ""}</span>
+              <span className="opp-due-text" title={text}>
+                {line.happened ? null : <span className="nx-quiet">{t("opp.due.due")} · </span>}
+                {line.text}
+                {line.simulated ? <SimTag t={t} /> : null}
+              </span>
+              <button type="button" className="nx-link opp-due-go" onClick={() => onOpen(line)}>{t(`opp.due.where.${line.where}`)}</button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+/** The sim tag beside one simulated figure (the board's "sim"), with its words for screen readers. */
+function SimTag({ t }: { t: Translate }) {
+  return (
+    <span className="ds-cell-mark" data-state="simulated" title={t("board.sim_long")}>
+      <span aria-hidden="true">{t("board.sim")}</span>
+      <span className="ds-visually-hidden">{t("board.sim_long")}</span>
+    </span>
   );
 }
 
 /* ------------------------------------------------------------------ the list */
 
-function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, readOnly, twoLine, administers, onOpen, onRetry, evaluatedAt, formatTime }: {
+function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, partial, readOnly, twoLine, administers, onOpen, onRetry, evaluatedAt, formatTime, words }: {
   items: readonly OppItem[];
   state: string;
   nowMs: number;
@@ -724,6 +813,8 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
   canSeeBook: boolean;
   loading: boolean;
   failed: boolean;
+  /** One of the list's two reads failed: which part is missing. */
+  partial: "opportunities" | "cases" | null;
   readOnly: boolean;
   twoLine: boolean;
   administers: boolean;
@@ -731,10 +822,11 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
   onRetry: () => void;
   evaluatedAt: string | null;
   formatTime: (iso: string | null) => string;
+  words: CountdownWords;
 }) {
   const total = items.length;
   return (
-    <section className="nx-pnl opp-list" aria-labelledby="opp-list-title" data-opp-panel="opportunities">
+    <section className="nx-pnl opp-list" aria-labelledby="opp-list-title" data-opp-panel="opportunities" data-state={state}>
       <header className="nx-ph">
         <h2 id="opp-list-title">{t("opp.list.title")}</h2>
         <span className="nx-meta">{t("opp.list.meta")}</span>
@@ -749,26 +841,37 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
           <Skeleton rows={5} label={t("opp.list.loading")} />
         ) : failed ? (
           <ErrLine text={t("opp.error.list")} t={t} onRetry={onRetry} />
-        ) : total === 0 ? (
-          <OppEmpty t={t} administers={administers} onOpen={onOpen} />
         ) : (
-          <div className={twoLine ? "opp-rows opp-rows-phone" : "opp-rows"} role="list" data-opp-rows={total}>
-            {!twoLine ? (
-              <div className="opp-row opp-row-head" role="presentation">
-                <span>{t("opp.list.col.what")}</span>
-                <span>{t("opp.list.col.worth")}</span>
-                <span>{t("opp.list.col.deadline")}</span>
-                <span>{t("opp.list.col.status")}</span>
+          <>
+            {/* One read failed: say what is missing; never the onboarding steps (review item 7). */}
+            {partial ? <ErrLine text={t(`opp.error.list_partial_${partial}`)} t={t} onRetry={onRetry} /> : null}
+            {total === 0 ? (
+              partial ? null : <OppEmpty t={t} administers={administers} onOpen={onOpen} />
+            ) : (
+              <div className={twoLine ? "opp-rows opp-rows-phone" : "opp-rows"} data-opp-rows={total}>
+                {!twoLine ? (
+                  <div className="opp-row opp-row-head" aria-hidden="true">
+                    <span>{t("opp.list.col.what")}</span>
+                    <span>{t("opp.list.col.worth")}</span>
+                    <span>{t("opp.list.col.deadline")}</span>
+                    <span>{t("opp.list.col.status")}</span>
+                  </div>
+                ) : null}
+                {/* li > button: each line keeps its button semantics inside the list (review item 13). */}
+                <ul className="opp-rows-list" aria-labelledby="opp-list-title">
+                  {items.map((item) => (
+                    <li key={item.key} className="opp-row-item">
+                      {item.kind === "regas" ? (
+                        <RegasRow item={item.item} nowMs={nowMs} t={t} words={words} onOpen={() => onOpen({ kind: "case", caseId: item.item.case_id })} />
+                      ) : (
+                        <EngineRow row={item.row} nowMs={nowMs} t={t} words={words} onOpen={() => onOpen({ kind: "opportunity", opportunityId: item.row.opportunity_id })} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ) : null}
-            {items.map((item) =>
-              item.kind === "regas" ? (
-                <RegasRow key={item.key} item={item.item} nowMs={nowMs} t={t} onOpen={() => onOpen({ kind: "case", caseId: item.item.case_id })} />
-              ) : (
-                <EngineRow key={item.key} row={item.row} nowMs={nowMs} t={t} onOpen={() => onOpen({ kind: "opportunity", opportunityId: item.row.opportunity_id })} />
-              ),
             )}
-          </div>
+          </>
         )}
       </div>
       <footer className="nx-pf">
@@ -780,13 +883,18 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
 }
 
 function OppEmpty({ t, administers, onOpen }: { t: Translate; administers: boolean; onOpen: (target: OppTarget) => void }) {
-  const step = (title: string, detail: string, who: string, link: string, target: OppTarget) => (
+  const step = (title: string, detail: string, who: string, link: string | null, target: OppTarget | null) => (
     <li className="opp-start-step">
       <span className="opp-start-title">{title}</span>
       <StatusBadge tone="neutral">{who}</StatusBadge>
       <span className="opp-start-detail">
-        {detail} ·{" "}
-        <button type="button" className="nx-link" onClick={() => onOpen(target)}>{link}</button>
+        {detail}
+        {link && target ? (
+          <>
+            {" · "}
+            <button type="button" className="nx-link" onClick={() => onOpen(target)}>{link}</button>
+          </>
+        ) : null}
       </span>
     </li>
   );
@@ -795,7 +903,10 @@ function OppEmpty({ t, administers, onOpen }: { t: Translate; administers: boole
       <p className="opp-empty-title">{t("opp.empty.title")}</p>
       <p className="opp-empty-lead">{t("opp.empty.to_start")}</p>
       <ul>
-        {step(t("opp.empty.feed"), t("opp.empty.feed_detail"), t("opp.empty.feed_who"), t("opp.empty.feed_link"), administers ? { kind: "sources" } : { kind: "sources" })}
+        {/* Only an administrator connects a feed; anyone else is told whom to ask (review item 20). */}
+        {administers
+          ? step(t("opp.empty.feed"), t("opp.empty.feed_detail"), t("opp.empty.feed_who"), t("opp.empty.feed_link"), { kind: "sources" })
+          : step(t("opp.empty.feed"), t("opp.empty.feed_ask_admin"), t("opp.empty.feed_who"), null, null)}
         {step(t("opp.empty.contracts"), t("opp.empty.contracts_detail"), t("nav.area.contracts"), t("nav.area.contracts"), { kind: "contracts" })}
         {step(t("opp.empty.deals"), t("opp.empty.deals_detail"), t("nav.area.book"), t("opp.empty.deals_link"), { kind: "book", task: "close" })}
       </ul>
@@ -803,82 +914,111 @@ function OppEmpty({ t, administers, onOpen }: { t: Translate; administers: boole
   );
 }
 
-function DeadlineCell({ iso, nowMs, sub, timeZone }: { iso: string | null; nowMs: number; sub?: string; timeZone?: string }) {
-  const figure = countdown(iso, nowMs, timeZone);
+/**
+ * The deadline column: one headline (the count, the clock or the day; "passed 09:00" once it
+ * has passed) and one secondary line. Every time shows its zone (amendment 2).
+ */
+/** A period such as "Sum-27/Win-27" breaks only after the slash, never at a contract's hyphen. */
+function periodText(period: string | null | undefined) {
+  if (!period) return "–";
+  const parts = period.split("/");
+  return parts.map((part, index) => (
+    <span key={index} className="opp-nobreak">{part}{index < parts.length - 1 ? "/" : ""}{index < parts.length - 1 ? <wbr /> : null}</span>
+  ));
+}
+
+function DeadlineCell({ iso, nowMs, sub, timeZone, words, title }: { iso: string | null; nowMs: number; sub?: string; timeZone?: string; words: CountdownWords; title?: string }) {
+  const figure = countdown(iso, nowMs, timeZone, words);
   if (!figure) return <span className="opp-deadline"><strong>–</strong></span>;
   return (
-    <span className={`opp-deadline nx-cd-${figure.tone}`} data-tone={figure.tone}>
+    <span className={`opp-deadline nx-cd-${figure.tone}`} data-tone={figure.tone} data-past={figure.past ? "true" : undefined} title={title}>
       <strong>{figure.headline}</strong>
-      {/* Every deadline shows its zone (design amendment 2). */}
-      <em>{sub && !sub.includes(figure.at) ? `${sub} · ${figure.at}` : sub ?? figure.at}</em>
+      <em>{figure.past ? (sub ?? "") : (sub ?? figure.at)}</em>
     </span>
   );
 }
 
-function RegasRow({ item, nowMs, t, onOpen }: { item: RegasCaseDTO; nowMs: number; t: Translate; onOpen: () => void }) {
+/** The worth column in one form: what the figure is, the figure, its unit (review item 4a). */
+function Worth({ label, figure, unit, marks }: { label: string; figure: ReactNode; unit: string; marks?: ReactNode }) {
+  return (
+    <span className="opp-worth">
+      <span className="opp-worth-label">{label}</span>
+      <strong>{figure}</strong>
+      <em>{unit}{marks}</em>
+    </span>
+  );
+}
+
+function RegasRow({ item, nowMs, t, words, onOpen }: { item: RegasCaseDTO; nowMs: number; t: Translate; words: CountdownWords; onOpen: () => void }) {
   // The same read the case view makes: one request, shared.
   const read = useCachedRead<RegasCaseAnswerDTO>(readKey(`/desk/regas-auctions/${item.case_id}`), (signal) => api.regasAuction(item.case_id, { signal }).then((r) => r.data));
   const answer = read.data?.answer ?? null;
   const room = regasRoom(answer);
   const decimals = answer?.quotation === "per_mwh" ? 3 : 0;
   const open = item.state === "open";
-  let worth: ReactNode = read.loading && !answer ? <span className="nx-quiet">{t("board.reading")}</span> : <span className="nx-quiet">{t("opp.regas.not_valued")}</span>;
-  let worthSub = "";
+  // The case's own stated zone (as the case screen shows it); the hub rule only as fallback.
+  const zone = caseTimeZone(item, read.data?.case?.inputs?.auction?.time_zone ?? null);
+  const sim = answer?.simulated ? <SimTag t={t} /> : null;
+  let worth: ReactNode = read.loading && !answer ? <span className="opp-worth"><span className="nx-quiet">{t("board.reading")}</span></span> : <span className="opp-worth"><span className="nx-quiet">{t("opp.regas.not_valued")}</span></span>;
   let line = t("opp.regas.line_owner", { owner: item.counterparty_name, terminal: item.terminal_name });
   let status = open ? t("opp.regas.status.running") : t(`regas.outcome.${item.state}`);
   if (room) {
-    if (room.kind === "room" || room.kind === "at_target") {
-      worth = <strong>{t("opp.regas.room", { room: signedText(room.room, decimals) })}</strong>;
-      worthSub = room.unit;
-      line = t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
-    } else if (room.kind === "not_viable") {
-      worth = <strong>{t("opp.regas.room", { room: signedText(room.room, decimals) })}</strong>;
-      worthSub = t("opp.regas.unit_at", { unit: room.unit, level: plainText(room.level, decimals) });
-      line = t("opp.regas.line_not_viable", { level: plainText(room.level, decimals), target: plainText(room.targetPrice, decimals) });
-      if (open) status = t("opp.regas.status.not_viable");
+    if (room.kind === "room" || room.kind === "at_target" || room.kind === "not_viable") {
+      worth = <Worth label={t("opp.worth.room")} figure={signedText(room.room, decimals)} unit={room.unit} marks={sim} />;
+      line = room.kind === "not_viable"
+        ? t("opp.regas.line_not_viable", { level: plainText(room.level, decimals), target: plainText(room.targetPrice, decimals) })
+        : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
+      if (room.kind === "not_viable" && open) status = t("opp.regas.status.not_viable");
     } else if (room.kind === "no_level") {
-      worth = <strong>{t("opp.regas.target_price", { value: plainText(room.targetPrice, decimals) })}</strong>;
-      worthSub = room.unit;
+      worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={sim} />;
       line = t("opp.regas.line_no_level", { owner: item.counterparty_name });
       if (open) status = t("opp.regas.status.no_level");
     } else if (room.kind === "illustration") {
-      worth = <><strong>{plainText(room.targetPrice, decimals)}</strong><ValueMark kind="estimate" /></>;
-      worthSub = room.unit;
+      worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={<><ValueMark kind="estimate" />{sim}</>} />;
       line = t("regas.illustration_note");
     } else {
       line = t("opp.regas.line_missing");
       if (open) status = t("opp.regas.status.value_it");
     }
   }
+  const closes = countdown(item.auction_closes_at_utc, nowMs, zone, words);
   return (
-    <button type="button" role="listitem" className="opp-row" onClick={onOpen} data-record="opp-item" data-opp-kind="regas" data-regas-room={room?.kind ?? "pending"} data-case-id={item.case_id}>
+    <button type="button" className="opp-row" onClick={onOpen} data-record="opp-item" data-opp-kind="regas" data-regas-room={room?.kind ?? "pending"} data-case-id={item.case_id}>
       <span className="opp-what">
         <strong title={t("opp.regas.title", { title: item.title })}>{t("opp.regas.title", { title: item.title })}</strong>
-        <span className="opp-line" title={typeof line === "string" ? line : undefined}>{line}</span>
+        <span className="opp-line" title={line}>{line}</span>
       </span>
-      <span className="opp-worth">{worth}<em>{worthSub}{answer?.simulated ? ` · ${t("board.sim")}` : ""}</em></span>
-      {open ? <DeadlineCell iso={item.auction_closes_at_utc} nowMs={nowMs} timeZone={deskTimeZone([item.hub, item.terminal_name])} sub={t("opp.regas.closes", { at: countdown(item.auction_closes_at_utc, nowMs, deskTimeZone([item.hub, item.terminal_name]))?.at ?? "" })} /> : <span className="opp-deadline"><strong>–</strong></span>}
+      {worth}
+      {open ? <DeadlineCell iso={item.auction_closes_at_utc} nowMs={nowMs} timeZone={zone} words={words} sub={t("opp.regas.closes", { at: closes?.at ?? "" })} /> : <span className="opp-deadline"><strong>–</strong></span>}
       <span className="opp-status"><span className="nx-chip" data-tone={open ? "info" : "neutral"}>{status}</span></span>
     </button>
   );
 }
 
-function EngineRow({ row, nowMs, t, onOpen }: { row: OpportunityRowDTO; nowMs: number; t: Translate; onOpen: () => void }) {
+function EngineRow({ row, nowMs, t, words, onOpen }: { row: OpportunityRowDTO; nowMs: number; t: Translate; words: CountdownWords; onOpen: () => void }) {
   const title = rowTitle(row);
   const dueText = dueOf(row, new Date(nowMs));
   const heading = t(title.key, { ...title.values, defaultValue: row.claim });
   const claim = row.claim_key ? t(`claim.${row.claim_key}`, { ...(row.claim_fields ?? {}), defaultValue: row.claim }) : row.claim;
+  const dueWords = dueText ? t(dueText.key, { ...dueText.values, when: dueText.values.whenKey ? t(String(dueText.values.whenKey), { count: dueText.values.count }) : "" }) : undefined;
+  const deadline = engineDeadline(row, nowMs);
   return (
-    <button type="button" role="listitem" className="opp-row" onClick={onOpen} data-record="opp-item" data-opp-kind="opportunity" data-opportunity-id={row.opportunity_id}>
+    <button type="button" className="opp-row" onClick={onOpen} data-record="opp-item" data-opp-kind="opportunity" data-opportunity-id={row.opportunity_id}>
       <span className="opp-what">
         <strong title={heading}>{heading}</strong>
         <span className="opp-line" title={claim}>{claim}</span>
       </span>
-      <span className="opp-worth">
-        <strong>{rowFigure(row)}</strong>
-        <em>{row.headline.unit}{row.simulated ? ` · ${t("board.sim")}` : ""}</em>
-      </span>
-      <DeadlineCell iso={row.deadline_utc ?? row.expires_at_utc} nowMs={nowMs} timeZone={deskTimeZone(row.subject)} sub={dueText ? t(dueText.key, { ...dueText.values, when: dueText.values.whenKey ? t(String(dueText.values.whenKey), { count: dueText.values.count }) : "" }) : undefined} />
+      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit={row.headline.unit} marks={row.simulated ? <SimTag t={t} /> : null} />
+      {deadline.kind === "deadline" ? (
+        <DeadlineCell iso={deadline.iso} nowMs={nowMs} timeZone={deskTimeZone(row.subject)} words={words} title={dueWords} />
+      ) : deadline.kind === "under_way" ? (
+        <span className="opp-deadline" title={dueWords}><strong>{t("opp.deadline.under_way")}</strong><em>{row.period}</em></span>
+      ) : deadline.kind === "delivery" ? (
+        // An indication's validity months out is not a deadline: its delivery period is (item 4d).
+        <span className="opp-deadline" title={dueWords}><strong>{periodText(row.period)}</strong><em>{t("opp.deadline.delivery")}</em></span>
+      ) : (
+        <span className="opp-deadline"><strong>–</strong></span>
+      )}
       <span className="opp-status"><span className="nx-chip" data-tone="neutral">{t(`opportunities.state.${row.state}`)}</span></span>
     </button>
   );

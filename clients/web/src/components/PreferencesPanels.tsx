@@ -81,8 +81,12 @@ const LABEL_KEYS: Record<ChoiceKey, string> = {
 const GENERAL_KEYS: ChoiceKey[] = ["language", "theme", "density", "pnl_colors", "time_zone"];
 /** Currency and units (design basis G2): the secondary value beside native figures, never the price itself. */
 const DISPLAY_KEYS: ChoiceKey[] = ["reporting_currency", "energy_unit"];
-/** Where the desk opens and how the board is laid out. */
-const LANDING_KEYS: ChoiceKey[] = ["market_view", "market_board_layout"];
+/**
+ * How the board is laid out. The desk always opens on the board (web client design), so the old
+ * "default market view" is no longer offered (review item 14); a stored value is still cleared by
+ * the group's reset.
+ */
+const LANDING_KEYS: ChoiceKey[] = ["market_board_layout"];
 /** The situational strip's thresholds (role-first redesign §5.2), grouped under their own heading. */
 const STRIP_KEYS: ChoiceKey[] = ["strip_outage_gwh_d", "strip_outage_share_pct", "strip_price_move_pct", "strip_quiet_line"];
 const KEYS: ChoiceKey[] = [...GENERAL_KEYS, ...DISPLAY_KEYS, ...LANDING_KEYS, ...STRIP_KEYS];
@@ -102,7 +106,7 @@ export const PREFERENCE_GROUP_KEYS: Record<PreferenceGroup, ChoiceKey[]> = {
 
 /** Every key a group's "Reset to organisation default" clears, the hand-edited ones included. */
 export function resetKeys(group: PreferenceGroup): PreferenceKey[] {
-  return group === "workspace" ? [...PREFERENCE_GROUP_KEYS.workspace, "strip_focus_hubs"] : [...PREFERENCE_GROUP_KEYS.personal];
+  return group === "workspace" ? [...PREFERENCE_GROUP_KEYS.workspace, "market_view", "strip_focus_hubs"] : [...PREFERENCE_GROUP_KEYS.personal];
 }
 
 /** Mirrors BUILT_IN_DEFAULTS in domain/settings/preferences.py. */

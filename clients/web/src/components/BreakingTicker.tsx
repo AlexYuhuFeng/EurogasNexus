@@ -234,6 +234,8 @@ export function SituationStrip(props: SituationStripProps) {
           <ItemLine item={pair} t={t} language={language} nowMs={nowMs} sim={false} />
         </button>
       ) : null}
+      {/* The second item carries its own mark (review item 4), outside its truncating line too. */}
+      {pair?.simulated ? <SimMark t={t} /> : null}
       {compact ? (
         <>
           <button

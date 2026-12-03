@@ -270,6 +270,14 @@ export function modeTabs(mode: ProductMode): ModeTask[] {
   return mode.tasks.filter((task) => !task.parked);
 }
 
+/**
+ * Where a parked screen's back crumb goes: the area's first tab among the tasks this person is
+ * offered (`mode` as `visibleModes` returns it), or null when none is offered (no crumb).
+ */
+export function parkedBackTarget(mode: Pick<ProductMode, "tasks">): ModeTask | null {
+  return mode.tasks.find((task) => !task.parked) ?? null;
+}
+
 /* ------------------------------------------------------------------ redirects */
 
 /**

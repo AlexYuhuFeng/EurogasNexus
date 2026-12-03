@@ -567,3 +567,19 @@ test("two hard deadlines inside 90 minutes are both on the strip's line; otherwi
   assert.deepEqual(stripLineItems([deadline("a", 20), other], now).map((item: { id: string }) => item.id), ["a"]);
   assert.deepEqual(stripLineItems([], now), []);
 });
+
+test("the second item on the line carries its own simulated mark (review item 4)", async () => {
+  const now = NOW;
+  const item = (id: string, simulated: boolean, minutes: number) => ({
+    id, kind: "deadline", severity: "critical", urgentUntil: new Date(now + minutes * 60_000).toISOString(),
+    headline: { key: `strip.test.${id}`, values: {} }, magnitude: null, unit: null, comparison: null,
+    affects: { hubs: [], zones: [], books: [], contracts: [] }, occurredAt: new Date(now).toISOString(),
+    source: { name: "test", ref: null }, target: { kind: "page", page: "market" }, audience: "trader", simulated,
+    alertId: null, explain: null, report: null, signature: id, ownBook: false,
+  });
+  const situation = (top: boolean, second: boolean) => ({ state: "urgent", items: [item("a", top, 20), item("b", second, 60)], more: 0, quiet: null, rejected: 0 }) as never;
+  const marks = (html: string) => (html.match(/data-state="simulated"/g) ?? []).length;
+  assert.equal(marks(await renderStrip(situation(false, true))), 1, "a simulated second item is marked");
+  assert.equal(marks(await renderStrip(situation(true, true))), 2, "each simulated item has its own mark");
+  assert.equal(marks(await renderStrip(situation(false, false))), 0);
+});

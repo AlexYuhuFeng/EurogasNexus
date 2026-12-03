@@ -1,4 +1,13 @@
-import { countdown, type CountdownFigure } from "./countdownModel";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+
+import { countdown, countdownWords, type CountdownFigure, type CountdownWords } from "./countdownModel";
+
+/** The countdown's words in the reader's language (review item 18). */
+export function useCountdownWords(): CountdownWords {
+  const { t } = useTranslation();
+  return useMemo(() => countdownWords(t as (key: string, options?: Record<string, unknown>) => string), [t]);
+}
 
 /**
  * Countdown (design system addition `.nx-cd`): a label, the time left and the clock time it falls
@@ -32,7 +41,8 @@ export function countdownClass(figure: CountdownFigure, size: "sm" | "md" = "md"
 }
 
 export function Countdown({ label, target, nowMs, pastText, size = "md", inline = false, className }: CountdownProps) {
-  const figure = countdown(target, nowMs);
+  const words = useCountdownWords();
+  const figure = countdown(target, nowMs, undefined, words);
   if (!figure) return null;
   const main = figure.past ? (pastText ?? figure.at) : figure.left;
   return (

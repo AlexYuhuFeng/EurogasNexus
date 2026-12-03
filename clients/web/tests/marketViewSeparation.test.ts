@@ -142,7 +142,7 @@ test("the map note and view labels are bilingual, explicit and placeholder-free"
   assert.equal(noteZh.includes("地图为上下文视图"), false);
 });
 
-test("the market primary landing follows the persisted view without changing declared defaults", () => {
+test("an explicit URL wins; a stored view still resolves to the board's page; the declared defaults stand", () => {
   const navigation = readWebSource("app/hooks/useWorkspaceNavigation.ts");
   const product = readWebSource("app/navigation/productNavigation.ts");
 
@@ -160,18 +160,13 @@ test("the market primary landing follows the persisted view without changing dec
   assert.match(navigation, /readMarketViewPreference\(marketViewPreferencePrincipalId\(\)\)/);
 });
 
-test("settings owns an explicit per-user default view choice", () => {
+test("Settings no longer offers a default view the landing would ignore (review item 14)", () => {
   const panels = readWebSource("components/PreferencesPanels.tsx");
-  const remote = readWebSource("app/preferences/remotePreferences.ts");
-  const renderer = readWebSource("app/workspaces/WorkspaceRenderer.tsx");
-
-  // The choice is a personal preference stored on the server per principal, applied to the
-  // principal-scoped local store the market landing reads.
-  assert.match(panels, /market_view: "settings\.market_default_view"/);
-  assert.match(panels, /\{ value: "curves", labelKey: "market\.view\.numeric" \}/);
-  assert.match(panels, /\{ value: "network", labelKey: "market\.view\.map" \}/);
-  assert.match(remote, /writeMarketViewPreference\(principalId, normalizeMarketViewPreference\(effective\.market_view\)\)/);
-  assert.match(renderer, /principalId=\{api\.currentUser\?\.principal_id \?\? null\}/);
+  // The landing is the board whatever was stored, so Settings does not offer the choice.
+  const landing = /const LANDING_KEYS: ChoiceKey\[\] = \[([^\]]*)\]/.exec(panels)?.[1] ?? "";
+  assert.doesNotMatch(landing, /market_view/);
+  // A value stored before is cleared by the workspace group's reset.
+  assert.match(panels, /PREFERENCE_GROUP_KEYS\.workspace, "market_view", "strip_focus_hubs"/);
 });
 
 test("the view preference module and hook are exported through the context boundary", () => {

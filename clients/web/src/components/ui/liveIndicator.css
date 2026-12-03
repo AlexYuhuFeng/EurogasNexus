@@ -47,6 +47,16 @@
     background: var(--ds-status-watch);
   }
 
+  /* The prices on screen are simulated: the sim tag's tone, never the green of "Live". */
+  .ds-live-indicator[data-live-state="simulated"] {
+    background: var(--ds-status-simulated-soft);
+    color: var(--ds-status-simulated);
+  }
+
+  .ds-live-indicator[data-live-state="simulated"] .ds-live-dot {
+    background: var(--ds-status-simulated);
+  }
+
   .ds-live-mark {
     font-weight: var(--ds-weight-semibold);
   }

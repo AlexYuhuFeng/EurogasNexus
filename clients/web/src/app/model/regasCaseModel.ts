@@ -59,14 +59,18 @@ export interface CaseReferences {
   targetPrice: string | null;
   breakEven: null;
   unit: string | null;
+  /** An illustration (no real inputs): the figure is an estimate. */
+  estimate: boolean;
+  /** Valued on simulated prices. */
+  simulated: boolean;
 }
 
 export function caseReferences(data: RegasCaseAnswerDTO | null): CaseReferences {
   const answer = data?.answer;
-  if (!answer || !answer.computed) return { targetPrice: null, breakEven: null, unit: null };
+  if (!answer || !answer.computed) return { targetPrice: null, breakEven: null, unit: null, estimate: false, simulated: false };
   const unit = answer.quotation === "per_mwh" ? `${answer.currency}/MWh` : answer.currency;
   // The answer's own precision (the panel shows the same figure at three decimals per MWh).
   const raw = answer.max_bid_quoted ?? null;
   const value = raw !== null && answer.quotation === "per_mwh" && Number.isFinite(Number(raw)) ? Number(raw).toFixed(3) : raw;
-  return { targetPrice: value, breakEven: null, unit };
+  return { targetPrice: value, breakEven: null, unit, estimate: answer.state === "illustration", simulated: Boolean(answer.simulated) };
 }

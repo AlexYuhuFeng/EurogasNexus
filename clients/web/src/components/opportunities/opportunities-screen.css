@@ -169,33 +169,37 @@
   }
 
   .opp-screen[data-layout="wide"] {
-    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 512px) minmax(0, 1fr);
+    grid-template-columns: 600px 452px 96px 348px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 488px) minmax(0, 1fr);
     grid-template-areas:
       "prices prices prices opps opps"
       "spreads chart fund fund side";
   }
 
   .opp-screen[data-layout="wide"]:has(> .nx-errline) {
-    grid-template-rows: auto minmax(0, 512px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 488px) minmax(0, 1fr);
   }
 
   /* 2560: the 1920 screen plus a full-height side column (due and the deadlines, more of
      each); the list gets the rest. An open drawer sits beside the screen, not over it. */
+  /* 2560 (review item 8): the spreads take the width of two columns at their own height, the
+     chart the height under them; the fundamentals and the side column run full height. */
   .opp-screen[data-layout="ultra"] {
-    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr) 440px;
-    grid-template-rows: minmax(0, 512px) minmax(0, 1fr);
+    grid-template-columns: 600px 452px 96px 348px minmax(0, 1fr) 440px;
+    grid-template-rows: minmax(0, 512px) auto minmax(0, 1fr);
     grid-template-areas:
       "prices prices prices opps opps side"
-      "spreads chart fund fund fund side";
+      "spreads spreads fund fund fund side"
+      "chart chart fund fund fund side";
   }
 
   .opp-screen[data-layout="ultra"]:has(> .nx-errline) {
-    grid-template-rows: auto minmax(0, 512px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 512px) auto minmax(0, 1fr);
   }
 
   .opp-screen[data-layout="ultra"][data-drawer]:not([data-drawer="map"]) {
-    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 512px) minmax(0, 1fr);
+    grid-template-columns: 600px 452px 96px 348px minmax(0, 1fr);
     grid-template-areas:
       "prices prices prices opps opps"
       "spreads chart fund fund side";
@@ -215,7 +219,7 @@
 
   .opp-screen[data-layout="desk"] {
     grid-template-columns: 454px 454px 164px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 432px) minmax(0, 1fr);
+    grid-template-rows: 432px minmax(280px, 1fr);
     grid-template-areas:
       "prices prices spreads spreads"
       "opps opps opps side";
@@ -704,7 +708,7 @@
     font-size: var(--ds-text-sm);
   }
   .opp-case-refs > div { display: flex; gap: var(--ds-space-2); align-items: baseline; }
-  .opp-case-refs dt { color: var(--ds-text-muted); }
+  .opp-case-refs dt { color: var(--ds-text-3); }
   .opp-case-refs dd { margin: 0; }
 }
 
@@ -721,22 +725,46 @@
 }
 
 @layer ds-components {
-  /* The board's five hubs fit at 1440 and up in either density. As in the design, the tick's
-     ▲/▼ is on Last and Chg only; Bid and Offer tick by their flash, and a delayed quote keeps
-     its stale mark (a glyph and words, not colour alone). */
-  .opp-screen .opp-prices .trader-board-grid td:is([data-col$="-bid"], [data-col$="-offer"], [data-col$="-chg"]) .ds-direction:not(.ds-stale-mark) {
+  /* The price board (review of stage 1): every figure has at least 8 px of air on each side
+     of its neighbour, and each hub is its own group, set off by a gap and a rule. Columns are
+     sized here, not squeezed: Bid and Offer are the prices (primary); Last and Chg are
+     secondary, in the secondary tone and the small size (12 px, the floor). The ▲/▼ tick
+     glyphs give way to the cell's flash and Chg's sign; a delayed quote keeps its stale mark. */
+  .opp-screen .opp-prices {
+    --board-col-contract: 61px;
+    --board-col-bid: 58px;
+    --board-col-offer: 54px;
+    --board-col-last: 54px;
+    --board-col-chg: 51px;
+  }
+
+  /* 1440 (no Last): Chg gets the room Last leaves. */
+  .opp-screen[data-layout="desk"] .opp-prices {
+    --board-col-chg: 54px;
+  }
+
+  .opp-screen .opp-prices .trader-board-grid :is(th, td)[data-col="contract"] {
+    padding-left: var(--ds-space-1);
+  }
+
+  .opp-screen .opp-prices .trader-board-grid .ds-direction:not(.ds-stale-mark) {
     display: none;
   }
 
-  /* The board's cells keep the board's 2 px inset here, so a 14 px figure fills its column. */
   .opp-screen .opp-prices .trader-board-grid :is(th, td)[data-col*="-"] {
-    padding-inline: var(--ds-space-05);
+    padding-inline: var(--ds-space-1);
   }
 
-  /* Comfortable (14 px numerals): Last's glyph too would run into Chg, so the tick shows by
-     the flash and Chg's sign alone. */
-  :root:not([data-density="compact"]) .opp-screen:not([data-density="compact"]) .opp-prices .trader-board-grid td[data-col$="-last"] .ds-direction:not(.ds-stale-mark) {
-    display: none;
+  /* The hub's first column: the group's gap and rule. */
+  .opp-screen .opp-prices .trader-board-grid :is(th, td)[data-col$="-bid"],
+  .opp-screen .opp-prices .trader-board-grid thead .ds-grid-group-row th[scope="colgroup"] {
+    padding-left: var(--ds-space-2);
+    border-left: 1px solid var(--ds-border);
+  }
+
+  .opp-screen .opp-prices .trader-board-grid td:is([data-col$="-last"], [data-col$="-chg"]) {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
   }
 
   /* "no source" reads from the hub's first column rightwards, over its empty cells, never back
@@ -759,5 +787,188 @@
   /* Due elsewhere: the time with its zone has its own column. */
   .opp-screen .opp-due-list li {
     grid-template-columns: 76px minmax(0, 1fr) auto;
+  }
+}
+
+@layer ds-components {
+  /* ------------------------------------------------------------------ review of stage 1 */
+
+  /* A panel's body never squeezes its tables under the next element (the spreads' last pair
+     sat behind the transport note): its parts keep their height and the body scrolls. The
+     ranked list is the exception: its rows scroll inside it, under the column heads. */
+  .opp-screen .nx-pb > * {
+    flex-shrink: 0;
+  }
+
+  .opp-screen .opp-list .nx-pb > .opp-rows {
+    flex-shrink: 1;
+  }
+
+  /* The footer is its own band: rows clipped by the body's edge never read as under it. */
+  .opp-screen .nx-pf {
+    margin-top: var(--ds-space-1);
+    border-top: 1px solid var(--ds-border-subtle);
+  }
+
+  /* The ranked list: ul > li > button (each line keeps its button semantics). */
+  .opp-rows-list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+
+  .opp-rows > .opp-row-head {
+    flex: none;
+  }
+
+  .opp-rows {
+    overflow: hidden;
+  }
+
+  .opp-row-item {
+    flex: none;
+  }
+
+  /* Columns: what it is, what it is worth (label, figure, unit), one deadline headline and one
+     secondary line, the status. */
+  .opp-screen .opp-row,
+  .opp-screen[data-layout="desk"] .opp-row {
+    grid-template-columns: minmax(0, 1fr) 128px 124px 108px;
+    gap: var(--ds-space-2);
+  }
+
+  .opp-worth-label {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+    text-align: right;
+  }
+
+  .opp-deadline em {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .opp-deadline[data-past] strong {
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  /* A phone's figure keeps its label too: never an unlabelled price (layout item 4a). */
+
+  /* Due elsewhere (review item 2): the time, then the text on up to two lines; where it is
+     worked on sits under the text and never takes its width. */
+  .opp-screen .opp-due-list li {
+    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-areas:
+      "at text"
+      ". go";
+    row-gap: 0;
+  }
+
+  .opp-due-at {
+    grid-area: at;
+  }
+
+  .opp-due-text {
+    display: -webkit-box;
+    grid-area: text;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .opp-due-go {
+    grid-area: go;
+    justify-self: start;
+    font-size: var(--ds-text-xs);
+  }
+
+  /* Deadlines (review item 3): time, zone and how long from now on the first line; what it is
+     on up to two lines under it. */
+  .opp-screen .opp-deadline-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .opp-deadline-in {
+    color: var(--ds-text-3);
+  }
+
+  .opp-deadline-in.nx-cd-watch {
+    color: var(--ds-status-watch);
+  }
+
+  .opp-deadline-in.nx-cd-breach {
+    color: var(--ds-status-breach);
+  }
+
+  .opp-screen .opp-deadline-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  /* The chart fits its panel (review item 6): the body gives the chart its height. */
+  .opp-chart-body {
+    overflow: hidden;
+  }
+
+  /* Spreads: each tenor's group head sits over its three columns, set off by a rule. */
+  .opp-screen .opp-spreads .ds-grid-group-row th[scope="colgroup"] {
+    border-left: 1px solid var(--ds-border);
+    text-align: center;
+  }
+
+  .opp-nobreak {
+    white-space: nowrap;
+  }
+
+  /* The subject is never cut to one line (review: truncation that hides the subject): two lines,
+     and in the 1920 and 2560 columns the figures' columns give the subject more room. */
+  .opp-screen .opp-what strong {
+    -webkit-line-clamp: 2;
+  }
+
+  .opp-screen[data-layout="wide"] .opp-row,
+  .opp-screen[data-layout="ultra"] .opp-row {
+    grid-template-columns: minmax(0, 1fr) 112px 108px 84px;
+    gap: var(--ds-space-2);
+  }
+
+  /* The phone's two-line rows keep their own grid over the columns above. */
+  .opp-screen .opp-rows-phone .opp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    gap: var(--ds-space-1) var(--ds-space-3);
+  }
+
+  /* 2560 (layout item 8): Due elsewhere takes the height of its lines, the deadlines the rest,
+     so neither panel stands mostly empty. */
+  .opp-screen[data-layout="ultra"] .opp-side {
+    grid-template-rows: minmax(0, max-content) minmax(0, 1fr);
+  }
+
+  /* 1920: the board's hint line gives its height to the selected contract's net position and
+     to the spreads under it (the units and the quotation are in the board's own heads). */
+  .opp-screen[data-layout="wide"] .opp-prices > .nx-pf {
+    display: none;
+  }
+
+  /* 1920: the transport note on one line (all of it on hover), so the time spreads and their
+     units fit the panel. */
+  .opp-screen[data-layout="wide"] .opp-spreads [data-transport-rule] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

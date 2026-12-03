@@ -147,7 +147,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
       <WorkspaceHeader
         title={mode.parked?.title ?? mode.title ?? t("nav.area.opportunities")}
         taskLabel={t(`market.task.${task}`)}
-        back={mode.parked ? { label: mode.parked.backLabel, onBack: mode.parked.onBack } : null}
+        back={mode.parked?.back ?? null}
         inlinePurpose
         idPrefix="market-cockpit-task"
         tabs={mode.tabs}
@@ -220,6 +220,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             markets={api.normalizedMarkets}
             // Until the first workspace read has answered, an empty board is "reading", not "no source".
             quotesLoading={api.marketQuotes.length === 0 && (api.workspaceLoading || api.workspaceLoadsCommitted === 0)}
+            // The quotes' own read failed (review item 16), not another panel's.
+            quotesFailed={api.marketQuotes.length === 0 && Boolean(api.endpointErrors?.marketQuotes || api.endpointErrors?.marketContext)}
             nowMs={boardNowMs}
             t={t}
             canSeeBook={canSeeBook}

@@ -564,6 +564,30 @@ export function workspaceShortcutCommand(event: PaletteKeyEvent, editing: boolea
   return digit ? NAVIGATION_SHORTCUT_COMMANDS[Number(digit) - 1] ?? null : null;
 }
 
+/** Where focus means typing: a field, an editable region, or inside an open layer. */
+export const EDITING_FOCUS_SELECTOR =
+  "input, textarea, select, [contenteditable]:not([contenteditable=false]), dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=combobox]";
+
+/**
+ * An open layer anywhere on the page: a native dialog or sheet (`<dialog open>`), a modal, an open
+ * menu or listbox. While one is open a bare key belongs to it, wherever focus happens to be.
+ */
+export const OPEN_LAYER_SELECTOR =
+  "dialog[open], [aria-modal=true], [role=dialog]:not([hidden]), [role=alertdialog]:not([hidden]), [role=menu]:not([hidden]), [role=listbox]:not([hidden])";
+
+interface ClosestTarget { closest(selector: string): unknown }
+interface LayerRoot { querySelector(selector: string): unknown }
+
+/**
+ * Whether the keyboard is the user's typing rather than a command: focus in a field or inside a
+ * layer (review item 1: the dialogs are native `<dialog>` elements, not `[role=dialog]`), or any
+ * layer open on the page.
+ */
+export function shortcutsSuspended(active: ClosestTarget | null | undefined, root: LayerRoot | null | undefined): boolean {
+  if (active && typeof active.closest === "function" && active.closest(EDITING_FOCUS_SELECTOR)) return true;
+  return Boolean(root?.querySelector(OPEN_LAYER_SELECTOR));
+}
+
 /** How long after G the second key of a two-key move is read. */
 export const GO_TO_WINDOW_MS = 1500;
 

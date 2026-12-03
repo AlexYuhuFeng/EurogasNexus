@@ -596,3 +596,28 @@ export function gwhToMcm(gwh: number, gcvKwhPerM3: number): number {
 export function mcmToGwh(mcm: number, gcvKwhPerM3: number): number {
   return mcm * gcvKwhPerM3;
 }
+
+/** Hubs with a priced cell the board shows as delayed (its age mark), once each. */
+export function boardDelayedHubs(cells: Record<string, Record<string, BoardCell>>): string[] {
+  const hubs = new Set<string>();
+  for (const row of Object.values(cells)) {
+    for (const cell of Object.values(row)) {
+      if (cell.status === "priced" && cell.stale) hubs.add(cell.hub);
+    }
+  }
+  return [...hubs].sort();
+}
+
+/**
+ * Sources the top bar's indicator counts as delayed (review item 9): the hubs whose prices the
+ * board marks delayed, and Today's other delayed figures, each once. The indicator then says
+ * "Live · 2 delayed" whenever the board shows an age mark, not only when Today's read does.
+ */
+export function delayedSourceCount(boardHubs: readonly string[], staleFigures: readonly { key: string }[]): number {
+  const keys = new Set<string>(boardHubs.map((hub) => `price:${hub.toUpperCase()}`));
+  for (const figure of staleFigures) {
+    const price = /^(?:price|prices?)[:._-]([a-z]+)$/i.exec(figure.key);
+    keys.add(price ? `price:${price[1].toUpperCase()}` : figure.key);
+  }
+  return keys.size;
+}

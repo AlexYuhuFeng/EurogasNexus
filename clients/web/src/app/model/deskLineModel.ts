@@ -11,6 +11,34 @@
  */
 import type { DeskTodayDTO, TodayBookRowDTO, TodayKeyFiguresRowDTO } from "../../api/types/portfolio.ts";
 
+/** The chosen contract's nets, read live (not a snapshot taken at the click). */
+export interface DeskSelectionNets {
+  contract: string;
+  nets: { hub: string; net: number | null; unit: string | null }[];
+  /** "reading" until the ladder answers; "no_deals" when the book holds none; "flat" when every net is zero. */
+  state: "reading" | "no_deals" | "flat" | "held";
+}
+
+/**
+ * The selected contract's net at each hub from the position ladder's board view
+ * (`positionOnBoard`). `rowCount` is the ladder's row count: none means no deals, which is not
+ * the same as a flat book (review item 8). Pure.
+ */
+export function selectionNets(
+  contract: { key: string; label: string } | null,
+  board: Record<string, Record<string, { net: number | null; unit: string }>> | null,
+  rowCount: number | null,
+  hubs: readonly string[],
+): DeskSelectionNets | null {
+  if (!contract) return null;
+  if (board === null || rowCount === null) return { contract: contract.label, nets: [], state: "reading" };
+  const row = board[contract.key] ?? {};
+  const nets = hubs.map((hub) => ({ hub, net: row[hub]?.net ?? null, unit: row[hub]?.unit ?? null }));
+  if (rowCount === 0) return { contract: contract.label, nets, state: "no_deals" };
+  const held = nets.some((item) => item.net !== null && item.net !== 0);
+  return { contract: contract.label, nets, state: held ? "held" : "flat" };
+}
+
 export interface DeskLineFigure {
   value: number | null;
   unit: string | null;
