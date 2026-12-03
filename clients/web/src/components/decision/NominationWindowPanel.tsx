@@ -4,7 +4,7 @@ import { useApiStore } from "@/stores/api";
 import { canReadPlanningInputs } from "@/stores/workspaceReadScope";
 import { api } from "@/api/client";
 import { useCachedRead } from "@/app/data/readCache";
-import { manualInputLabel, manualInputs, nominationDraftFrom, planningContractOptions } from "@/app/model/planningPrefill";
+import { manualInputLabel, manualInputs, nominationDraftFrom, nominationZoneLabel, planningContractOptions, zonedWall } from "@/app/model/planningPrefill";
 import i18n from "i18next";
 import { displayTime } from "@/app/time/displayTime";
 import { formatInstant } from "@/app/time/timeFormat";
@@ -76,17 +76,29 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
   const inputs = planning.data?.data ?? null;
   const [contractId, setContractId] = useState<string | null>(null);
   const [prefilled, setPrefilled] = useState<NominationDraft | null>(null);
-  const choose = (id: string) => {
-    const next = inputs ? nominationDraftFrom(inputs, id) : null;
+  const choose = (id: string, requestedMwh?: number | null) => {
+    const next = inputs ? nominationDraftFrom(inputs, id, requestedMwh) : null;
     if (!next) return;
     updateDraft(() => next);
     setPrefilled(next);
     setContractId(id);
   };
   useEffect(() => {
-    if (inputs && contractId === null && !touched && inputs.contracts[0]) choose(inputs.contracts[0].contract_id);
+    if (!inputs || contractId !== null || touched) return;
+    // A line opened from Operations names its contract and the quantity it carries (review T16).
+    const params = new URLSearchParams(window.location.search);
+    const asked = params.get("nominate_contract");
+    const quantity = Number(params.get("nominate_mwh"));
+    if (asked && inputs.contracts.some((item) => item.contract_id === asked)) {
+      choose(asked, Number.isFinite(quantity) && params.get("nominate_mwh") ? quantity : null);
+      return;
+    }
+    if (inputs.contracts[0]) choose(inputs.contracts[0].contract_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inputs]);
+  // Every time on this panel is the hub's clock (UK at NBP, CET/CEST elsewhere; review item 1).
+  const zone = draft.timeZone ?? "UTC";
+  const zoneLabel = nominationZoneLabel(draft.gasDay ?? inputs?.gas_day ?? null, zone);
   const manual = manualInputs(draft, prefilled ?? emptyNominationDraft());
 
   function updateInstruction(index: number, patch: Partial<NominationInstructionDraft>): void {
@@ -165,11 +177,11 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
           columns={[
             // Windows are numbered, not named by hand (design basis H.3; UX_REFERENCE rule 25).
             { id: "window", header: t("decision.nomination.window"), rowHeader: true, value: (index) => t("decision.nomination.window_n", { n: index + 1 }) },
-            { id: "opens", header: t("decision.nomination.opens_at"), render: (index) => (
-              <input aria-label={t("decision.nomination.opens_at")} type="text" inputMode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" placeholder="HH:MM" maxLength={5} value={draft.windows[index].opensAt} onChange={(event) => updateWindow(index, { opensAt: event.target.value })} />
+            { id: "opens", header: t("decision.nomination.opens_at_zone", { zone: zoneLabel }), render: (index) => (
+              <input aria-label={t("decision.nomination.opens_at_zone", { zone: zoneLabel })} type="text" inputMode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" placeholder="HH:MM" maxLength={5} value={draft.windows[index].opensAt} onChange={(event) => updateWindow(index, { opensAt: event.target.value })} />
             ) },
-            { id: "closes", header: t("decision.nomination.closes_at"), render: (index) => (
-              <input aria-label={t("decision.nomination.closes_at")} type="text" inputMode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" placeholder="HH:MM" maxLength={5} value={draft.windows[index].closesAt} onChange={(event) => updateWindow(index, { closesAt: event.target.value })} />
+            { id: "closes", header: t("decision.nomination.closes_at_zone", { zone: zoneLabel }), render: (index) => (
+              <input aria-label={t("decision.nomination.closes_at_zone", { zone: zoneLabel })} type="text" inputMode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" placeholder="HH:MM" maxLength={5} value={draft.windows[index].closesAt} onChange={(event) => updateWindow(index, { closesAt: event.target.value })} />
             ) },
             { id: "cap", header: t("decision.nomination.maximum_change"), render: (index) => (
               <input aria-label={t("decision.nomination.maximum_change")} type="text" inputMode="decimal" value={draft.windows[index].maximumChange} onChange={(event) => updateWindow(index, { maximumChange: event.target.value })} />
@@ -217,8 +229,8 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
           rowKey={(index) => `instruction-${index}`}
           density="compact"
           columns={[
-            { id: "submitted", header: t("decision.nomination.submitted_at"), render: (index) => (
-              <PeriodPicker kind="datetime" label={t("decision.nomination.submitted_at")} value={draft.instructions[index].submittedAt} onChange={(value) => updateInstruction(index, { submittedAt: value })} />
+            { id: "submitted", header: t("decision.nomination.submitted_at_zone", { zone: zoneLabel }), render: (index) => (
+              <PeriodPicker kind="datetime" label={t("decision.nomination.submitted_at_zone", { zone: zoneLabel })} value={draft.instructions[index].submittedAt} onChange={(value) => updateInstruction(index, { submittedAt: value })} />
             ) },
             { id: "requested", header: t("decision.nomination.requested"), unit: "MWh", render: (index) => (
               <input aria-label={t("decision.nomination.requested")} type="text" inputMode="decimal" value={draft.instructions[index].requestedQuantity} onChange={(event) => updateInstruction(index, { requestedQuantity: event.target.value })} />
@@ -333,7 +345,7 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
               rowKey={(row) => `${row.submittedAt}-${row.windowId ?? "none"}-${row.requested}`}
               density="compact"
               columns={[
-                { id: "submitted", header: t("decision.nomination.submitted_at"), rowHeader: true, type: "date", value: (row) => row.submittedAt, format: (value) => formatInstant(value as string, { language: i18n.language || "en", preference: "utc", date: "always" })?.text ?? "–" },
+                { id: "submitted", header: t("decision.nomination.submitted_at_zone", { zone: zoneLabel }), rowHeader: true, type: "date", value: (row) => row.submittedAt, format: (value) => (zone === "UTC" ? formatInstant(value as string, { language: i18n.language || "en", preference: "utc", date: "always" })?.text : `${zonedWall(Date.parse(value as string), zone).replace("T", " ")} ${zoneLabel}`) ?? "–" },
                 { id: "requested", header: t("decision.nomination.requested"), unit: "MWh", type: "number", value: (row) => row.requested, format: (value) => formatQuantity(value as number) },
                 {
                   id: "accepted",

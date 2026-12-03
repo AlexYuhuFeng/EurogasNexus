@@ -560,7 +560,10 @@ export interface OperationsStatusDTO {
   urgency: GasDayChecklistItemDTO["urgency"] | null;
   mismatch: GasDayChecklistItemDTO["mismatch"];
   nominated: GasDayQuantityDTO | null;
-  expected: GasDayChecklistItemDTO["expected"];
+  /** The one quantity the desk expects (after outages and re-nominations), with its basis. */
+  expected: (GasDayQuantityDTO & { basis?: string }) | GasDayChecklistItemDTO["expected"];
+  /** What the desk recorded as instructed to the agent (sent or re-nominated by hand). */
+  instructed?: GasDayQuantityDTO | null;
 }
 
 export interface OperationsCellDTO {
@@ -811,7 +814,7 @@ export interface TodayKeyFiguresRowDTO {
         status: string;
         utilisation_pct: number;
         why: TodayWhyDTO;
-        counts: { breach: number; watch: number; expired: number; shown: number };
+        counts: { breach: number; watch: number; expired: number; shown: number; limits_breached?: number };
       })
     | null;
   limit_empty: TodayEmptyDTO | null;

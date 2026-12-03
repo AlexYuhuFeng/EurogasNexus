@@ -422,7 +422,9 @@ function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate, words:
           const quoted = row.mark_quote != null && row.mark_quote_unit;
           const displayUnit = quoted
             ? unitLabel(row.mark_quote_unit!)
-            : unitLabel(row.mark_unit ?? `${hubCurrency(row.hub) ?? ""}/MWh`);
+            : row.mark_unit
+              ? unitLabel(row.mark_unit)
+              : ""; // An older server that names no unit: none is assumed (review item 17).
           const taken = markTaken(row, t, words);
           return (
             <>

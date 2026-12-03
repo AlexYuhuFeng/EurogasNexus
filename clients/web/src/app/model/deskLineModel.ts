@@ -67,6 +67,16 @@ function bookRow(today: DeskTodayDTO | null | undefined): TodayBookRowDTO | null
 
 const STALE = new Set(["stale", "late"]);
 
+/**
+ * Lines and mandates in breach, counted as the Limits page counts them (breach or expired), from
+ * the server's own count where it gives one (review T20: one count from one source).
+ */
+export function limitsBreached(counts: { breach?: number; expired?: number; limits_breached?: number } | null | undefined): number {
+  if (!counts) return 0;
+  if (typeof counts.limits_breached === "number") return counts.limits_breached;
+  return (counts.breach ?? 0) + (counts.expired ?? 0);
+}
+
 export function deskLine(
   today: DeskTodayDTO | null | undefined,
   selection: { contract: string | null; nets: { hub: string; net: number | null; unit: string | null }[]; selected?: boolean } | null,
@@ -89,12 +99,13 @@ export function deskLine(
     ? {
         name: limit.name,
         kind: limit.kind === "credit" ? ("credit" as const) : ("mandate" as const),
-        limitKind: limit.limit_kind ?? (limit.kind === "credit" ? "credit_line" : "mandate"),
+        // An older server that does not say what the limit is: "limit", never a guess (item 17).
+        limitKind: limit.limit_kind ?? "limit",
         valuedAt: limit.valued_at ?? null,
         value: limit.utilisation_pct,
         unit: "%",
-        breach: limit.status === "breach" || (limit.counts?.breach ?? 0) > 0,
-        breaches: limit.counts?.breach ?? 0,
+        breach: limit.status === "breach" || limit.status === "expired" || limitsBreached(limit.counts) > 0,
+        breaches: limitsBreached(limit.counts),
         simulated: Boolean(limit.simulated),
       }
     : null;

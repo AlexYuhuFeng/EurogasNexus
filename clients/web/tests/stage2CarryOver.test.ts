@@ -26,9 +26,10 @@ test("the desk line carries the limit's kind and valuation time from the server"
   const line = deskLine(today, null);
   assert.equal(line.mandate?.limitKind, "credit_line");
   assert.equal(line.mandate?.valuedAt, "settlement");
-  // Without the fields (an older server) the kind follows the limit and no time is invented.
+  // Without the fields (an older server) the kind reads "limit", never a guess, and no time is
+  // invented (stage 2 review item 17: "mandate" was a guess for a credit line too).
   const older = deskLine({ rows: [{ key: "key_figures", tightest_limit: { kind: "mandate", name: "Desk", utilisation_pct: 50, status: "ok" } }, { key: "book", hubs: [] }] } as never, null);
-  assert.equal(older.mandate?.limitKind, "mandate");
+  assert.equal(older.mandate?.limitKind, "limit");
   assert.equal(older.mandate?.valuedAt, null);
   const deskLineView = source("src/components/DeskLine.tsx");
   assert.match(deskLineView, /limitBasisText/);

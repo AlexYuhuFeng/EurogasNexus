@@ -1010,3 +1010,49 @@
     white-space: nowrap;
   }
 }
+
+/* From 900 px the desk line stays one row (review T18: three rows at 1024, the last figure cut at
+   1440): the figures keep their width and the limit's name and basis give way with an ellipsis,
+   the full text on hover. Unlayered, so it wins over the layered wrap above. */
+@media (min-width: 900px) {
+  .desk-line {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  .desk-line-item {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] .desk-line-name {
+    flex: 0 0 auto;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] .desk-line-value {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-1);
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] .desk-line-value > .num {
+    flex: none;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] .desk-line-value > .nx-quiet {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .desk-line-item[data-desk-line-item="mandate"] .desk-line-value > [data-limit-basis] {
+    flex-shrink: 4;
+  }
+}

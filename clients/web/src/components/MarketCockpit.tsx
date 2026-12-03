@@ -159,6 +159,16 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
       case "opportunities":
         navigation.openMode("opportunities");
         return;
+      case "nominations": {
+        // An assessment of the line's contract and quantity: Nominations never submits (rule 8).
+        navigation.openWorkspace("scenario", "nomination");
+        const url = new URL(window.location.href);
+        url.searchParams.set("nominate_contract", target.contract);
+        if (target.quantityMwh !== null) url.searchParams.set("nominate_mwh", String(Math.round(target.quantityMwh * 1000) / 1000));
+        else url.searchParams.delete("nominate_mwh");
+        window.history.replaceState(window.history.state, "", url);
+        return;
+      }
     }
   };
   const administers = compositionSeesAdministration(compositionFromProfile(api.currentUser?.experience));

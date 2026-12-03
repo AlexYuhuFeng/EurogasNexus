@@ -9,9 +9,11 @@
  * Only reads the identity's permissions allow are asked for; the server still authorises each.
  * A failed read is skipped: a head start, never a dependency.
  */
-import { api, type CapacityBookingDTO, type OperationsTimelineDTO } from "@/api/client";
+import { api, type OperationsTimelineDTO } from "@/api/client";
 import { loadRead, readKey } from "@/app/data/readCache";
 import { gasDayOf } from "@/app/model/traderBoardModel";
+import { deskTodayKey, loadDeskToday } from "@/app/hooks/useDeskToday";
+import { useApiStore } from "@/stores/api";
 
 /** Operations reads eight gas days (2560 shows them all; narrower screens page through them). */
 export const OPERATIONS_TIMELINE_DAYS = 8;
@@ -19,12 +21,46 @@ export const OPERATIONS_TIMELINE_DAYS = 8;
 export const OPERATIONS_FRESH_MS = 60_000;
 
 export const operationsTimelineKey = (): string => readKey("/desk/operations/timeline", { days: OPERATIONS_TIMELINE_DAYS });
-export const capacityBookingsKey = (): string => readKey("/capacity/bookings");
+
+/** How long the timeline read may run before it is called failed (review T8: a blocked or
+ *  aborted request said "reading…" for ever). */
+export const OPERATIONS_TIMEOUT_MS = 20_000;
+
+/** A read that fails, naming why, when it runs past `ms` (the request is aborted). */
+export class ReadTimeoutError extends Error {
+  readonly code = "read_timeout";
+  constructor(readonly ms: number) {
+    super(`no answer within ${Math.round(ms / 1000)} s`);
+    this.name = "ReadTimeoutError";
+  }
+}
+
+export function withTimeLimit<T>(read: (signal: AbortSignal) => Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal.addEventListener("abort", stop);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new ReadTimeoutError(ms));
+    }, ms);
+    read(controller.signal).then(
+      (value) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+        reject(error);
+      },
+    );
+  });
+}
 
 export const readOperationsTimeline = (signal: AbortSignal): Promise<OperationsTimelineDTO> =>
-  api.operationsTimeline(OPERATIONS_TIMELINE_DAYS, { signal }).then((response) => response.data);
-export const readCapacityBookings = (signal: AbortSignal): Promise<{ rows: CapacityBookingDTO[] }> =>
-  api.capacityBookings(undefined, { signal }).then((response) => response.data);
+  withTimeLimit((inner) => api.operationsTimeline(OPERATIONS_TIMELINE_DAYS, { signal: inner }).then((response) => response.data), signal, OPERATIONS_TIMEOUT_MS);
 
 export interface LandingRead {
   readonly area: "opportunities" | "operations" | "book";
@@ -43,7 +79,6 @@ export function landingReads(nowMs: number): LandingRead[] {
     { area: "opportunities", key: readKey("/desk/deals/pnl", { day: gasDayOf(nowMs) }), permission: "portfolio.read", fetch: (signal) => api.dealPnl(gasDayOf(nowMs), { signal }).then((r) => r.data) },
     // Operations' timeline (OperationsScreen.tsx) and the capacity held against it.
     { area: "operations", key: operationsTimelineKey(), permission: "portfolio.read", fetch: readOperationsTimeline, freshMs: OPERATIONS_FRESH_MS },
-    { area: "operations", key: capacityBookingsKey(), permission: "portfolio.read", fetch: readCapacityBookings, freshMs: OPERATIONS_FRESH_MS },
     // Book's position page (MarketPositioningWorkspace.tsx): the books it names.
     { area: "book", key: "/portfolio/books", permission: "portfolio.read", fetch: () => api.tradingBooks() },
   ];
@@ -57,11 +92,47 @@ export function landingReadsFor(permissions: readonly string[] | null | undefine
   return reads.filter((read) => held.has(read.permission));
 }
 
+/**
+ * How long the landing reads wait for the desk line's own read (Today) before starting anyway.
+ * Started together, the eight first reads shared one server and the desk line said "reading…"
+ * for about 8 s on a risk sign-in (Operations review T7); the line every area shows goes first.
+ */
+export const DESK_LINE_FIRST_MS = 4_000;
+
+/** Resolves when `first` settles or after `capMs`, whichever comes first; never rejects. */
+export function afterFirst(first: Promise<unknown> | null, capMs: number): Promise<void> {
+  if (!first) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, capMs);
+    void first.then(
+      () => undefined,
+      () => undefined,
+    ).then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 /** Start every landing read the identity may make; each lands in the read cache. */
-export function prefetchLandings(permissions: readonly string[] | null | undefined, nowMs = Date.now()): number {
+export function prefetchLandings(
+  permissions: readonly string[] | null | undefined,
+  nowMs = Date.now(),
+  first: Promise<unknown> | null = deskLineFirst(permissions),
+): number {
   const reads = landingReadsFor(permissions, nowMs);
-  for (const read of reads) {
-    void loadRead(read.key, read.fetch, read.freshMs ? { freshMs: read.freshMs } : {}).catch(() => undefined);
-  }
+  void afterFirst(first, DESK_LINE_FIRST_MS).then(() => {
+    for (const read of reads) {
+      void loadRead(read.key, read.fetch, read.freshMs ? { freshMs: read.freshMs } : {}).catch(() => undefined);
+    }
+  });
   return reads.length;
+}
+
+/** The desk line's read (Today), started first where the identity may read it. */
+function deskLineFirst(permissions: readonly string[] | null | undefined): Promise<unknown> | null {
+  if (Array.isArray(permissions) && !permissions.includes("market.read")) return null;
+  const principal = useApiStore.getState().currentUser?.principal_id ?? null;
+  if (!principal) return null;
+  return loadDeskToday(deskTodayKey(principal));
 }

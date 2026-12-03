@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api, type DailyBalanceDTO } from "@/api/client";
 import { formatQuantity } from "@/app/model/riskLimitsModel";
-import { dailyBalanceRateText } from "@/app/model/gasDayModel";
+import { dailyBalanceRateText, dailyBalanceReading } from "@/app/model/gasDayModel";
+import { quantityText } from "@/app/model/operationsModel";
 import { GAS_HUBS } from "@/app/contractChoices";
 import { deskDay } from "@/app/time/timeFormat";
 import { PanelHelp } from "@/components/ui/PanelHelp";
@@ -55,7 +56,11 @@ export function DailyBalancePanel({ t }: { t: Translate }) {
   }, [hub, days]);
 
   const currency = balance?.currency ?? (hub === "NBP" ? "GBP" : "EUR");
-  const open = balance?.days.filter((day) => day.state !== "balanced") ?? [];
+  // Read the days as Operations reads them (review T15): the net in the hub's desk unit, and a
+  // day whose schedule is not in is provisional, not "long: sell".
+  const reading = useMemo(() => new Map(dailyBalanceReading(balance?.days ?? []).map((item) => [item.gasDay, item])), [balance]);
+  const unit = balance?.days.find((day) => day.net)?.net?.unit ?? "MWh";
+  const open = balance?.days.filter((day) => day.state !== "balanced" && reading.get(day.gas_day)?.word !== "provisional") ?? [];
   const exposure = open.reduce((sum, day) => sum + (day.cash_out_cost ?? 0), 0);
 
   const balanceColumns = useMemo<DataGridColumn<BalanceDay>[]>(
@@ -64,13 +69,22 @@ export function DailyBalancePanel({ t }: { t: Translate }) {
       { id: "supply", header: t("balance.supply"), type: "number", value: (day) => day.supply, format: (value) => formatQuantity(value as number) },
       { id: "exchange", header: t("balance.exchange"), type: "number", value: (day) => day.exchange_bought - day.exchange_sold, format: (value) => signed(value as number) },
       { id: "bilateral", header: t("balance.bilateral"), type: "number", value: (day) => day.bilateral_bought - day.bilateral_sold, format: (value) => signed(value as number) },
-      { id: "residual", header: t("balance.residual"), type: "number", value: (day) => day.residual_mwh, format: (value) => <strong>{signed(value as number)}</strong> },
+      {
+        id: "residual",
+        header: `${t("balance.residual")} ${unit}`,
+        type: "number",
+        value: (day) => day.net?.value ?? day.residual_mwh,
+        format: (value, day) => (reading.get(day.gas_day)?.word === "provisional" ? <span className="muted">({quantityText(value as number, unit)})</span> : <strong>{day.net ? quantityText(value as number, unit) : signed(value as number)}</strong>),
+      },
       {
         id: "state",
         header: t("balance.state"),
-        render: (day) => (
-          <span className="limit-badge" data-status={day.state === "balanced" ? "ok" : "watch"}>{t(`balance.state_${day.state}`)}</span>
-        ),
+        render: (day) => {
+          const word = reading.get(day.gas_day)?.word ?? "in_band";
+          const amount = quantityText(Math.abs(day.net?.value ?? day.residual_mwh), unit, false);
+          const text = word === "to_sell" ? t("ops.balance.long", { quantity: amount }) : word === "to_buy" ? t("ops.balance.short", { quantity: amount }) : word === "provisional" ? t("ops.balance.provisional_word") : t("balance.state_balanced");
+          return <span className="limit-badge" data-status={word === "to_sell" || word === "to_buy" ? "watch" : "ok"} data-balance={word}>{text}</span>;
+        },
       },
       {
         id: "cashout",
@@ -80,7 +94,7 @@ export function DailyBalancePanel({ t }: { t: Translate }) {
         format: (value) => (value == null ? "–" : Math.round(value as number).toLocaleString("en-GB")),
       },
     ],
-    [currency, t],
+    [currency, t, reading, unit],
   );
 
   return (
@@ -120,7 +134,7 @@ export function DailyBalancePanel({ t }: { t: Translate }) {
             rows={balance.days}
             rowKey={(day) => day.gas_day}
             density="compact"
-            rowAttributes={(day) => ({ "data-status": day.state === "balanced" ? undefined : "watch" })}
+            rowAttributes={(day) => ({ "data-status": day.state === "balanced" || reading.get(day.gas_day)?.word === "provisional" ? undefined : "watch" })}
           />
           {warnings.length > 0 && <ul className="muted">{warnings.map((warning) => <li key={warningKey(warning)} title={warningKey(warning)}><small>{serverWarningText(warning, t, names.resources)}</small></li>)}</ul>}
         </>

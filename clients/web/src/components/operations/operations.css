@@ -665,4 +665,236 @@
   .ops-glance .ops-word {
     color: var(--ds-text-3);
   }
+
+  /* ------------------------------------------------------------------ stage 2 review round 2 */
+  /* The flows panel: rows scroll, each hub's balance and cash-out stay in view under them (T10). */
+  .ops-flows {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ops-flows > .ops-flows-pb {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .ops-balance-foot {
+    flex: none;
+    overflow: hidden;
+    border-top: 1px solid var(--ds-border);
+    scrollbar-gutter: stable;
+  }
+
+  .ops-balance-table .ops-balance-row th,
+  .ops-balance-table .ops-balance-row td {
+    border-top: 0;
+  }
+
+  .ops-balance-table tbody th .ops-row-label,
+  .ops-balance-table tbody th .ops-row-sub {
+    display: block;
+  }
+
+  .ops-cost {
+    margin-top: var(--ds-space-05);
+    color: var(--ds-text-2);
+  }
+
+  .ops-provisional {
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-owner-head th {
+    padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-1);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    font-weight: var(--ds-weight-medium);
+    text-align: left;
+    white-space: normal;
+  }
+
+  .ops-owner-row th,
+  .ops-owner-row td {
+    color: var(--ds-text-2);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-filtered-row th,
+  .ops-filtered-row td {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    font-style: italic;
+  }
+
+  .ops-cell[data-mismatch="true"] .ops-qty {
+    text-decoration: underline dotted;
+  }
+
+  /* The sheet's last line ends whole above its actions (T10). */
+  .ops-sheet-scroll {
+    padding-bottom: var(--ds-space-1);
+    scroll-padding-bottom: var(--ds-space-2);
+  }
+
+  .ops-sheet-head {
+    margin: 0 0 var(--ds-space-05);
+    white-space: normal;
+  }
+
+  .ops-sheet-option,
+  .ops-review-check {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-sheet-option {
+    margin-top: var(--ds-space-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .ops-off-sheet {
+    margin: 0;
+    padding-left: var(--ds-space-4);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  /* Line drawer (T9): the table scrolls inside the drawer, the day never wraps word by word. */
+  .ops-line-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-detail-scroll {
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .ops-line-detail .ops-detail-table {
+    table-layout: fixed;
+  }
+
+  .ops-detail-table .ops-detail-day {
+    width: 11ch;
+    white-space: nowrap;
+  }
+
+  .ops-line-detail .ops-col-day {
+    width: 11ch;
+  }
+
+  .ops-line-detail .ops-col-qty {
+    width: 12ch;
+  }
+
+  .ops-line-detail .ops-col-next {
+    width: 16ch;
+  }
+
+  .ops-detail-table .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-balance-table .ops-word {
+    white-space: normal;
+  }
+
+  .ops-detail-table td {
+    overflow-wrap: anywhere;
+  }
+
+  .ops-detail-table td.ops-num {
+    overflow-wrap: normal;
+  }
+
+  .ops-detail-next {
+    white-space: normal;
+  }
+
+  .ops-detail-basis {
+    display: block;
+    white-space: normal;
+  }
+
+  .ops-mismatch {
+    padding: var(--ds-space-2);
+    border-left: 2px solid var(--ds-status-watch);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-mismatch p {
+    margin: 0 0 var(--ds-space-1);
+    white-space: normal;
+  }
+
+  .ops-renom-form {
+    display: grid;
+    gap: var(--ds-space-2);
+  }
+
+  .ops-renom-form label {
+    display: grid;
+    gap: var(--ds-space-05);
+  }
+
+  /* The review before a record (T3). */
+  .ops-review {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-review-lines,
+  .ops-review-outcomes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ops-review-lines > li,
+  .ops-review-outcomes > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-2);
+    align-items: start;
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .ops-review-outcomes > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .ops-review-lines > li[data-blocked] {
+    color: var(--ds-text-3);
+  }
+
+  .ops-review-qty {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-1);
+  }
+
+  .ops-review-qty input {
+    width: 12ch;
+    text-align: right;
+    font-variant-numeric: var(--ds-numeric);
+  }
+
+  .ops-review-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    margin: 0;
+  }
 }
