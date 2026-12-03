@@ -182,7 +182,9 @@ class MarketAreaGraph:
         best: int | None = None
         while queue:
             path = queue.popleft()
-            if best is not None and len(path) > best:
+            # Breadth first: once a path of ``best`` market areas reached the target, a path
+            # popped with that many areas can only reach it in one more (not shortest).
+            if best is not None and len(path) >= best:
                 break
             if len(path) - 1 >= max_hops:
                 continue
