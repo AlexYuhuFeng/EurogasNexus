@@ -14,11 +14,17 @@ the per-class total of the smallest class that holds it, else the sum of the per
 and the per-MWh figures times the cargo. Gas retained in kind and anything the figure excludes
 (port fees, entry tariff) are reported, not added. Pure and DB-free.
 
-The register keeps every document it has read and states no end date for a figure, so an older
-document's figures stay "in force" after a newer one starts. Of the figures of one status and
-product in force for the month, only those from the latest start date price the cargo (a newer
-tariff supersedes the older one; summing both charged the cargo twice). Two different figures
-for one charge basis from the same start date cannot be told apart and are not priced.
+The register keeps every document it has read, so an older document's figures stay "in force"
+after a newer one starts. Supersession is per charge within a product and status: for each
+charge basis, the figure from the latest start date on or before the month prices the cargo
+(summing two documents' figures for one charge charged the cargo twice), and a charge a newer
+document does not restate stays as the latest document that states it gives it. A newer document
+that declares it replaces the whole schedule (``replaces_schedule``) drops every older charge. A
+charge whose latest statement has ended (``valid_to`` before the month) is not priced, and an
+older statement of it does not come back. The per-cargo-class total and the per-cargo plus
+per-MWh figures are two forms of one regas charge: the newer form replaces the older. Two
+different figures for one charge basis from the same start date cannot be told apart and are
+not priced. The answer names, per charge, the figure, document and start date it came from.
 """
 
 from __future__ import annotations
@@ -51,6 +57,21 @@ class PublicTariff:
     by_cargo_class: dict[str, float] | None = None
     excludes: tuple[str, ...] = ()
     source_url: str = ""
+    #: The document states the whole schedule: charges older documents state and it does not
+    #: are no longer charged (the register holds no such statement yet; it defaults to False).
+    replaces_schedule: bool = False
+
+
+@dataclass(frozen=True)
+class ChargeSource:
+    """Where one charge of a terminal's price came from: the figure, document and start date."""
+
+    charge_basis: str
+    tariff_id: str
+    source_url: str
+    valid_from: str | None
+    amount: float | None
+    currency: str
 
 
 @dataclass(frozen=True)
@@ -65,6 +86,8 @@ class TerminalCharge:
     reason: str | None = None
     tariff_ids: tuple[str, ...] = ()
     excludes: tuple[str, ...] = field(default_factory=tuple)
+    #: Per charge, the figure, document and start date it came from.
+    charges: tuple[ChargeSource, ...] = ()
 
 
 def in_force(tariff: PublicTariff, day: date) -> bool:
@@ -78,24 +101,69 @@ def _month_start(arrival_month: str) -> date:
     return date(int(year), int(month), 1)
 
 
-def _current_figures(rows: list[PublicTariff]) -> list[PublicTariff] | None:
-    """The figures of the latest tariff in force (one per charge basis), or None when two
-    different figures for one charge basis start on the same day."""
+def _start(row: PublicTariff) -> date:
+    return row.valid_from or date.min
 
-    latest = max((row.valid_from or date.min) for row in rows)
-    current = [row for row in rows if (row.valid_from or date.min) == latest]
+
+#: The two forms of a terminal's regas charge: one total per cargo class, or per-cargo and
+#: per-MWh figures. A document stating one form replaces an older document's other form.
+_CLASS_FORM = {"per_cargo_class"}
+_COMPONENT_FORM = _PER_CARGO | _PER_MWH
+
+
+def _current_figures(rows: list[PublicTariff], day: date) -> list[PublicTariff] | None:
+    """The figures in force for ``day``, one per charge basis, or None when two different
+    figures for one charge basis start on the same day.
+
+    ``rows`` are one product and status. Per charge basis the latest statement starting on or
+    before ``day`` wins; when it has ended by ``day`` the charge is not charged. A newer document
+    that replaces the whole schedule drops older documents' other charges.
+    """
+
+    started = [row for row in rows if _start(row) <= day]
+    if not started:
+        return []
+    schedule = [_start(row) for row in started if row.replaces_schedule]
+    if schedule:
+        cut = max(schedule)
+        started = [row for row in started if _start(row) >= cut]
     by_basis: dict[str, PublicTariff] = {}
-    for row in current:
-        seen = by_basis.get(row.charge_basis)
-        if seen is None:
-            by_basis[row.charge_basis] = row
-        elif (seen.amount, seen.currency, seen.by_cargo_class) != (
-            row.amount,
-            row.currency,
-            row.by_cargo_class,
+    for basis in sorted({row.charge_basis for row in started}):
+        stated = [row for row in started if row.charge_basis == basis]
+        latest = max(_start(row) for row in stated)
+        current = [row for row in stated if _start(row) == latest]
+        first = current[0]
+        if any(
+            (row.amount, row.currency, row.by_cargo_class)
+            != (first.amount, first.currency, first.by_cargo_class)
+            for row in current[1:]
         ):
             return None
+        if first.valid_to is not None and day > first.valid_to:
+            continue  # the latest statement of this charge has ended
+        by_basis[basis] = first
+    class_start = max((_start(r) for b, r in by_basis.items() if b in _CLASS_FORM), default=None)
+    parts_start = max(
+        (_start(r) for b, r in by_basis.items() if b in _COMPONENT_FORM), default=None
+    )
+    if class_start is not None and parts_start is not None and class_start != parts_start:
+        older = _COMPONENT_FORM if class_start > parts_start else _CLASS_FORM
+        by_basis = {b: r for b, r in by_basis.items() if b not in older}
     return list(by_basis.values())
+
+
+def _sources(rows: list[PublicTariff]) -> tuple[ChargeSource, ...]:
+    return tuple(
+        ChargeSource(
+            charge_basis=row.charge_basis,
+            tariff_id=row.tariff_id,
+            source_url=row.source_url,
+            valid_from=row.valid_from.isoformat() if row.valid_from else None,
+            amount=row.amount,
+            currency=row.currency,
+        )
+        for row in sorted(rows, key=lambda r: r.charge_basis)
+    )
 
 
 def public_charge(rows: list[PublicTariff], cargo_mwh: float) -> float | None:
@@ -143,19 +211,22 @@ def resolve_terminal_charge(
                 tariff_ids=(),
             )
     day = _month_start(arrival_month)
-    rows = [row for row in public if row.terminal_id == terminal_id and in_force(row, day)]
+    held = [row for row in public if row.terminal_id == terminal_id]
+    rows = [row for row in held if in_force(row, day)]
     ambiguous = False
     for status, basis, indicative in (
         (REVIEWED, "reviewed_public", False),
         (CANDIDATE, "candidate_public", True),
     ):
         for wanted in (product, "term", "spot"):
-            chosen = [row for row in rows if row.review_status == status and row.product == wanted]
+            chosen = [row for row in held if row.review_status == status and row.product == wanted]
             if not chosen:
                 continue
-            chosen = _current_figures(chosen)
+            chosen = _current_figures(chosen, day)
             if chosen is None:
                 ambiguous = True
+                continue
+            if not chosen:
                 continue
             charge = public_charge(chosen, cargo_mwh)
             if charge is None:
@@ -169,6 +240,7 @@ def resolve_terminal_charge(
                 indicative,
                 tariff_ids=tuple(row.tariff_id for row in chosen),
                 excludes=excludes,
+                charges=_sources(chosen),
             )
     if operator_needs_terms and not rows:
         reason = "needs_firm_terms"
