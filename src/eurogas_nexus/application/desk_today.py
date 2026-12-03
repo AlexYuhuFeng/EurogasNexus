@@ -600,6 +600,8 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
             unvalued_legs=row["unvalued_legs"],
             name=row["counterparty"],
             kind="credit",
+            limit_kind=row.get("limit_kind", "credit_line"),
+            valued_at=row.get("valued_at"),
             why={"subject": "credit", "id": row["counterparty_id"]},
             method=method_note(
                 "credit_exposure",
@@ -619,6 +621,7 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
             status=row["status"],
             name=row["name"],
             kind="mandate",
+            limit_kind=row.get("limit_kind", "mandate"),
             why={"subject": "mandate", "id": row["mandate_id"]},
             method=method_note("mandate_usage", inputs_as_of={"positions": today.isoformat()}),
         )
