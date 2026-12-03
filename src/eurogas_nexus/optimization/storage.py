@@ -118,7 +118,9 @@ class StorageDispatchResult:
         terminal_inventory_mwh: Ending inventory.
         warnings: Aggregated warnings.
         human_review_required: Always True.
-        solver_backend: Engine that produced the solution (``highs_lp`` or ``grid_dp``).
+        solver_backend: Engine that produced the solution: ``highs_lp``, ``highs_milp`` (some
+            periods priced low enough that a one-direction mode had to be enforced, see
+            :func:`cycling_price_threshold`) or ``grid_dp``.
         shadow_prices_gbp_mwh: Per-period marginal inventory shadow prices (GBP/MWh) from
             the LP mass-balance duals when solved with HiGHS, else empty.
     """
@@ -143,6 +145,29 @@ MAX_STORAGE_PERIODS = 400
 MAX_STORAGE_TRANSITIONS = 6_000_000
 
 _CLEAN_EPS = 1e-11
+
+#: Wall-clock bound on one HiGHS storage solve. A 400-period dispatch solves in milliseconds;
+#: the bound keeps a pathological input from holding a request thread (review 2026-12-03).
+STORAGE_TIME_LIMIT_SECONDS = 10.0
+
+
+def cycling_price_threshold(facility: StorageFacility) -> float | None:
+    """The period price at or below which injecting and withdrawing at once earns money.
+
+    Injecting ``u`` and withdrawing ``eta_inj * eta_wd * u`` in one period leaves inventory
+    unchanged and returns ``u * (p * (eta - 1) - c_inj - c_wd * eta)`` with
+    ``eta = eta_inj * eta_wd``: positive only when ``eta < 1`` and the price ``p`` is at or
+    below ``-(c_inj + c_wd * eta) / (1 - eta)`` (zero or negative). The cash is not real: one
+    facility cannot inject and withdraw in the same period, and the "profit" is gas burnt in
+    the efficiency losses. ``None`` when no price makes the cycle pay (``eta == 1``).
+    """
+
+    eta = facility.injection_efficiency * facility.withdrawal_efficiency
+    if eta >= 1.0 - _CLEAN_EPS:
+        return None
+    return -(facility.injection_cost_gbp_mwh + facility.withdrawal_cost_gbp_mwh * eta) / (
+        1.0 - eta
+    )
 
 
 def default_inventory_step(facility: StorageFacility) -> float:
@@ -245,8 +270,12 @@ def _solve_storage_highs(
             solver_backend="highs_lp",
         )
 
+    from eurogas_nexus.core.numeric_threads import highs_threads
+
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", highs_threads())
+    h.setOptionValue("time_limit", float(STORAGE_TIME_LIMIT_SECONDS))
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
 
     inf = highspy.kHighsInf
@@ -351,6 +380,38 @@ def _solve_storage_highs(
                     row_lower.append(-inf)
                     row_upper.append(intercept_w)
 
+    # One direction per period (review 2026-12-03, finding 1). The grid DP this LP replaced
+    # moves inventory once per period, so it can only inject or withdraw. With efficiencies
+    # below one and a price at or below ``cycling_price_threshold`` the LP would do both at
+    # once and report the gas burnt in the losses as income. Only in those periods a binary
+    # mode ``m_t`` (1 = may inject, 0 = may withdraw) forbids it:
+    #   u_t - U_max * m_t <= 0  and  w_t + W_max * m_t <= W_max.
+    # Elsewhere doing both never pays, so the model stays a pure LP with its duals.
+    threshold = cycling_price_threshold(facility)
+    mode_periods = (
+        []
+        if threshold is None
+        else [t for t, p in enumerate(periods) if p.market_price_gbp_mwh <= threshold + 1e-9]
+    )
+    mode_cols = list(range(3 * n, 3 * n + len(mode_periods)))
+    if mode_periods:
+        count = len(mode_periods)
+        h.addCols(count, [0.0] * count, [0.0] * count, [1.0] * count, 0, [], [], [])
+        for col, t in zip(mode_cols, mode_periods, strict=True):
+            row_starts.append(len(row_indices))
+            row_indices.extend((t, col))
+            row_values.extend((1.0, -facility.maximum_injection_mwh))
+            row_lower.append(-inf)
+            row_upper.append(0.0)
+            row_starts.append(len(row_indices))
+            row_indices.extend((n + t, col))
+            row_values.extend((1.0, facility.maximum_withdrawal_mwh))
+            row_lower.append(-inf)
+            row_upper.append(facility.maximum_withdrawal_mwh)
+        h.changeColsIntegrality(
+            count, mode_cols, [highspy.HighsVarType.kInteger] * count
+        )
+
     h.addRows(
         len(row_lower),
         row_lower,
@@ -363,12 +424,31 @@ def _solve_storage_highs(
 
     h.run()
     model_status = h.getModelStatus()
-    if model_status != highspy.HighsModelStatus.kOptimal:
-        warning = (
-            "TERMINAL_INVENTORY_UNREACHABLE"
-            if facility.terminal_inventory_mwh is not None
-            else "NO_FEASIBLE_STORAGE_PATH"
+    if model_status == highspy.HighsModelStatus.kOptimal and mode_periods:
+        # Shadow prices come from the LP with each period's direction fixed as the MILP chose
+        # it (fixed-integer duals): the marginal value of inventory given that schedule.
+        modes = h.getSolution().col_value
+        fixed = [float(round(modes[col])) for col in mode_cols]
+        h.changeColsBounds(len(mode_cols), mode_cols, fixed, fixed)
+        h.changeColsIntegrality(
+            len(mode_cols), mode_cols, [highspy.HighsVarType.kContinuous] * len(mode_cols)
         )
+        h.run()
+        model_status = h.getModelStatus()
+    if model_status != highspy.HighsModelStatus.kOptimal:
+        if model_status == highspy.HighsModelStatus.kTimeLimit:
+            warning = "SOLVER_TIME_LIMIT_REACHED"
+        elif model_status in (
+            highspy.HighsModelStatus.kInfeasible,
+            highspy.HighsModelStatus.kUnboundedOrInfeasible,
+        ):
+            warning = (
+                "TERMINAL_INVENTORY_UNREACHABLE"
+                if facility.terminal_inventory_mwh is not None
+                else "NO_FEASIBLE_STORAGE_PATH"
+            )
+        else:
+            warning = f"SOLVER_STATUS_{model_status.name.removeprefix('k').upper()}"
         return StorageDispatchResult(
             status="infeasible",
             objective_value_gbp=0.0,
@@ -437,7 +517,7 @@ def _solve_storage_highs(
         objective_value_gbp=total_cashflow,
         decisions=tuple(decisions),
         terminal_inventory_mwh=terminal,
-        solver_backend="highs_lp",
+        solver_backend="highs_milp" if mode_periods else "highs_lp",
         shadow_prices_gbp_mwh=shadows,
     )
 
