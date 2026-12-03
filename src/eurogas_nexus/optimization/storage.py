@@ -112,7 +112,9 @@ class StorageDispatchResult:
     """Storage dispatch optimization result.
 
     Attributes:
-        status: Optimization status.
+        status: Optimization status: ``optimal``, ``infeasible`` (no plan meets the
+            constraints) or ``time_limit_reached`` (the HiGHS solve stopped at
+            :data:`STORAGE_TIME_LIMIT_SECONDS`; no plan returned).
         objective_value_gbp: Total objective value.
         decisions: Per-period decisions.
         terminal_inventory_mwh: Ending inventory.
@@ -149,6 +151,9 @@ _CLEAN_EPS = 1e-11
 #: Wall-clock bound on one HiGHS storage solve. A 400-period dispatch solves in milliseconds;
 #: the bound keeps a pathological input from holding a request thread (review 2026-12-03).
 STORAGE_TIME_LIMIT_SECONDS = 10.0
+#: The status a solve stopped by :data:`STORAGE_TIME_LIMIT_SECONDS` reports (no plan returned),
+#: the same word the LNG fleet MILP uses.
+STORAGE_TIME_LIMIT_STATUS = "time_limit_reached"
 
 
 def cycling_price_threshold(facility: StorageFacility) -> float | None:
@@ -435,8 +440,12 @@ def _solve_storage_highs(
         )
         h.run()
         model_status = h.getModelStatus()
+    backend = "highs_milp" if mode_periods else "highs_lp"
     if model_status != highspy.HighsModelStatus.kOptimal:
+        status: OptimizationStatus = "infeasible"
         if model_status == highspy.HighsModelStatus.kTimeLimit:
+            # Not solved in time: no plan is returned, and that is not "no plan exists".
+            status = STORAGE_TIME_LIMIT_STATUS
             warning = "SOLVER_TIME_LIMIT_REACHED"
         elif model_status in (
             highspy.HighsModelStatus.kInfeasible,
@@ -450,12 +459,12 @@ def _solve_storage_highs(
         else:
             warning = f"SOLVER_STATUS_{model_status.name.removeprefix('k').upper()}"
         return StorageDispatchResult(
-            status="infeasible",
+            status=status,
             objective_value_gbp=0.0,
             decisions=(),
             terminal_inventory_mwh=facility.initial_inventory_mwh,
             warnings=(warning,),
-            solver_backend="highs_lp",
+            solver_backend=backend,
         )
 
     sol = h.getSolution()
@@ -517,7 +526,7 @@ def _solve_storage_highs(
         objective_value_gbp=total_cashflow,
         decisions=tuple(decisions),
         terminal_inventory_mwh=terminal,
-        solver_backend="highs_milp" if mode_periods else "highs_lp",
+        solver_backend=backend,
         shadow_prices_gbp_mwh=shadows,
     )
 
@@ -665,6 +674,25 @@ def _validate_facility(facility: StorageFacility) -> None:
             if prev_inv is not None and seg.inventory_mwh <= prev_inv:
                 raise ValueError("ratchet_segments must have strictly ascending inventory_mwh")
             prev_inv = seg.inventory_mwh
+        # The LP caps each rate by the lowest of every segment's line, which is the curve only
+        # when the curve is concave (slopes never rise); LSMC interpolates the curve itself. A
+        # non-concave curve would be read two ways, so it is refused (PR #90 review, item 6).
+        for name, rate in (
+            ("max_injection_mwh", lambda seg: seg.max_injection_mwh),
+            ("max_withdrawal_mwh", lambda seg: seg.max_withdrawal_mwh),
+        ):
+            segs = facility.ratchet_segments
+            slopes = [
+                (rate(b) - rate(a)) / (b.inventory_mwh - a.inventory_mwh)
+                for a, b in zip(segs, segs[1:], strict=False)
+            ]
+            for index, (left, right) in enumerate(zip(slopes, slopes[1:], strict=False)):
+                if right > left + 1e-9 * max(1.0, abs(left), abs(right)):
+                    at = segs[index + 1].inventory_mwh
+                    raise ValueError(
+                        f"ratchet_segments {name} must be concave in inventory (its slope may "
+                        f"only fall as inventory rises); it bends upward at {at:g} MWh"
+                    )
 
 
 def _validate_periods(periods: list[StoragePeriod]) -> None:

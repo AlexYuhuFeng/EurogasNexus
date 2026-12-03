@@ -45,6 +45,26 @@ from eurogas_nexus.optimization.storage import (
 )
 
 
+class StorageSolveNotOptimal(ValueError):  # noqa: N818 - reads as the condition it names
+    """A storage dispatch solve inside a valuation did not return an optimal plan.
+
+    ``status`` is the dispatch status (``infeasible``, ``time_limit_reached``); ``stage`` says
+    which solve: ``intrinsic`` (today's curve) or ``rolling_intrinsic`` (a re-solve of the
+    remaining periods on one simulated curve, ``path`` and ``step`` naming it). Raised instead
+    of indexing into an empty plan, so the route answers with a named error, never a 500.
+    """
+
+    def __init__(
+        self, status: str, *, stage: str, path: int | None = None, step: int | None = None
+    ) -> None:
+        self.status, self.stage, self.path, self.step = status, stage, path, step
+        where = "" if path is None else f" on simulated path {path}, period {step}"
+        super().__init__(
+            f"storage dispatch not solved ({status}) in the {stage.replace('_', ' ')} "
+            f"valuation{where}; no value is given"
+        )
+
+
 @dataclass(frozen=True)
 class TwoFactorCurveParams:
     """Two-factor seasonal forward curve volatility parameters (annualized)."""
@@ -552,6 +572,8 @@ def _run_rolling_intrinsic(
     dfs = np.array([math.exp(-discount_rate * t * dt_years) for t in range(n_steps)])
 
     base_res = optimize_storage_dispatch(facility, list(periods), solver="highs")
+    if base_res.status != "optimal":
+        raise StorageSolveNotOptimal(base_res.status, stage="intrinsic")
     base_hedge = np.array(
         [step.withdrawal_mwh - step.injection_mwh for step in base_res.decisions],
         dtype=np.float64,
@@ -598,6 +620,10 @@ def _run_rolling_intrinsic(
                 ratchet_segments=facility.ratchet_segments,
             )
             sub_res = optimize_storage_dispatch(sub_fac, rem_periods, solver="highs")
+            if sub_res.status != "optimal" or len(sub_res.decisions) != n_steps - m:
+                raise StorageSolveNotOptimal(
+                    sub_res.status, stage="rolling_intrinsic", path=p_idx, step=m
+                )
             new_hedge = np.array(
                 [s.withdrawal_mwh - s.injection_mwh for s in sub_res.decisions],
                 dtype=np.float64,
@@ -673,7 +699,7 @@ def value_storage_extrinsic(
 
     intrinsic_res = optimize_storage_dispatch(facility, list(periods), solver="highs")
     if intrinsic_res.status != "optimal":
-        raise ValueError(f"storage facility dispatch infeasible: {intrinsic_res.status}")
+        raise StorageSolveNotOptimal(intrinsic_res.status, stage="intrinsic")
     dfs = [math.exp(-params.discount_rate * i * params.dt_years) for i in range(len(periods))]
     intrinsic_pv = float(
         sum(dfs[i] * step.cashflow_gbp for i, step in enumerate(intrinsic_res.decisions))

@@ -609,7 +609,8 @@ class StorageExtrinsicResultDTO(BaseModel):
     lsmc_converged: bool = False
     lsmc_grid_aligned: bool = False
     lsmc_inventory_levels: int = 0
-    headline_method: str = "rolling_intrinsic"
+    #: The leg ``total_value_gbp`` is; ``None`` when the server does not say (an older server).
+    headline_method: str | None = None
     method: str = "highs_rolling_intrinsic_headline_lsmc_check_v2"
 
 

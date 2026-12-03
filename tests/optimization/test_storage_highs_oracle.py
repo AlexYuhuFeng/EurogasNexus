@@ -193,5 +193,6 @@ def test_time_limit_is_stated(monkeypatch: pytest.MonkeyPatch) -> None:
     rng = random.Random(7)
     prices = [round(rng.uniform(-60, 0), 2) for _ in range(400)]
     result = optimize_storage_dispatch(LOSSY, _periods(prices), solver="highs")
-    assert result.status == "infeasible"
+    assert result.status == "time_limit_reached"  # not solved in time; not "no plan exists"
+    assert result.solver_backend == "highs_milp"
     assert result.warnings == ("SOLVER_TIME_LIMIT_REACHED",)
