@@ -192,8 +192,9 @@ def get_position_ladder(
     say so; ``resolved_price`` on each row names the kind, source, as-of and state. Legs in a
     currency other than the hub's mark are left unvalued. VaR is full-curve filtered historical
     simulation on each held month's own contract closes when every held month has a year of
-    them (``var_method`` ``fhs_full_curve_ewma``), else the flat-hub proxy (``hs_flat_hub``)
-    with ``var_method_fallback`` naming why.
+    them, none is in delivery and their last common close is current (``var_method``
+    ``fhs_full_curve_ewma``), else the flat-hub proxy (``hs_flat_hub``) with
+    ``var_method_fallback`` naming why (``tenor_history_stale`` for a month in delivery).
     """
 
     from eurogas_nexus.application.projections.daily_closes import in_native_unit
@@ -294,7 +295,7 @@ def get_position_ladder(
     )
     # Which product and source each hub's VaR and freshness read (one series per hub).
     payload["close_series"] = inputs.close_series
-    payload["methods"] = _ladder_methods(payload, closes, today, inputs.tenor_closes)
+    payload["methods"] = _ladder_methods(payload, closes, today)
     payload["legs"] = {
         "physical": sum(1 for leg in legs if leg.kind == "physical"),
         "financial": sum(1 for leg in legs if leg.kind == "financial"),
@@ -414,12 +415,18 @@ def var_fallback_sentence(fallback: dict) -> str:
         )
     elif reason == "fx_rate_missing":
         why = f"no FX rate for {', '.join(fallback.get('hubs') or [])}"
+    elif reason == "tenor_history_stale":
+        why = (
+            f"the delivery months held share no close after {fallback.get('closes_to')}, "
+            f"while the newest is {fallback.get('newest_close')}; "
+            f"{', '.join(fallback.get('series') or [])} in delivery or no longer trading"
+        )
     else:
         why = str(reason)
     return f"Full-curve VaR not computed ({why}); VaR is the flat-hub method."
 
 
-def _ladder_methods(payload: dict, closes: dict, today, tenor_closes: dict | None = None) -> dict:
+def _ladder_methods(payload: dict, closes: dict, today) -> dict:
     """Method notes for the ladder's risk figures, keyed by the response field (NUM-05).
 
     The VaR note is the one for the method that ran (``var_method``): ``var_full_curve`` for
@@ -434,16 +441,14 @@ def _ladder_methods(payload: dict, closes: dict, today, tenor_closes: dict | Non
     positions = {"positions": today.isoformat()}
     marks = {**positions, "marks": latest_close_day(closes)}
     if payload.get("var_method") in FULL_CURVE_METHODS:
-        held_months = {(row["hub"], row["month"]) for row in payload["rows"]}
-        curve_days = [
-            day for key in held_months for day in (tenor_closes or {}).get(key, {})
-        ]
+        # The days the scenarios were actually taken from (``curve_var.closes_to`` is the last
+        # day common to every month held), not the newest close of any one month.
         var_note = method_note(
             "var_full_curve",
             inputs_as_of={
                 **positions,
-                "closes_from": min(curve_days).isoformat() if curve_days else None,
-                "closes_to": max(curve_days).isoformat() if curve_days else None,
+                "closes_from": payload.get("var_closes_from"),
+                "closes_to": payload.get("var_closes_to"),
             },
             params={"observations": payload["var_observations"]},
         )

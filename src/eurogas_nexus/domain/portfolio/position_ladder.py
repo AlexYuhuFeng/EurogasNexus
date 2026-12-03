@@ -27,8 +27,9 @@ That flat-hub method cannot value a hub long in one month and short in another (
 spread): it refuses with ``VAR_OFFSETTING_MONTHS``. Given each held month's own contract
 history (``daily_closes_by_hub_tenor``), ``ladder_report`` runs full-curve filtered
 historical simulation instead (``domain/risk/curve_var``, PR #81), which values the months
-one by one; where that history is too short it runs the flat-hub method and says so in
-``var_method`` and ``var_method_fallback`` (review 2026-12-03, finding 4).
+one by one; where that history is too short, or stale (a held month in delivery, whose
+contract has stopped trading), it runs the flat-hub method and says so in ``var_method`` and
+``var_method_fallback`` (review 2026-12-03, finding 4; PR #90 review, B1).
 """
 
 from __future__ import annotations
@@ -37,11 +38,15 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from eurogas_nexus.domain.market.returns import Contract, contract_move
 from eurogas_nexus.domain.ontology.markets import quote_currency
 from eurogas_nexus.domain.ontology.notes import declare, note
 from eurogas_nexus.domain.portfolio.mtm_valuation import ForwardValuation
+
+if TYPE_CHECKING:  # NumPy is imported only when VaR runs (``ladder_report``).
+    from eurogas_nexus.domain.risk.curve_var import CurveVarResult
 
 INDICATIVE_PRICE_RISK_ONLY = declare(
     "INDICATIVE_PRICE_RISK_ONLY",
@@ -55,6 +60,11 @@ VAR_OFFSETTING_MONTHS = declare(
     "VAR_OFFSETTING_MONTHS",
     "VaR unavailable: offsetting delivery months at {hubs} require tenor-level price history. "
     "Gross tenor exposure and a tenor shock scenario are shown instead.",
+)
+VAR_TENOR_HISTORY_STALE = declare(
+    "VAR_TENOR_HISTORY_STALE",
+    "VaR not given: the delivery months held share no close after {closes_to}, while the "
+    "newest close is {newest_close} ({series} in delivery or no longer trading).",
 )
 VAR_SHORT_HISTORY = declare(
     "VAR_SHORT_HISTORY",
@@ -79,10 +89,14 @@ VAR_METHOD_FLAT_HUB = "hs_flat_hub"
 
 #: Why full-curve VaR was attempted and not given (``var_method_fallback.reason``): a held
 #: hub-month has no close history of its own contract; the held hub-months share fewer one-day
-#: moves than ``VAR_MIN_OBSERVATIONS``; a held hub has no FX rate to the reporting currency.
+#: moves than ``VAR_MIN_OBSERVATIONS``; a held hub has no FX rate to the reporting currency;
+#: the history is stale: a held month is in delivery (its contract stopped trading) or the
+#: last day common to the held months is more than ``MAX_VAR_GAP_DAYS`` behind the newest
+#: close (``curve_var.CURVE_REFUSAL_STALE``).
 CURVE_FALLBACK_NO_TENOR_HISTORY = "tenor_history_missing"
 CURVE_FALLBACK_SHORT_HISTORY = "tenor_history_short"
 CURVE_FALLBACK_NO_FX = "fx_rate_missing"
+CURVE_FALLBACK_STALE = "tenor_history_stale"
 
 
 def _single_currency(hubs: Iterable[str]) -> None:
@@ -190,6 +204,9 @@ class LadderResult:
     #: When full-curve VaR was attempted and not given, so the flat-hub method ran instead:
     #: ``{"attempted", "reason", ...}`` (see ``CURVE_FALLBACK_*``); ``None`` otherwise.
     var_method_fallback: dict[str, object] | None = None
+    #: The first and last close day full-curve VaR was taken from; ``None`` for another method.
+    var_closes_from: date | None = None
+    var_closes_to: date | None = None
     pca_factors: list[dict[str, object]] = field(default_factory=list)
     component_cvar_975_by_hub: dict[str, float] = field(default_factory=dict)
     fx_correlation_included: bool = False
@@ -272,6 +289,10 @@ class LadderResult:
             "var_method_fallback": None
             if self.var_method_fallback is None
             else dict(self.var_method_fallback),
+            "var_closes_from": None
+            if self.var_closes_from is None
+            else self.var_closes_from.isoformat(),
+            "var_closes_to": None if self.var_closes_to is None else self.var_closes_to.isoformat(),
             "pca_factors": [dict(item) for item in self.pca_factors],
             "component_cvar_975_by_hub": {
                 hub: round(val, 2) for hub, val in self.component_cvar_975_by_hub.items()
@@ -616,14 +637,20 @@ def ladder_report(
     refuses VaR when a hub has offsetting delivery months (``VAR_OFFSETTING_MONTHS``).
 
     With both, the full-curve method is tried first. When it cannot give a figure (a held
-    hub-month without a close history of its own, fewer common one-day moves than
-    ``VAR_MIN_OBSERVATIONS``, or no FX rate for a held hub) the flat-hub method runs and
+    hub-month without a close history of its own, a stale history (a held month in delivery
+    on ``today``, or the held months' last common close more than ``MAX_VAR_GAP_DAYS`` behind
+    the newest), fewer common one-day moves than ``VAR_MIN_OBSERVATIONS``, or no FX rate for
+    a held hub) the flat-hub method runs and
     ``var_method_fallback`` names the method attempted and why it was not used; never a
     silent switch. With tenor closes only, a short history gives no VaR, as before.
     """
 
     from eurogas_nexus.domain.monitoring.freshness import close_state, marks_as_of
-    from eurogas_nexus.domain.risk.curve_var import CurveExposure, compute_full_curve_var
+    from eurogas_nexus.domain.risk.curve_var import (
+        CURVE_REFUSAL_STALE,
+        CurveExposure,
+        compute_full_curve_var,
+    )
 
     rows = build_ladder(legs, horizon_start=horizon_start, horizon_end=horizon_end)
     result = LadderResult(rows=rows, reporting_currency=reporting_currency)
@@ -662,6 +689,7 @@ def ladder_report(
             ewma_lambda=ewma_lambda,
             min_observations=VAR_MIN_OBSERVATIONS,
             max_gap_days=MAX_VAR_GAP_DAYS,
+            as_of=today,
         )
         if curve_var.var_95_1d is not None or daily_closes_by_hub is None:
             result.var_95_1d = curve_var.var_95_1d
@@ -672,7 +700,17 @@ def ladder_report(
             result.pca_factors = [item.as_dict() for item in curve_var.pca_factors]
             result.component_cvar_975_by_hub = dict(curve_var.component_cvar_975_by_hub)
             result.fx_correlation_included = curve_var.fx_correlation_included
-            if result.var_95_1d is None:
+            if result.var_95_1d is not None:
+                result.var_closes_from = curve_var.closes_from
+                result.var_closes_to = curve_var.closes_to
+            elif curve_var.refusal == CURVE_REFUSAL_STALE:
+                result.note(
+                    VAR_TENOR_HISTORY_STALE,
+                    closes_to=_iso(curve_var.closes_to),
+                    newest_close=_iso(curve_var.newest_close),
+                    series=", ".join(curve_var.stale_series),
+                )
+            else:
                 result.note(
                     VAR_SHORT_HISTORY,
                     count=result.var_observations,
@@ -681,11 +719,10 @@ def ladder_report(
             return result
         # The flat-hub series are given too: run that method and say why the curve did not.
         result.var_method_fallback = _curve_fallback(
-            curve_var.method,
+            curve_var,
             [(exp.hub_upper, exp.month) for exp in exposures],
             daily_closes_by_hub_tenor,
             fx_by_hub,
-            curve_var.observations,
         )
 
     if daily_closes_by_hub is not None:
@@ -740,18 +777,27 @@ def ladder_report(
     return result
 
 
+def _iso(day: date | None) -> str | None:
+    return None if day is None else day.isoformat()
+
+
 def _curve_fallback(
-    attempted: str,
+    curve_var: CurveVarResult,
     held: Sequence[tuple[str, str]],
     daily_closes_by_hub_tenor: Mapping[tuple[str, str], Mapping[date, float]],
     fx_by_hub: Mapping[str, float] | None,
-    observations: int,
 ) -> dict[str, object]:
     """Why full-curve VaR gave no figure, as ``var_method_fallback`` (codes ``CURVE_FALLBACK_*``).
 
     Checked in the order the engine refuses: a held hub without an FX rate, a held hub-month
-    without a close history of its own contract, then too few common one-day moves.
+    without a close history of its own contract, a stale history (a held month in delivery,
+    or the held months' last common close more than ``MAX_VAR_GAP_DAYS`` behind the newest),
+    then too few common one-day moves.
     """
+
+    from eurogas_nexus.domain.risk.curve_var import CURVE_REFUSAL_STALE
+
+    attempted = curve_var.method
 
     if fx_by_hub is not None:
         no_fx = sorted({hub for hub, _month in held if fx_by_hub.get(hub) is None})
@@ -766,9 +812,17 @@ def _curve_fallback(
             "reason": CURVE_FALLBACK_NO_TENOR_HISTORY,
             "hub_months": missing,
         }
+    if curve_var.refusal == CURVE_REFUSAL_STALE:
+        return {
+            "attempted": attempted,
+            "reason": CURVE_FALLBACK_STALE,
+            "series": list(curve_var.stale_series),
+            "closes_to": _iso(curve_var.closes_to),
+            "newest_close": _iso(curve_var.newest_close),
+        }
     return {
         "attempted": attempted,
         "reason": CURVE_FALLBACK_SHORT_HISTORY,
-        "observations": observations,
+        "observations": curve_var.observations,
         "minimum": VAR_MIN_OBSERVATIONS,
     }

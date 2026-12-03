@@ -287,3 +287,184 @@ def test_held_hub_months_are_taken_leg_by_leg_with_index_exposure():
     assert held_hub_months(legs, JAN, FEB_END) == {
         ("TTF", "2027-01"), ("THE", "2027-02"), ("TTF", "2027-02"),
     }
+
+
+# ------------------------------------------------- freshness: the month in delivery (PR #90 B1)
+
+#: The desk's day in the in-delivery cases: the Dec-26 contract stopped trading on 2026-11-26;
+#: the Jan-27 contract trades to 2026-12-24 (the last close before the Christmas holiday).
+LATE_DEC = date(2026, 12, 28)
+DEC, DEC_END = date(2026, 12, 1), date(2026, 12, 31)
+DEC_EXPIRED = _business_days(date(2026, 11, 26), 300)
+JAN_TRADING = _business_days(date(2026, 12, 24), 300)
+
+
+def _in_delivery_spread():
+    legs = [
+        PositionLeg("financial", "TTF", DEC, DEC_END, 1_000.0),
+        PositionLeg("financial", "TTF", JAN, JAN_END, -1_000.0),
+    ]
+    tenor = {("TTF", "2026-12"): _walk(DEC_EXPIRED, 1), ("TTF", "2027-01"): _walk(JAN_TRADING, 2)}
+    return legs, tenor, {"TTF": _walk(JAN_TRADING, 3)}
+
+
+@pytest.mark.parametrize("today", [LATE_DEC, None])
+def test_an_expired_held_month_is_not_valued_on_its_expired_history(today):
+    """Before the fix: ``fhs_full_curve_ewma`` on 279 moves ending 2026-11-26 (the expired
+    Dec contract cut every month's history there), ``closes_to`` read 2026-12-24, no word of
+    it. Now the curve is refused by name and the flat-hub method runs; without ``today`` the
+    gap rule alone (last common close 28 days behind the newest) refuses it."""
+
+    legs, tenor, hub = _in_delivery_spread()
+    report = ladder_report(
+        legs,
+        horizon_start=LATE_DEC,
+        horizon_end=JAN_END,
+        daily_closes_by_hub=hub,
+        daily_closes_by_hub_tenor=tenor,
+        today=today,
+    )
+    assert report.var_method == "hs_flat_hub"
+    assert report.var_method_fallback == {
+        "attempted": "fhs_full_curve_ewma",
+        "reason": "tenor_history_stale",
+        "series": ["TTF:2026-12"],
+        "closes_to": "2026-11-26",
+        "newest_close": "2026-12-24",
+    }
+    # The flat-hub method cannot value the spread: refused by name, never a stale number.
+    assert report.var_95_1d is None
+    assert any(n["code"] == "VAR_OFFSETTING_MONTHS" for n in report.notes)
+    assert report.var_closes_to is None
+
+
+def test_a_month_in_delivery_is_refused_even_when_its_last_close_is_recent():
+    """Held alone, the in-delivery month's history is the newest there is, so only ``today``
+    tells: its contract stopped trading, the flat-hub method values the month instead."""
+
+    legs = [PositionLeg("financial", "TTF", DEC, DEC_END, 1_000.0)]
+    hub = _walk(JAN_TRADING, 4)
+    report = ladder_report(
+        legs,
+        horizon_start=date(2026, 12, 3),
+        horizon_end=DEC_END,
+        daily_closes_by_hub={"TTF": hub},
+        daily_closes_by_hub_tenor={("TTF", "2026-12"): _walk(DEC_EXPIRED, 5)},
+        today=date(2026, 12, 3),
+    )
+    assert report.var_method == "hs_flat_hub" and report.var_95_1d is not None
+    assert report.var_method_fallback["reason"] == "tenor_history_stale"
+    assert report.var_method_fallback["series"] == ["TTF:2026-12"]
+
+
+def test_tenor_closes_alone_say_the_history_is_stale():
+    legs, tenor, _hub = _in_delivery_spread()
+    report = ladder_report(
+        legs,
+        horizon_start=LATE_DEC,
+        horizon_end=JAN_END,
+        daily_closes_by_hub_tenor=tenor,
+        today=LATE_DEC,
+    )
+    assert report.var_95_1d is None and report.var_method == "fhs_full_curve_ewma"
+    codes = [n["code"] for n in report.notes]
+    assert "VAR_TENOR_HISTORY_STALE" in codes and "VAR_SHORT_HISTORY" not in codes
+    stale = next(n for n in report.notes if n["code"] == "VAR_TENOR_HISTORY_STALE")
+    assert stale["params"] == {
+        "closes_to": "2026-11-26", "newest_close": "2026-12-24", "series": "TTF:2026-12",
+    }
+
+
+def test_closes_to_is_the_last_day_common_to_every_month_held():
+    """Feb's last close is one business day behind Jan's (within the gap rule): the figure is
+    given, valued on the last common day, and that day is what ``closes_to`` says."""
+
+    from eurogas_nexus.api.routes.public.portfolio import _ladder_methods
+
+    jan = _walk(DAYS, 12)
+    feb = {day: price + 1.0 for day, price in _walk(DAYS[:-1], 13).items()}
+    legs = [
+        PositionLeg("financial", "TTF", JAN, JAN_END, 1_000.0),
+        PositionLeg("financial", "TTF", FEB, FEB_END, -1_000.0),
+    ]
+    report = ladder_report(
+        legs,
+        horizon_start=JAN,
+        horizon_end=FEB_END,
+        daily_closes_by_hub={"TTF": jan},
+        daily_closes_by_hub_tenor={("TTF", "2027-01"): jan, ("TTF", "2027-02"): feb},
+        today=date(2026, 12, 3),
+    )
+    assert report.var_method == "fhs_full_curve_ewma" and report.var_95_1d is not None
+    assert report.var_closes_to == DAYS[-2] and report.var_closes_from == DAYS[0]
+    payload = report.as_dict()
+    assert payload["var_closes_to"] == DAYS[-2].isoformat()
+    note = _ladder_methods(payload, {"TTF": jan}, date(2026, 12, 3))["var_95_1d"]
+    assert note["key"] == "var_full_curve"
+    assert note["inputs_as_of"]["closes_to"] == DAYS[-2].isoformat()
+    assert note["inputs_as_of"]["closes_from"] == DAYS[0].isoformat()
+
+
+def test_a_book_of_forward_months_only_is_unchanged_by_the_freshness_rule():
+    jan = _walk(DAYS, 3)
+    noise = _walk(DAYS, 4, start=0.0, scale=0.3)
+    feb = {day: jan[day] + 1.5 + noise[day] for day in DAYS}
+    legs = [
+        PositionLeg("financial", "TTF", JAN, JAN_END, 1_000.0),
+        PositionLeg("financial", "TTF", FEB, FEB_END, -1_000.0),
+    ]
+    common = dict(
+        horizon_start=JAN,
+        horizon_end=FEB_END,
+        daily_closes_by_hub={"TTF": jan},
+        daily_closes_by_hub_tenor={("TTF", "2027-01"): jan, ("TTF", "2027-02"): feb},
+    )
+    without_day = ladder_report(legs, **common)
+    with_day = ladder_report(legs, today=date(2026, 12, 3), **common)
+    for report in (without_day, with_day):
+        assert report.var_method == "fhs_full_curve_ewma"
+        assert report.var_method_fallback is None
+        assert report.var_observations == 299
+    assert with_day.var_95_1d == without_day.var_95_1d
+    assert with_day.cvar_975_1d == without_day.cvar_975_1d
+
+
+def test_the_engine_reports_the_refusal_and_the_days_it_used():
+    from eurogas_nexus.domain.risk.curve_var import (
+        CURVE_REFUSAL_STALE,
+        CurveExposure,
+        compute_full_curve_var,
+    )
+
+    _legs, tenor, _hub = _in_delivery_spread()
+    exposures = [CurveExposure("TTF", "2026-12", 4_000.0), CurveExposure("TTF", "2027-01", -31_000)]
+    refused = compute_full_curve_var(exposures, tenor)
+    assert refused.var_95_1d is None and refused.refusal == CURVE_REFUSAL_STALE
+    assert refused.stale_series == ("TTF:2026-12",)
+    assert refused.closes_to == date(2026, 11, 26)
+    assert refused.newest_close == date(2026, 12, 24)
+    assert refused.as_dict()["refusal"] == "tenor_history_stale"
+
+    forward = compute_full_curve_var([CurveExposure("TTF", "2027-01", -31_000)], tenor)
+    assert forward.var_95_1d is not None and forward.refusal is None
+    assert forward.closes_to == date(2026, 12, 24)
+
+
+def test_the_daily_report_values_the_same_way_and_names_the_fallback():
+    from types import SimpleNamespace
+
+    from eurogas_nexus.application.reports.lang import writing
+    from eurogas_nexus.application.reports.portfolio import _ladder, _var_fallback_words
+
+    legs, tenor, hub = _in_delivery_spread()
+    data = {
+        "inputs": SimpleNamespace(marks={}, closes=hub, tenor_closes=tenor, close_contracts=None),
+        "w": {"today": LATE_DEC},
+    }
+    report = _ladder(data, legs, start=LATE_DEC, end=JAN_END, fx={"TTF": 1.0}, currency="EUR")
+    assert report.var_method_fallback["reason"] == "tenor_history_stale"
+    words = _var_fallback_words(report.var_method_fallback)
+    assert "TTF:2026-12 in delivery or no longer trading" in words
+    assert "2026-11-26" in words and words.startswith("Forward-curve value at risk not computed")
+    with writing("zh-CN"):
+        assert "正在交割或已停止交易" in _var_fallback_words(report.var_method_fallback)

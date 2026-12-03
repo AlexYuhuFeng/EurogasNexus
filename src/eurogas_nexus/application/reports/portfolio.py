@@ -664,13 +664,44 @@ def _ladder(data: dict[str, Any], legs, *, start: date, end: date, fx=None, curr
     )
     # The same VaR as the position ladder: full curve where each held month's contract has
     # history enough, else the flat-hub method, named (``var_method``, ``var_method_fallback``).
+    # ``today``: a month in delivery is not valued on its expired contract's closes, and a
+    # stale curve history falls back by name (``tenor_history_stale``), as on the ladder.
     return ladder_report(legs, horizon_start=start, horizon_end=end, marks=inputs.marks,
                          daily_closes_by_hub=inputs.closes,
                          daily_closes_by_hub_tenor=getattr(inputs, "tenor_closes", None),
                          fx_by_hub=fx,
                          reporting_currency=currency,
+                         today=data["w"]["today"],
                          close_contracts_by_hub=getattr(inputs, "close_contracts", None),
                          valuation=valuation)
+
+
+def _var_fallback_words(fallback: dict[str, Any]) -> str:
+    """Why the forward-curve VaR was not used, in the report's words (``var_method_fallback``)."""
+
+    reason = fallback.get("reason")
+    if reason == "tenor_history_stale":
+        series = ", ".join(fallback.get("series") or [])
+        why = T(f"{series} in delivery or no longer trading; the months held share no close "
+                f"after {fallback.get('closes_to')}",
+                f"{series}正在交割或已停止交易；所持月份在{fallback.get('closes_to')}之后没有共同"
+                "收盘价")
+    elif reason == "tenor_history_missing":
+        months = ", ".join(fallback.get("hub_months") or [])
+        why = T(f"no close history of their own contract for {months}",
+                f"{months}没有其自身合约的收盘价历史")
+    elif reason == "tenor_history_short":
+        why = T(f"the months held share {fallback.get('observations')} one-day moves, fewer "
+                f"than {fallback.get('minimum')}",
+                f"所持月份共有{fallback.get('observations')}个单日变动，少于"
+                f"{fallback.get('minimum')}个")
+    elif reason == "fx_rate_missing":
+        hubs = ", ".join(fallback.get("hubs") or [])
+        why = T(f"no FX rate for {hubs}", f"{hubs}没有汇率")
+    else:
+        why = str(reason)
+    return T(f"Forward-curve value at risk not computed ({why}); the hub method is used.",
+             f"未计算远期曲线风险价值（{why}）；改用单一枢纽方法。")
 
 
 def _mtm(data: dict[str, Any], legs, start: date, end: date) -> float | None:
@@ -999,11 +1030,12 @@ def outlook(ctx: Ctx) -> SectionResult:
         sens,
     ))
     fx, _missing = fx_by_hub_for(set(hubs), "EUR", data["inputs"].eur_rates)
-    var, var_days, full_curve = None, 0, False
+    var, var_days, full_curve, var_fallback = None, 0, False, None
     if fx and len(fx) == len(hubs):
         report = _ladder(data, legs, start=w["today"], end=w["next_end"], fx=fx, currency="EUR")
         var, var_days = report.var_95_1d, report.var_observations
         full_curve = report.var_method in ("fhs_full_curve_ewma", "hs_full_curve")
+        var_fallback = report.var_method_fallback
     rest = bucket_rows[0]
     year_row = bucket_rows[-1]
     headline = T(
@@ -1052,9 +1084,14 @@ def outlook(ctx: Ctx) -> SectionResult:
                          f"敞口一日95%风险价值：{_money(var, 'EUR')}（远期曲线{var_days}天过滤"
                          "历史模拟）。"))
     elif var is not None:
+        # The fallback is named in the same bullet, so the four-bullet cap never drops it.
         bullets.append(T(f"One-day 95% value at risk of the open position: {_money(var, 'EUR')} "
                          f"(historical simulation over {var_days} days).",
-                         f"敞口一日95%风险价值：{_money(var, 'EUR')}（{var_days}天历史模拟）。"))
+                         f"敞口一日95%风险价值：{_money(var, 'EUR')}（{var_days}天历史模拟）。")
+                       + ("" if var_fallback is None
+                          else T(" ", "") + _var_fallback_words(var_fallback)))
+    elif var_fallback is not None:
+        bullets.append(_var_fallback_words(var_fallback))
     result.simulated = data["simulated_marks"] and var is not None
     result.sources.append(source(T("Position ladder, hedge approvals and daily closes",
                                    "头寸阶梯、对冲批准与每日收盘价"), "operator-input", ctx.now,

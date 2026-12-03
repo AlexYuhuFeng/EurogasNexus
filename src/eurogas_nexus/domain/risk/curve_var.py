@@ -37,6 +37,11 @@ from eurogas_nexus.domain.ontology.markets import quote_currency
 DEFAULT_EWMA_LAMBDA = 0.94
 DEFAULT_MAX_GAP_DAYS = 4
 DEFAULT_MIN_OBSERVATIONS = 250
+#: Why ``compute_full_curve_var`` gave no figure although every held month has a history:
+#: the last day common to every held series is more than ``max_gap_days`` behind the newest
+#: close of any of them, or a held month is in delivery (its own contract has stopped
+#: trading). A figure then would carry a latest market move weeks old (review of PR #90, B1).
+CURVE_REFUSAL_STALE = "tenor_history_stale"
 _PCA_LABELS = ("PC1_SHIFT", "PC2_SLOPE", "PC3_CURVATURE")
 
 
@@ -99,6 +104,15 @@ class CurveVarResult:
     pca_parametric_var_95_1d: float | None = None
     component_cvar_975_by_hub: tuple[tuple[str, float], ...] = ()
     current_portfolio_vol_1d: float | None = None
+    #: The first and last close day the scenarios were taken from (``closes_to`` is the day
+    #: whose prices value the position); ``None`` when no day was used.
+    closes_from: date | None = None
+    closes_to: date | None = None
+    #: ``CURVE_REFUSAL_STALE`` when the history was refused as stale, with the held series
+    #: (``"HUB:YYYY-MM"``, or ``"FX:CCY"``) behind it and the newest close of any held month.
+    refusal: str | None = None
+    stale_series: tuple[str, ...] = ()
+    newest_close: date | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -126,6 +140,11 @@ class CurveVarResult:
                 if self.current_portfolio_vol_1d is None
                 else round(self.current_portfolio_vol_1d, 2)
             ),
+            "closes_from": None if self.closes_from is None else self.closes_from.isoformat(),
+            "closes_to": None if self.closes_to is None else self.closes_to.isoformat(),
+            "refusal": self.refusal,
+            "stale_series": list(self.stale_series),
+            "newest_close": None if self.newest_close is None else self.newest_close.isoformat(),
         }
 
 
@@ -263,6 +282,7 @@ def compute_full_curve_var(
     ewma_lambda: float | None = DEFAULT_EWMA_LAMBDA,
     min_observations: int = DEFAULT_MIN_OBSERVATIONS,
     max_gap_days: int = DEFAULT_MAX_GAP_DAYS,
+    as_of: date | None = None,
 ) -> CurveVarResult:
     """Compute Full-Curve FHS-VaR, CVaR (ES 97.5%), Component ES and 3-factor PCA.
 
@@ -283,6 +303,16 @@ def compute_full_curve_var(
     ewma_lambda:
         EWMA volatility decay parameter (default ``0.94`` for Filtered Historical
         Simulation). Pass ``None`` for unweighted full-curve historical simulation.
+    as_of:
+        The valuation day. A held month whose delivery has begun by then is in delivery: its
+        own contract has stopped trading, so its history ends before today's market.
+
+    Freshness: the scenarios end on the last day common to every held series. When a held
+    month is in delivery (``as_of`` given), or that last common day is more than
+    ``max_gap_days`` behind the newest close of any held month, no figure is given
+    (``refusal`` is ``CURVE_REFUSAL_STALE``, ``stale_series`` names the series behind it):
+    the latest move in the scenarios would be weeks old. ``closes_to`` is the last common
+    day actually used.
     """
 
     method = "fhs_full_curve_ewma" if ewma_lambda is not None else "hs_full_curve"
@@ -397,6 +427,47 @@ def compute_full_curve_var(
             common_days = days if common_days is None else (common_days & days)
 
     ordered_days = sorted(common_days or ())
+
+    # Freshness: never value the book on a history whose latest move is weeks old.
+    last_close = {
+        f"{hub}:{month}": max(normalized_closes[(hub, month)])
+        for hub, month, _mwh, _ccy in active
+    }
+    if use_fx_history:
+        last_close.update(
+            {f"FX:{ccy}": max(normalized_fx_hist[ccy]) for ccy in fx_currencies_needed}
+        )
+    newest = max(last_close[f"{hub}:{month}"] for hub, month, _mwh, _ccy in active)
+    as_of_month = None if as_of is None else f"{as_of.year:04d}-{as_of.month:02d}"
+    in_delivery = {
+        f"{hub}:{month}"
+        for hub, month, _mwh, _ccy in active
+        if as_of_month is not None and month <= as_of_month
+    }
+    latest_common = ordered_days[-1] if ordered_days else None
+    lagging = (
+        {name for name, day in last_close.items() if (newest - day).days > max_gap_days}
+        if latest_common is not None and (newest - latest_common).days > max_gap_days
+        else set()
+    )
+    if in_delivery or lagging:
+        return CurveVarResult(
+            var_95_1d=None,
+            var_99_1d=None,
+            cvar_975_1d=None,
+            cvar_95_1d=None,
+            observations=0,
+            method=method,
+            ewma_lambda=ewma_lambda,
+            fx_correlation_included=use_fx_history,
+            reporting_currency=reporting_currency,
+            tenors_priced=len(active),
+            closes_to=latest_common,
+            refusal=CURVE_REFUSAL_STALE,
+            stale_series=tuple(sorted(in_delivery | lagging)),
+            newest_close=newest,
+        )
+
     price_moves_rows: list[list[float]] = []
     fx_moves_rows: list[list[float]] = []
     last_prices = np.zeros(len(active), dtype=np.float64)
@@ -409,6 +480,7 @@ def compute_full_curve_var(
             if use_fx_history and ccy in normalized_fx_hist:
                 last_fx[idx] = float(normalized_fx_hist[ccy][latest])
 
+    used_days: list[date] = []
     for prev_day, curr_day in zip(ordered_days, ordered_days[1:], strict=False):
         if (curr_day - prev_day).days > max_gap_days:
             continue
@@ -430,6 +502,7 @@ def compute_full_curve_var(
         if skip:
             continue
         price_moves_rows.append(row_p)
+        used_days.extend((prev_day, curr_day))
         if use_fx_history:
             row_fx = [
                 (
@@ -455,6 +528,9 @@ def compute_full_curve_var(
             fx_correlation_included=use_fx_history,
             reporting_currency=reporting_currency,
             tenors_priced=len(active),
+            closes_from=min(used_days) if used_days else None,
+            closes_to=latest_common if used_days else None,
+            newest_close=newest,
         )
 
     raw_price_moves = np.asarray(price_moves_rows, dtype=np.float64)
@@ -517,4 +593,7 @@ def compute_full_curve_var(
         pca_parametric_var_95_1d=pca_var_95,
         component_cvar_975_by_hub=tuple(component_cvar),
         current_portfolio_vol_1d=portfolio_vol,
+        closes_from=min(used_days),
+        closes_to=latest_common,
+        newest_close=newest,
     )

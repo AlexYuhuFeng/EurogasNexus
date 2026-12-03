@@ -65,8 +65,9 @@ _NOTES: tuple[MethodNote, ...] = (
         "the forward curve: the net open position in each hub and delivery month times the "
         "daily change of that month's own contract, each change rescaled from that day's "
         "volatility to today's, summed across hubs and months, and the loss at the 5th "
-        "percentile. Given only with at least 250 changes common to every month held; "
-        "otherwise the flat-hub proxy is shown and the response says why.",
+        "percentile. Given only with at least 250 changes common to every month held and "
+        "their last common close within four days of the newest; otherwise the flat-hub "
+        "proxy is shown and the response says why.",
         includes=(
             ("legs", "Physical contracts and filled screen trades in the books you can see"),
             ("index", "Index-priced contracts by their flat-price exposure: on their index, "
@@ -81,8 +82,8 @@ _NOTES: tuple[MethodNote, ...] = (
                            "days is not a scenario"),
         ),
         excludes=(
-            ("in_delivery", "The month in delivery: its risk is read from its contract's "
-                            "closes before delivery began"),
+            ("in_delivery", "A book holding the month in delivery: its contract has "
+                            "stopped trading, so the flat-hub proxy is shown instead, named"),
             ("fx_correlation", "Moves in exchange rates: other currencies at today's rate"),
             ("optionality", "Optionality and volume flexibility in contracts"),
             ("shape_volume_credit", "Shape, volume and credit risk"),
