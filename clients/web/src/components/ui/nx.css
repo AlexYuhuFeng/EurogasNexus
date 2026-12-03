@@ -550,7 +550,13 @@
     white-space: nowrap;
   }
 
-  /* The way back from a parked screen to its area ("← Opportunities"). */
+  /* The way back from a parked screen to its area ("← Opportunities"), on its own line above
+     the title row (UX_REFERENCE rule 26). */
+  .nx-back-row {
+    display: flex;
+    margin-bottom: var(--ds-space-1);
+  }
+
   .nx-back {
     display: inline-flex;
     align-items: center;

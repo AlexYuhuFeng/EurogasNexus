@@ -31,7 +31,7 @@ interface WorkspaceHeaderProps<T extends string> {
   onActivate: (id: T) => void;
   /**
    * A parked screen (no tab of its own, web client design): the way back to its area, drawn
-   * before the title in place of the tab row.
+   * on its own line above the title row, in place of the tab row.
    */
   back?: { label: string; onBack: () => void } | null;
   /** The purpose on the title's line (the design's page head: "Opportunities  Everything …"). */
@@ -93,19 +93,26 @@ export function WorkspaceHeader<T extends string>({
 
   return (
     <>
+    {/* A parked screen's way back to its area sits on its own line above the title row: the
+        title row holds the title and tabs only (UX_REFERENCE rule 26), and a parked screen has
+        no tabs, so the crumb is the page's navigation, not an action in its header. */}
+    {back ? (
+      <div className="nx-back-row" data-back-row="">
+        <button type="button" className="nx-back" onClick={back.onBack} data-back-to={back.label}>
+          <span aria-hidden="true">←</span> {back.label}
+        </button>
+      </div>
+    ) : null}
     <header className={inlinePurpose ? "workspace-page-header nx-page-head" : "workspace-page-header"}>
       {/* One 40 px row (UX-04): the title on the left, the task tabs and the primary action on
           the right. The active task is the selected tab, so the eyebrow that repeated it is read
           by screen readers only. */}
       <div className="workspace-page-heading">
-        {back ? (
-          <button type="button" className="nx-back" onClick={back.onBack} data-back-to={back.label}>
-            <span aria-hidden="true">←</span> {back.label}
-          </button>
-        ) : null}
         <span className="eyebrow visually-hidden">{taskLabel}</span>
         {heading}
-        {inlinePurpose && purpose ? <p className="nx-page-purpose">{purpose}</p> : null}
+        {/* The page contract's purpose line (design basis H.1), on the title's line: drawn by
+            PageIntro like every other page's, so it carries `data-purpose`. */}
+        {inlinePurpose ? <PageIntro purpose={purpose} id={activeId} className="nx-page-purpose" /> : null}
         {readOnlyNote ? <span className="nx-read-only" data-read-only-role="">{readOnlyNote}</span> : null}
       </div>
       {showTabs ? (

@@ -7,11 +7,12 @@ import type { ReactNode } from "react";
  */
 export const PURPOSE_MAX_CHARS = 110;
 
-export function PageIntro({ purpose, id, children }: { purpose: string; id?: string; children?: ReactNode }) {
+export function PageIntro({ purpose, id, className = "page-intro", children }: { purpose: string; id?: string; className?: string; children?: ReactNode }) {
   if (!purpose) return null;
   return (
     // The title keeps the whole sentence where a narrow layout cuts it to one line (the phone map).
-    <p className="page-intro" data-purpose={id ?? ""} title={purpose}>
+    // `className` places the same line elsewhere (the purpose on the title's line, `nx-page-purpose`).
+    <p className={className} data-purpose={id ?? ""} title={purpose}>
       {purpose}
       {children}
     </p>
