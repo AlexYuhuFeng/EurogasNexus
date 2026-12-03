@@ -19,7 +19,8 @@ quotation = "per_mwh"
 # figure.
 formats = ["rising_rounds", "sealed_bid", "first_come"]
 default_format = "rising_rounds"
-# Headroom within this share of the maximum bid reads "at the limit"; below zero reads "stop".
+# Headroom within this share of the price at target margin reads "at target margin"; below zero
+# reads "stop".
 at_limit_within_pct = 2
 # Time zone the auction window is stated in when the operator gives none.
 default_time_zone = "Europe/Amsterdam"

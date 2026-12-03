@@ -1,11 +1,14 @@
 /**
- * Desk → Cargoes → Regas auctions: "bid at most X for this slot", live, with what drives it.
+ * Desk → Cargoes → Regas auctions: reference slot prices for a regas auction, live, with what
+ * drives them (the price at the desk's target margin and the break-even slot price; references
+ * for the trader's own decision, never an instruction).
  *
  * - The list: the desk's auction cases, open first, each with its countdown to the close.
- * - The case: the most to bid in the auction's own quotation and as a total, the auction's
- *   current level and the headroom with its state (room to bid, at the limit, stop); the
- *   countdowns to the close and to the cargo offer's expiry; what drives it (from hub revenue to
- *   the maximum bid), the sensitivities and the break-even hub price; the residual exposure and
+ * - The case: the price at target margin in the auction's own quotation and as a total, the
+ *   break-even slot price, the auction's current level and the headroom with its state (room to
+ *   bid, at target margin, stop; at stop the explanation is the headline); the countdowns to the
+ *   close and to the cargo offer's expiry; what drives it (from hub revenue to the reference
+ *   price), the sensitivities and the break-even hub price; the residual exposure and
  *   the hedges that lock the margin if the slot is won; a read-only what-if on position and
  *   limits; every input with where it came from, and the ones entered by hand marked so.
  * - Live: the answer is re-read when a price, FX rate, mark or limit changes (the session's one
@@ -38,6 +41,7 @@ import {
   REGAS_LIVE_TOPICS,
   bodyFromInputs,
   countdownText,
+  deadlineInZone,
   deadlineTone,
   draftFromNotice,
   draftGaps,
@@ -47,14 +51,17 @@ import {
   inputLabel,
   missingSummary,
   quotedUnit,
+  referenceLabelKey,
   secondsUntil,
   stateTone,
+  stopHeadline,
   withCost,
   withHandPrice,
   withLevel,
   withRate,
   type RegasDraft,
 } from "@/app/model/regasAuctionModel";
+import { RegasContractSection } from "@/components/RegasContractSection";
 import { Button, DataGrid, Field, Instant, PeriodPicker, Select, Skeleton, StatusBadge, UpdatingMark, type DataGridColumn } from "@/components/ui";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -223,6 +230,12 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
   const expires = secondsUntil(item.offer_expires_at_utc, nowMs);
   const unit = quotedUnit(answer);
   const zone = item.inputs?.auction.time_zone ?? "";
+  // Every deadline in the zone the auction is stated in (UK time for a GB window, CET/CEST by the
+  // event's date for a continental one), the zone named; the UTC instant is the tooltip.
+  const zoned = (value: string | null | undefined) => {
+    const shown = deadlineInZone(value, zone, language, nowMs);
+    return shown ? <time dateTime={shown.iso} title={shown.title}>{shown.text}</time> : "–";
+  };
   const costLabels = Object.fromEntries(answer.cost_lines.map((line) => [line.key, t(`regas.cost.${line.key}`, { defaultValue: line.label })]));
 
   return (
@@ -238,12 +251,12 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
             <StatusBadge tone={open ? deadlineTone(closes) : "neutral"}>
               {open ? t("regas.closes_in", { time: countdownText(closes, t("regas.closed_word")) }) : t(`regas.outcome.${item.state}`)}
             </StatusBadge>{" "}
-            <span className="trader-meta">{t("regas.closes_at")} <Instant value={item.auction_closes_at_utc} date="always" /> · {t("regas.window_zone", { zone })}</span>
+            <span className="trader-meta" data-regas-deadline-zone={zone}>{t("regas.closes_at")} {zoned(item.auction_closes_at_utc)} · {t("regas.window_zone", { zone })}</span>
           </span>
           {item.offer_expires_at_utc && (
             <span data-regas-deadline="offer">
               <StatusBadge tone={open ? deadlineTone(expires) : "neutral"}>{t("regas.offer_in", { time: countdownText(expires, t("regas.lapsed_word")) })}</StatusBadge>{" "}
-              <span className="trader-meta">{t("regas.offer_at")} <Instant value={item.offer_expires_at_utc} date="always" /></span>
+              <span className="trader-meta">{t("regas.offer_at")} {zoned(item.offer_expires_at_utc)}</span>
             </span>
           )}
           {answer.offer_lapses_before_close && <span className="trader-degraded">{t("regas.offer_before_close")}</span>}
@@ -253,8 +266,14 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
       <section className="trader-panel regas-answer" aria-label={t("regas.answer.title")} data-regas-answer={answer.state}>
         {answer.computed ? (
           <div className="regas-figures">
+            {stopHeadline(answer) !== null ? (
+              <div className="regas-figure regas-figure-main" data-regas-max-bid="" data-regas-stop-headline="">
+                <span className="regas-figure-label"><StatusBadge tone={stateTone(answer.state)}>{t(`regas.state.${answer.state}`)}</StatusBadge></span>
+                <span className="trader-meta">{stopHeadline(answer)}</span>
+              </div>
+            ) : (
             <div className="regas-figure regas-figure-main" data-regas-max-bid={answer.max_bid_quoted}>
-              <span className="regas-figure-label">{isBidLevel(answer) ? t("regas.answer.bid_at_most") : t("regas.answer.illustration")}</span>
+              <span className="regas-figure-label" data-regas-reference-label="">{isBidLevel(answer) ? t(referenceLabelKey(answer)) : t("regas.answer.illustration")}</span>
               <span className="regas-figure-value">
                 {shownDecimal(answer.max_bid_quoted, language, answer.quotation === "per_mwh" ? 3 : 0)}
                 {answer.simulated ? <SimMark t={t} /> : null}
@@ -265,6 +284,18 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
                 <span className="trader-meta">{t("regas.answer.tolerance", { low: shownDecimal(answer.quoted_low, language, 3), high: shownDecimal(answer.quoted_high, language, 3) })}</span>
               )}
             </div>
+            )}
+            {answer.break_even_slot_quoted ? (
+              <div className="regas-figure" data-regas-break-even-slot={answer.break_even_slot_quoted}>
+                <span className="regas-figure-label">{t("regas.answer.break_even_slot")}</span>
+                <span className="regas-figure-value">
+                  {shownDecimal(answer.break_even_slot_quoted, language, answer.quotation === "per_mwh" ? 3 : 0)}
+                  {answer.simulated ? <SimMark t={t} /> : null}
+                </span>
+                <span className="regas-figure-unit">{unit}</span>
+                <span className="trader-meta">{t("regas.answer.break_even_slot_note")}</span>
+              </div>
+            ) : null}
             <div className="regas-figure">
               <span className="regas-figure-label">{t("regas.answer.level")}</span>
               <span className="regas-figure-value">{answer.level ? shownDecimal(answer.level, language, answer.quotation === "per_mwh" ? 3 : 0) : "–"}</span>
@@ -359,6 +390,8 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
         </div>
       )}
 
+      <RegasContractSection item={item} answer={answer} t={t} language={language} editable={editable} busy={busy} save={save} onError={setMessage} />
+
       <section className="trader-panel regas-inputs" aria-labelledby={`regas-inputs-${caseId}`}>
         <div className="trader-panel-head">
           <h2 id={`regas-inputs-${caseId}`}>{t("regas.inputs.title")}</h2>
@@ -397,10 +430,10 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
 
 function Waterfall({ answer, t, language }: { answer: RegasAnswerDTO; t: Translate; language: string }) {
   const columns = useMemo<DataGridColumn<NonNullable<RegasAnswerDTO["waterfall"]>[number]>[]>(() => [
-    { id: "item", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => (row.key === "max_bid" ? <strong>{t("regas.cost.max_bid")}</strong> : t(`regas.cost.${row.key}`, { defaultValue: row.label })) },
+    { id: "item", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => (row.key === "max_bid" ? <strong>{t(answer.contract?.bid_limit?.measured_against === "owner" ? "regas.answer.contract_limit" : "regas.cost.max_bid")}</strong> : t(`regas.cost.${row.key}`, { defaultValue: row.label })) },
     { id: "total", header: t("regas.col.total"), unit: answer.currency, type: "number", value: (row) => Number(row.total), format: (_v, row) => shownDecimal(row.total, language, 0) },
     { id: "per", header: t("regas.col.per_mwh"), unit: `${answer.currency}/MWh`, type: "number", value: (row) => Number(row.per_mwh), format: (_v, row) => shownDecimal(row.per_mwh, language, 3) },
-  ], [t, language, answer.currency]);
+  ], [t, language, answer.currency, answer.contract?.bid_limit?.measured_against]);
   return <DataGrid id="regas-waterfall" label={t("regas.drivers.title")} columns={columns} rows={answer.waterfall ?? []} rowKey={(row) => row.key} density="compact" rowAttributes={(row) => ({ "data-record": "regas-step", "data-step": row.key })} />;
 }
 
@@ -462,6 +495,7 @@ function CostLines({ lines, t, language, editable, busy, onSave }: { lines: Rega
     { id: "line", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => t(`regas.cost.${row.key}`, { defaultValue: row.label }) },
     { id: "value", header: t("regas.col.value"), type: "number", value: (row) => Number(row.value ?? NaN), render: (row) => (row.held ? <>{shownDecimal(row.value, language, row.basis === "per_slot" ? 0 : 3)} <small className="ds-grid-unit">{t(`regas.basis.${row.basis}`)}</small></> : <span className="trader-degraded">{t("regas.not_held")}</span>) },
     { id: "total", header: t("regas.col.total"), type: "number", value: (row) => Number(row.total ?? NaN), format: (_v, row) => shownDecimal(row.total, language, 0) },
+    { id: "bearer", header: t("regas.col.bearer"), value: (row) => row.bearer ?? "desk", render: (row) => (row.bearer ? t(`regas.bearer.${row.bearer}`) : t("regas.bearer.desk")), priority: "secondary" },
     {
       id: "source",
       header: t("regas.col.source"),
@@ -510,13 +544,16 @@ function HandInputs({ answer, hub, t, editable, busy, onPrice, onRate }: { answe
   const [price, setPrice] = useState("");
   const [rate, setRate] = useState("");
   const pricesMissing = answer.missing.some((key) => key.startsWith(`price:${hub}:`));
+  // Typed as the market quotes the hub (USD/MMBtu for Henry Hub, GBp/th for NBP): the server reads
+  // it in that unit.
+  const unit = answer.price_units?.[hub] ?? "";
   const rateMissing = answer.missing.includes("financing_rate");
   if (!editable || (!pricesMissing && !rateMissing)) return null;
   return (
     <div className="ds-form-grid" role="group" aria-label={t("regas.enter_by_hand")} data-regas-hand-inputs="">
       {pricesMissing && (
         <>
-          <Field label={t("regas.hand.price", { hub })} hint={t("regas.hand.price_hint")}>
+          <Field label={`${t("regas.hand.price", { hub })}${unit ? ` (${unit})` : ""}`} hint={t("regas.hand.price_hint")}>
             <input inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} />
           </Field>
           <div className="ds-form-grid-action desk-actions">
@@ -574,6 +611,7 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
   const set = (patch: Partial<RegasDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const text = (key: keyof RegasDraft) => ({ value: String(draft[key] ?? ""), onChange: (event: { target: { value: string } }) => set({ [key]: event.target.value } as Partial<RegasDraft>) });
   const gaps = draftGaps(draft);
+  const templates = (choices.contract_templates ?? []).filter((item) => !item.error);
   const [handTerminal, setHandTerminal] = useState(false);
   const [handOwner, setHandOwner] = useState(false);
   const submit = () => {
@@ -647,14 +685,26 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
         </div>
         <h3>{t("regas.form.offer")}</h3>
         <div className="ds-form-grid">
+          <Field label={t("regas.form.contract")} hint={t("regas.form.contract_hint")}>
+            <Select
+              value={draft.contract_template}
+              onChange={(value) => {
+                const chosen = templates.find((item) => item.key === value);
+                const buys = (chosen?.terms?.cargo as { purchase?: boolean } | undefined)?.purchase !== false;
+                set({ contract_template: value, kind: buys ? (draft.kind === "none" ? "fixed" : draft.kind) : "none" });
+              }}
+              options={[{ value: "", label: t("regas.form.contract_first_version") }, ...templates.map((item) => ({ value: item.key, label: item.name ?? item.key }))]}
+              data-regas-contract-template=""
+            />
+          </Field>
           <Field label={t("regas.form.owner")}>
             <Select value={draft.owner_id || (handOwner ? "__hand" : "")} onChange={(value) => { const found = choices.owners.find((item) => item.counterparty_id === value); setHandOwner(value === "__hand"); set(found ? { owner_id: found.counterparty_id, owner_name: found.name } : { owner_id: "", owner_name: "" }); }} options={ownerOptions} />
           </Field>
           {handOwner && <Field label={t("regas.form.owner_name")}><input {...text("owner_name")} /></Field>}
           <Field label={t("regas.form.kind")}>
-            <Select value={draft.kind} onChange={(value) => set({ kind: value as RegasDraft["kind"] })} options={choices.definition.offer_kinds.map((value) => ({ value, label: t(`regas.kind.${value}`) }))} />
+            <Select value={draft.kind} onChange={(value) => set({ kind: value as RegasDraft["kind"] })} options={[...choices.definition.offer_kinds, ...(draft.kind === "none" ? ["none"] : [])].map((value) => ({ value, label: t(`regas.kind.${value}`) }))} />
           </Field>
-          {draft.kind === "fixed" ? (
+          {draft.kind === "none" ? null : draft.kind === "fixed" ? (
             <>
               <Field label={t("regas.form.price")}><input inputMode="decimal" {...text("price")} /></Field>
               <Field label={t("regas.form.price_unit")}>
@@ -676,9 +726,9 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
           <Field label={t("regas.form.expires")}><PeriodPicker kind="datetime" label={t("regas.form.expires")} value={draft.expires_local} clearable onChange={(value) => set({ expires_local: value })} /></Field>
         </div>
         <h3>{t("regas.form.costs")}</h3>
-        <p className="trader-muted">{t("regas.form.costs_lead")}</p>
+        <p className="trader-muted">{draft.contract_template ? t("regas.form.costs_from_contract") : t("regas.form.costs_lead")}</p>
         <div className="ds-form-grid">
-          {choices.definition.costs.filter((cost) => cost.basis !== "financing" && cost.basis !== "hedge_spread").map((cost) => (
+          {(draft.contract_template ? [] : choices.definition.costs).filter((cost) => cost.basis !== "financing" && cost.basis !== "hedge_spread").map((cost) => (
             <Field key={cost.key} label={`${cost.label} (${t(`regas.basis.${cost.basis}`)})`} hint={cost.from === "register" ? t("regas.form.from_register") : cost.default !== null ? t("regas.form.default", { value: cost.default }) : t("regas.form.from_hand")}>
               <input inputMode="decimal" value={draft.costs[cost.key]?.value ?? ""} onChange={(event) => set({ costs: { ...draft.costs, [cost.key]: { value: event.target.value, link: draft.costs[cost.key]?.link ?? "" } } })} />
             </Field>

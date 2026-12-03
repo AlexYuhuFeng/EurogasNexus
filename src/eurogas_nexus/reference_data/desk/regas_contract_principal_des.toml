@@ -1,0 +1,107 @@
+# A regas contract as the desk declares it: who buys the cargo, who carries each cost, who pays
+# the slot and what the bid limit is measured against. This file is a STARTING POINT the desk
+# edits; every case keeps its own copy, changed to match the contract signed. Nothing in the
+# calculation refers to this file by name: it reads only the terms below.
+#
+# Principal, DES: the desk buys the cargo delivered at the terminal under the owner's price
+# terms, pays the slot and every cost of getting the gas to the hub, sells the gas at the hub
+# and keeps the margin.
+#
+# A figure left out (or "") is "set by the contract": the answer waits for it. A published cost
+# no record holds says "not held: published by ..." and may be entered by hand (marked).
+
+name = "Principal: DES purchase"
+role = "principal"
+description = """The desk buys the cargo delivered at the terminal (DES) under the owner's \
+price terms, pays the slot and every cost of getting the gas to the hub, sells the gas at the \
+hub and keeps the margin."""
+
+[delivery]
+term = "DES"
+# The seller ships the cargo to the terminal: voyage and boil-off are the owner's.
+shipping_borne_by = "owner"
+
+[cargo]
+purchase = true
+
+[revenue]
+desk_share_pct = 100
+
+[slot]
+bearer = "desk"
+
+[[element]]
+key = "gas_in_kind"
+label = "Gas in kind (terminal fuel and losses)"
+measure = "percent_in_kind"
+source = "published"
+figure = "gas_in_kind"
+published_by = "the terminal operator"
+bearer = "desk"
+
+[[element]]
+key = "regas_fee"
+label = "Regasification fee"
+measure = "per_cargo"
+source = "published"
+figure = "regas"
+published_by = "the terminal operator"
+bearer = "desk"
+
+[[element]]
+key = "entry"
+label = "Entry capacity into the grid"
+measure = "per_mwh_sent_out"
+source = "published"
+figure = "entry"
+published_by = "the transmission system operator"
+bearer = "desk"
+
+[[element]]
+key = "terminal_other"
+label = "Other terminal charges"
+measure = "per_cargo"
+source = "published"
+figure = "terminal_other"
+published_by = "the terminal operator"
+bearer = "desk"
+
+[[element]]
+key = "port_dues"
+label = "Port dues and berthing"
+measure = "per_cargo"
+source = "published"
+published_by = "the port authority"
+bearer = "desk"
+
+[[element]]
+key = "hedging"
+label = "Hedging (half the bid/offer)"
+measure = "hedge_spread"
+source = "computed"
+default = 0.05
+bearer = "desk"
+
+[[element]]
+key = "financing"
+label = "Financing of the cargo payment"
+measure = "financing"
+source = "computed"
+financing_on = "cargo_payment"
+bearer = "desk"
+
+[[element]]
+key = "demurrage"
+label = "Demurrage"
+measure = "per_day"
+source = "contract"
+when = "late"
+free_days = 0
+bearer = "desk"
+note = "Per day the terminal cannot take the ship on time; the rate is in the contract."
+
+[bid_limit]
+# The desk keeps at least this margin per MWh sent out after paying the slot.
+measured_against = "desk"
+minimum = 0.25
+basis = "per_mwh_sent_out"

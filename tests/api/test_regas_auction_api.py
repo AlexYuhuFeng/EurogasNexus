@@ -255,7 +255,7 @@ def test_book_isolation(desk):
 def test_the_report_in_english_and_chinese(desk):
     _engine, who, client = desk
     case = _open(client, who["trader.a"])
-    for language, word in (("en", "Maximum bid"), ("zh-CN", "最高出价")):
+    for language, word in (("en", "Price at target margin"), ("zh-CN", "目标利润下的价位")):
         pdf = client.get(f"/api/desk/regas-auctions/{case['case_id']}/report",
                          params={"language": language, "format": "pdf"},
                          headers=who["trader.a"])
@@ -263,6 +263,8 @@ def test_the_report_in_english_and_chinese(desk):
         text = "".join(page.extract_text() for page in pypdf.PdfReader(io.BytesIO(pdf.content))
                        .pages)
         assert word in text
+        assert ("Break-even slot price" if language == "en" else "盈亏平衡价位") in text
+        assert "Maximum bid" not in text and "最高出价" not in text
         xlsx = client.get(f"/api/desk/regas-auctions/{case['case_id']}/report",
                           params={"language": language, "format": "xlsx"},
                           headers=who["trader.a"])

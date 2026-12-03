@@ -2175,6 +2175,9 @@ export const api = {
     get<RegasWhatIfDTO>(`/desk/regas-auctions/${encodeURIComponent(caseId)}/what-if`, undefined, options),
   downloadRegasReport: (caseId: string, language: "en" | "zh-CN", format: "pdf" | "xlsx") =>
     downloadReport(`/desk/regas-auctions/${encodeURIComponent(caseId)}/report`, { language }, format),
+  /** The cargo owner's account under an agency contract (PDF or XLSX); nothing is sent. */
+  downloadRegasOwnerStatement: (caseId: string, language: "en" | "zh-CN", format: "pdf" | "xlsx") =>
+    downloadReport(`/desk/regas-auctions/${encodeURIComponent(caseId)}/owner-statement`, { language }, format),
   tradingBooks: (options?: ApiRequestOptions) => get<TradingBooksDTO>("/portfolio/books", undefined, options),
   saveTradingBook: (bookId: string, body: TradingBookInput) =>
     put<{ book_id: string; created: boolean; contracts_assigned: number; orders_assigned: number }>(

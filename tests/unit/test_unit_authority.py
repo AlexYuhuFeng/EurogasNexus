@@ -69,3 +69,32 @@ def test_no_other_module_writes_its_own_energy_factor():
                 if any(math.isclose(node.value, factor, rel_tol=1e-6) for factor in factors):
                     offenders.append(f"{relative}:{node.lineno} {node.value}")
     assert offenders == []
+
+
+@pytest.mark.parametrize("unit", sorted(market_units.PRICE_UNITS))
+def test_the_exact_per_mwh_factor_agrees_with_convert_price(unit):
+    """``price_per_mwh_factor`` is the authority's own factor, as Decimal, for exact sums."""
+
+    from decimal import Decimal
+
+    currency, factor = market_units.price_per_mwh_factor(unit)
+    assert currency == market_units.PRICE_UNITS[unit][0]
+    # One unit of every currency per EUR, so the conversion to EUR/MWh is the energy factor.
+    parity = {code: 1.0 for code in ("GBP", "USD", "CAD")}
+    assert math.isclose(float(Decimal("12.5") * factor),
+                        market_units.convert_price(12.5, unit, "EUR/MWh", eur_rates=parity),
+                        rel_tol=1e-12)
+
+
+def test_the_exact_factor_reads_henry_hub_and_nbp_in_their_own_quotation():
+    from decimal import Decimal
+
+    assert market_units.price_per_mwh_factor("USD/MMBtu") == (
+        "USD", Decimal(str(market_units.ENERGY_UNITS_PER_MWH["MMBtu"])))
+    assert (Decimal("8.10") * market_units.price_per_mwh_factor("$/MMBtu")[1]).quantize(
+        Decimal("0.0001")) == Decimal("27.6383")
+    currency, factor = market_units.price_per_mwh_factor("p/th")
+    assert currency == "GBP" and (Decimal("70") * factor).quantize(Decimal("0.0001")) == \
+        Decimal("23.8850")
+    with pytest.raises(market_units.UnitConversionError):
+        market_units.price_per_mwh_factor("USD/GJ")

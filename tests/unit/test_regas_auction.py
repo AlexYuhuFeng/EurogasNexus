@@ -11,7 +11,8 @@ at 28.00 EUR/MWh. By hand:
     cargo    = 1,000,000 x 28.00                      = 28,000,000.00
     costs    = 450,000 + 120,000 + 495,000 + 24,750 + 92,054.79 + 247,500 + 50,000
              = 1,479,304.79
-    max bid  = 30,294,000 - 1,479,304.79 - 28,000,000 =    814,695.21  (0.8147 EUR/MWh)
+    price at target margin = 30,294,000 - 1,479,304.79 - 28,000,000 = 814,695.21 (0.8147 EUR/MWh)
+    break-even slot price  = 814,695.21 + the margin line 247,500   = 1,062,195.21 (1.0622)
 """
 
 from __future__ import annotations
@@ -122,6 +123,23 @@ def test_fixed_cargo_hand_worked():
         ("TTF", "2027-01", "sell", "990000.000", "24750.00")]
 
 
+def test_the_two_reference_prices_by_hand():
+    """The price at the desk's target margin (the field ``max_bid``, with its alias) and the
+    break-even slot price: the same with the desk's margin line added back (zero margin)."""
+
+    answer = evaluate(case(), market())
+    out = serialise(case(), answer)
+    assert out["price_at_target_margin_total"] == out["max_bid_total"] == "814695.21"
+    assert out["price_at_target_margin_quoted"] == "0.8147"
+    assert out["break_even_slot_total"] == "1062195.21"
+    assert out["break_even_slot_quoted"] == "1.0622"
+    labels = {row["key"]: row["label"] for row in out["waterfall"]}
+    assert labels["max_bid"] == "Price at target margin"
+    per_slot = replace(case(), quotation="per_slot")
+    assert serialise(per_slot, evaluate(per_slot, market()))["break_even_slot_quoted"] == (
+        "1062195.21")
+
+
 def test_waterfall_adds_up_exactly_and_everything_is_decimal():
     answer = evaluate(case(), market())
     steps = [amount for key, _, amount in answer.waterfall if key != "max_bid"]
@@ -140,7 +158,7 @@ def test_sensitivities_and_break_even_by_hand():
     assert same(sens["delay"], D(297_000) - D(28_000_000) * D("0.04") / D(365))
     # One point more losses: 10,000 MWh less at 30.60, less entry, margin and hedging on it.
     assert sens["losses"] == D(-306_000) + D(7_500) + D(250)
-    # Break-even: the average hub price at which the max bid meets the 0.60 level.
+    # Break-even: the average hub price at which the price at target margin meets the 0.60 level.
     shift = (D(600_000) - MAX_BID_A) / D(990_000)
     assert answer.break_even == D("30.6") + shift
     assert str(answer.break_even.quantize(D("0.0001"))) == "30.3831"
