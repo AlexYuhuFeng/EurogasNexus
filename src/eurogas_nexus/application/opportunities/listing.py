@@ -126,6 +126,18 @@ def grouped(items: list[dict]) -> list[dict]:
             if len(volume_units) == 1
             else None
         )
+        # The span the totals add up over (acceptance 2026-12-03: a hedge gap of "15.39 TWh"
+        # was 36 delivery months summed, read as one month's gap).
+        dated = sorted((str(r["period_start"]), r.get("period")) for r in rows
+                       if r.get("period_start"))
+        span = {
+            "periods": len(rows),
+            "first_period": dated[0][1] if dated else None,
+            "first_period_start": dated[0][0] if dated else None,
+            "last_period": dated[-1][1] if dated else None,
+            "last_period_start": dated[-1][0] if dated else None,
+            "basis": "sum of every member over its own delivery period",
+        }
         out.append(
             {
                 **lead,
@@ -150,7 +162,9 @@ def grouped(items: list[dict]) -> list[dict]:
                     else {"amount": decimal_text(total_value), "currency": next(iter(currencies))},
                     "total_volume": None
                     if total_volume is None
-                    else {"value": decimal_text(total_volume), "unit": next(iter(volume_units))},
+                    else {"value": decimal_text(total_volume), "unit": next(iter(volume_units)),
+                          "over": span},
+                    "span": span,
                 },
             }
         )
