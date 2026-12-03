@@ -990,7 +990,10 @@
   }
 }
 
-/* On a phone an item longer than the screen wraps its own words instead of running off it. */
+}
+
+/* On a phone an item longer than the screen wraps its own words instead of running off it. Outside
+   the layer: the desk line's own nowrap above is unlayered, and an unlayered rule beats a layered one. */
 @media (max-width: 599px) {
   .desk-line {
     white-space: normal;
@@ -1003,8 +1006,7 @@
     text-align: start;
   }
 
-  .desk-line-item > * {
+  .desk-line-name {
     white-space: nowrap;
   }
-}
 }

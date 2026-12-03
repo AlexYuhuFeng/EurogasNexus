@@ -278,7 +278,7 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
           <p className="nx-quiet">{t("ops.empty.title")}</p>
         ) : data ? (
           <SimulatedScope scope={scope} notice={t("ops.all_simulated")}>
-            <BalanceGlance data={data} days={visibleDays(data, 1, 3)} t={t} dim={state === "stale"} />
+            <BalanceGlance data={data} days={visibleDays(data, 1, layout === "phone" ? 2 : 3)} t={t} dim={state === "stale"} />
           </SimulatedScope>
         ) : null}
       </div>
