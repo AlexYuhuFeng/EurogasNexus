@@ -41,6 +41,7 @@ import { inspectNativeCapacityInteraction } from "./nativeCapacityInteraction.mj
 import { inspectReferenceIndexInteraction } from "./referenceIndexInteraction.mjs";
 import { readStripShape, situationStripInteraction, stripShapeProblems } from "./situationStrip.mjs";
 import { contractKindsInteraction } from "./contractKindsInteraction.mjs";
+import { operationsRowClippingCheck } from "./operationsRowClipping.mjs";
 import { checkPageContract, ENUM_RULE_EXEMPT_ROUTES, findIdInputs, findVisibleEnums, ID_INPUT_EXEMPT_ROUTES, JSON_UPLOAD_PENDING_REMOVAL, measurePhoneOverflow, PHONE_ROUTES, PURPOSE_ROUTES } from "./phoneOverflow.mjs";
 
 const require = createRequire(import.meta.url);
@@ -464,7 +465,8 @@ async function traderBoardCheck(page, failures) {
 /**
  * Operations (web client stage 2): one rolling timeline of every physical flow. Whatever the seed
  * holds, the screen answers (a timeline, or the empty sentence after a successful empty read),
- * fits the window at 1920 without page scroll, never scrolls sideways, prints no ISO date and names
+ * never scrolls sideways (the page scrolls down: rows are never cut in half, review round 3 R1;
+ * the desk shard's operationsRowClippingCheck holds that), prints no ISO date and names
  * the zone of every clock time. The instruction sheet offers only what the server allows and never
  * sends anything (rule 8).
  */
@@ -473,7 +475,7 @@ async function operationsCheck(page, failures) {
   const viewport = page.viewportSize();
   try {
     await setLanguage(page, "en");
-    for (const size of [{ width: 1920, height: 1080, noVertical: true }, { width: 1440, height: 900, noVertical: true }, { width: 390, height: 844, noVertical: false }]) {
+    for (const size of [{ width: 1920, height: 1080, noVertical: false }, { width: 1440, height: 900, noVertical: false }, { width: 390, height: 844, noVertical: false }]) {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.goto(`${BASE}/?workspace=market&task=operations`, { waitUntil: "domcontentloaded" });
       const screen = page.locator("[data-ops-screen]");
@@ -2706,6 +2708,14 @@ export async function runWorkflowSmoke() {
           }
         }
       }
+    }
+
+    // Operations rows are never cut in half at 1440, 1920 and 2560 (review round 3, R1).
+    if (shard.workspaces.includes("market")) {
+      currentScope = "market/operations-row-clipping";
+      await recoverPage("en");
+      await setLanguage(page, "en");
+      await operationsRowClippingCheck(page, { base: BASE, recordFailure, failures });
     }
 
     if (shard.stages.includes("phone-overflow")) {

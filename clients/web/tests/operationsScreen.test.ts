@@ -22,9 +22,12 @@ import {
   filterRows,
   glanceDays,
   hubAndPoint,
+  hubZoneOn,
   instructionSheet,
   lineFigures,
   linesToRecord,
+  localDay,
+  localDayWithYear,
   mismatchActions,
   opsState,
   ownerRows,
@@ -271,7 +274,8 @@ test("the sheet as an e-mail: header, year, zones, deadline, sign in words, sim 
   const header = lines.find((line) => line.startsWith("Gas day\t"))!.split("\t");
   assert.deepEqual(header, ["Gas day", "Hub", "Point", "Flow", "Direction", "Quantity", "Unit", "Deadline", "Basis", "Simulated"]);
   const send = lines.find((line) => line.includes("Rotterdam terminal"))!.split("\t");
-  assert.deepEqual(send.slice(0, 7), ["Fri 4 Dec 2026", "TTF", "no point recorded", "Rotterdam terminal", "into hub", "24,000", "MWh/d"]);
+  // A send-out's point is its terminal (review round 3, R14).
+  assert.deepEqual(send.slice(0, 7), ["Fri 4 Dec 2026", "TTF", "Rotterdam terminal", "Rotterdam terminal", "into hub", "24,000", "MWh/d"]);
   assert.equal(send[7], "Thu 3 Dec 13:00 CET");
   assert.equal(send[9], "SIM");
   const entry = lines.find((line) => line.includes("Northern supply"))!.split("\t");
@@ -398,8 +402,8 @@ test("a filter's balance is its own, labelled; hub and point are printed once; t
   assert.equal(filteredNet(NBP, "storage", D1), null);
   assert.equal(hubAndPoint("TTF", "TTF"), "TTF");
   assert.equal(hubAndPoint("NBP", "Easington"), "NBP · Easington");
-  assert.deepEqual(tradeRowParts(row("t", "trades", {}, { direction: "out", label: "Aldermoor", trades: 2 } as Partial<OperationsRowDTO>)), { side: "sold", name: "Aldermoor", count: 2 });
-  assert.deepEqual(tradeRowParts(row("t", "trades", {}, { direction: "in", label: "3", prompt_trade: true, venue: "exchange" } as Partial<OperationsRowDTO>)), { side: "bought", name: null, count: 3 });
+  assert.deepEqual(tradeRowParts(row("t", "trades", {}, { direction: "out", label: "Aldermoor", trades: 2 } as Partial<OperationsRowDTO>)), { side: "sold", name: "Aldermoor", count: 2, counterparties: 0 });
+  assert.deepEqual(tradeRowParts(row("t", "trades", {}, { direction: "in", label: "3", prompt_trade: true, venue: "exchange" } as Partial<OperationsRowDTO>)), { side: "bought", name: null, count: 3, counterparties: 0 });
 });
 
 test("a hub's balance says what is still to sell or buy; a day without its schedule is provisional", () => {
@@ -540,4 +544,84 @@ test("Delivery reads the days as Operations does: native unit, provisional where
   assert.match(panel, /t\("ops\.balance\.long", \{ quantity: amount \}\)/);
   const en = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
   assert.equal(en["ops.balance.long"], "long {{quantity}}: to sell or leave to cash-out");
+});
+
+/* ------------------------------------------------------------------ review round 3 */
+
+test("R10: the re-nomination zone follows the hub and the gas day's date (CEST in summer)", () => {
+  assert.equal(hubZoneOn("TTF", "2027-07-15"), "CEST");
+  assert.equal(hubZoneOn("TTF", "2026-12-04"), "CET");
+  assert.equal(hubZoneOn("NBP", "2027-07-15"), "UK");
+  assert.equal(hubZoneOn("NBP", "2026-12-04"), "UK");
+});
+
+test("R12: gas days in Chinese are written in Chinese", () => {
+  assert.equal(localDay("2026-12-03", true, "zh-CN"), "12月3日 周四");
+  assert.equal(localDay("2026-12-03", false, "zh"), "12月3日");
+  assert.equal(localDayWithYear("2026-12-03", "zh"), "2026年12月3日 周四");
+  assert.equal(localDayWithYear("2026-12-03", "en"), "Thu 3 Dec 2026");
+});
+
+function outageCell(): OperationsCellDTO {
+  return cell(D1, 21_058, "th/d", {
+    ref: "contract:haldor",
+    basis: "contract_quantity_less_outage",
+    contract_quantity: { value: 81_891, unit: "th/d", mwh: 2400 } as OperationsCellDTO["quantity"],
+    adjustments: [{ kind: "outage", source: "remit", id: "o1", asset: "Haldor platform", share_out_pct: 74.3 }],
+    status: status("to_send", { expected: { value: 21_058, unit: "th/d", mwh: 617.2, basis: "contract_quantity_less_outage" } }),
+  });
+}
+
+test("R2: the basis says what the number is: contract quantity less outage, expected", () => {
+  const figures = lineFigures(outageCell());
+  assert.equal(figures.expected, 21_058);
+  assert.deepEqual(figures.outage, { contract: 81_891, cut: 60_833, asset: "Haldor platform" });
+  // The three figures add up as written.
+  assert.equal(figures.outage!.contract - figures.outage!.cut, figures.expected);
+  const data = timeline([{ ...NBP, rows: [row("entry-h", "entry", { [D1]: outageCell() }, { label: "Haldor supply" })] } as OperationsHubDTO]);
+  const sheet = instructionSheet(data, D1);
+  const line = sheet.lines.find((item) => item.label === "Haldor supply")!;
+  assert.deepEqual(line.outage, { contract: 81_891, cut: 60_833, asset: "Haldor platform" });
+  const words: SheetWords = { ...WORDS, basisWord: (basis, item) => (item?.outage ? `contract ${item.outage.contract} less outage ${item.outage.cut}` : basis) };
+  const text = sheetTable(sheet, words, META);
+  assert.match(text, /contract 81891 less outage 60833/);
+});
+
+test("R14: a cargo's send-out and a slot's send-out are told apart on the sheet", () => {
+  const cargo = row("send|lng:c1", "send_out", { [D1]: cell(D1, 4_800, "MWh/d", { ref: "lng:c1", status: status("to_send") }) }, { label: "Gate terminal", cargo_id: "c1" } as Partial<OperationsRowDTO>);
+  const slot = row("send|lng:s1", "send_out", { [D1]: cell(D1, 2_400, "MWh/d", { ref: "lng:s1", status: status("to_send") }) }, { label: "Gate terminal" } as Partial<OperationsRowDTO>);
+  const sheet = instructionSheet(timeline([{ ...TTF, rows: [cargo, slot] } as OperationsHubDTO]), D1);
+  assert.deepEqual(sheet.lines.map((line) => [line.label, line.cargoId]), [["Gate terminal", "c1"], ["Gate terminal", null]]);
+  const labels = sheetTable(sheet, { ...WORDS, lineLabel: (line) => (line.cargoId ? `Cargo send-out ${line.label}` : `Slot send-out ${line.label}`) }, META);
+  assert.match(labels, /Cargo send-out Gate terminal/);
+  assert.match(labels, /Slot send-out Gate terminal/);
+});
+
+test("R14: \"Record as sent\" does not pre-tick a line whose cut-off has passed", () => {
+  const data = mismatchTimeline();
+  const sheet = instructionSheet(data, D1);
+  const before = reviewLines(sheet, "sent", NOW);
+  const after = reviewLines(sheet, "sent", Date.parse("2026-12-04T23:00:00Z"));
+  const todo = (lines: typeof before) => lines.find((item) => item.line.label === "Todo beach")!;
+  assert.ok(todo(before).line.deadlineUtc);
+  assert.deepEqual([todo(before).cutoffPassed, todo(before).checked], [false, true]);
+  assert.deepEqual([todo(after).cutoffPassed, todo(after).checked, todo(after).blocked], [true, false, null]);
+});
+
+test("R9: one counterparty names the trade row; several are counted", () => {
+  const one = row("t", "trades", {}, { direction: "in", label: "1", prompt_trade: true, trades: 1, counterparties: ["Aldermoor"] } as Partial<OperationsRowDTO>);
+  assert.deepEqual(tradeRowParts(one), { side: "bought", name: "Aldermoor", count: 1, counterparties: 1 });
+  const many = row("t", "trades", {}, { direction: "out", label: "3", prompt_trade: true, trades: 3, counterparties: ["Aldermoor", "Brightwell"] } as Partial<OperationsRowDTO>);
+  assert.deepEqual(tradeRowParts(many), { side: "sold", name: null, count: 3, counterparties: 2 });
+});
+
+test("R1, R7, R11: rows are never clipped, the pager names its days, and the screen re-reads every 30 s", () => {
+  const source = readFileSync(new URL("../src/components/operations/OperationsScreen.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/components/operations/operations.css", import.meta.url), "utf8");
+  assert.match(source, /OPERATIONS_POLL_MS = 30_000/);
+  assert.match(source, /ops\.days\.prev_n/);
+  assert.match(source, /ops\.days\.next_n/);
+  assert.match(source, /CAPACITY_SHOWN/);
+  assert.doesNotMatch(source, /useFitHeight/);
+  assert.match(css, /\.ops-nowrap\s*\{[^}]*white-space:\s*nowrap/);
 });

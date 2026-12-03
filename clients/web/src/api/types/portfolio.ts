@@ -499,7 +499,7 @@ export interface GasDayHubDTO {
 export interface TodayGasDayRowDTO {
   key: "gas_day";
   title: string;
-  scope: { kind: "mandate" | "all_books"; mandates: { id: string; name: string; hubs: string[] }[]; books: string[] | null } | null;
+  scope: { kind: "mandate" | "all_books" | "books"; mandates: { id: string; name: string; hubs: string[] }[]; books: string[] | null } | null;
   days: { gas_day: string; which: "today" | "tomorrow"; hours: number; hubs: GasDayHubDTO[] }[];
   simulated: boolean;
   populated: boolean;
@@ -564,6 +564,9 @@ export interface OperationsStatusDTO {
   expected: (GasDayQuantityDTO & { basis?: string }) | GasDayChecklistItemDTO["expected"];
   /** What the desk recorded as instructed to the agent (sent or re-nominated by hand). */
   instructed?: GasDayQuantityDTO | null;
+  /** The whole line where a delegation gives this reader part of it: what the agent nominates
+   *  and the mismatch is read against (review round 3, R2). */
+  expected_whole?: GasDayQuantityDTO | null;
 }
 
 export interface OperationsCellDTO {
@@ -575,7 +578,10 @@ export interface OperationsCellDTO {
   basis: string;
   simulated: boolean;
   status: OperationsStatusDTO | null;
-  adjustments: { kind: string; source: string; id: string; asset: string; share_out_pct: number }[];
+  adjustments: { kind: string; source: string; id: string; asset: string; share_out_pct: number; quantity?: GasDayQuantityDTO }[];
+  /** basis "contract_quantity_less_outage": the contract quantity before the outage took its
+   *  part, signed as the line (review round 3, R2). */
+  contract_quantity?: GasDayQuantityDTO | null;
 }
 
 export interface OperationsRowDTO {
@@ -600,6 +606,8 @@ export interface OperationsRowDTO {
   venue?: string | null;
   prompt_trade?: boolean;
   trades?: number | null;
+  /** A summed trade row: the counterparties (bilateral) or venues behind it (round 3, R9). */
+  counterparties?: string[];
   /** Keyed by gas day; a day the flow does not run is absent. */
   days: Record<string, OperationsCellDTO>;
 }

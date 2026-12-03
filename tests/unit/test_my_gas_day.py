@@ -175,15 +175,19 @@ def test_the_nbp_trader_sees_his_mandated_book_only(desk):
     assert "contract:demo-kestrel-18" not in _refs(hubs["TTF"])  # the NL book's contract
     # The line is what the desk expects to flow (review round 2, T1): the contract quantity
     # capped by the outage, not the agent's nomination; the 200 MWh/d split is with the TTF desk.
-    assert _refs(nbp)["contract:demo-haldor-24"]["basis"] == "contract_quantity"
+    # The capped quantity says what it is (review round 3, R2).
+    assert _refs(nbp)["contract:demo-haldor-24"]["basis"] == "contract_quantity_less_outage"
     ttf = hubs["TTF"]
     kestrel = _refs(ttf)["contract:demo-kestrel-uk-6"]
     assert [item["trader"] for item in ttf["delegated"]] == ["demo.nl.trader"]
     assert ttf["delegated"][0]["quantity"]["mwh"] == 200
     assert kestrel["quantity"]["mwh"] == pytest.approx(ttf["in"]["mwh"])
-    # Tomorrow is not nominated yet: the contract quantity, said so.
+    # Tomorrow is not nominated yet: the contract quantity (less the outage still running),
+    # said so; Brae North has no outage, so its basis is the contract quantity itself.
     _, tomorrow = _day(desk, _caller("demo.trader"), "tomorrow")
-    assert _refs(tomorrow["NBP"])["contract:demo-haldor-24"]["basis"] == "contract_quantity"
+    assert _refs(tomorrow["NBP"])["contract:demo-haldor-24"]["basis"] == (
+        "contract_quantity_less_outage")
+    assert _refs(tomorrow["NBP"])["contract:demo-brae-10"]["basis"] == "contract_quantity"
 
 
 def test_the_ttf_trader_holds_his_book_and_the_split_he_was_given(desk):
@@ -222,9 +226,11 @@ def test_portfolio_isolation_still_limits_a_caller_without_a_mandate(desk, monke
     token = portfolio_scope._current.set(
         portfolio_scope.scope_from_data_scopes(("BOOKS:BOOK:demo-nl-ttf",)))
     try:
-        _, hubs = _day(desk, _caller("someone", "BOOKS:BOOK:demo-nl-ttf"))
+        row, hubs = _day(desk, _caller("someone", "BOOKS:BOOK:demo-nl-ttf"))
     finally:
         portfolio_scope._current.reset(token)
+    # The scope says what it is: these books, not all of them (review round 3, R14).
+    assert row["scope"] == {"kind": "books", "mandates": [], "books": ["demo-nl-ttf"]}
     assert set(hubs) == {"TTF"}
     assert {line["book_id"] for line in hubs["TTF"]["lines"]} == {"demo-nl-ttf"}
 

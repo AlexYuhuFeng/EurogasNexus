@@ -892,7 +892,7 @@ def _desc(text: str) -> tuple[int, ...]:
 
 def ladder_inputs(
     who: Any, today, horizon_start, horizon_end, *, now=None, price_book=None,
-    prices: bool = True,
+    prices: bool = True, cargoes: bool = True,
 ) -> LadderInputs:
     """Physical and financial legs in the caller's books, and the monthly marks for them.
 
@@ -905,6 +905,8 @@ def ladder_inputs(
 
     ``prices=False``: the legs, books, contracts and orders only, no closes, curve or marks
     (a read of quantities, such as the gas-day lines, that never values a leg).
+    ``cargoes=False``: no cargo legs (a read that needs only contracts and trades, such as a
+    record of contract lines' statuses).
     """
 
     from datetime import UTC, date, datetime, timedelta
@@ -1067,12 +1069,14 @@ def ladder_inputs(
                 ),
             )
         )
-    with get_session_factory()() as session:
-        cargo, cargo_warnings, planned = cargo_legs(
-            session,
-            on_ladder=cargo_contracts,
-            booked_refs={order.order_observation_id for order in orders},
-        )
+    cargo, cargo_warnings, planned = [], [], set()
+    if cargoes:
+        with get_session_factory()() as session:
+            cargo, cargo_warnings, planned = cargo_legs(
+                session,
+                on_ladder=cargo_contracts,
+                booked_refs={order.order_observation_id for order in orders},
+            )
     # An FOB cargo whose vessel has a plan is on the ladder by that plan's send-out.
     warnings += [
         f"contract {contract_id}: an FOB cargo is not on a European hub until it is sold or "

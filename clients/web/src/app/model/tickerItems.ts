@@ -1088,9 +1088,14 @@ function quietLine(inputs: SituationInputs, context: SituationContext): QuietLin
   if (audience === "risk") {
     const counts = inputs.today?.limitCounts ?? null;
     if (!counts && inputs.cases === null) return null;
-    const waiting = (inputs.cases ?? []).filter(isWaiting).length;
+    // Never a zero before the answer (review round 3, R5: "Limits: 0 breach · 0 watch" while
+    // the read was pending): an unread count says it is being read.
+    const waiting = inputs.cases === null ? null : inputs.cases.filter(isWaiting).length;
+    const key = counts
+      ? waiting === null ? "strip.quiet.risk_counts_cases_reading" : "strip.quiet.risk_counts"
+      : inputs.today === null ? "strip.quiet.risk_counts_reading" : "strip.quiet.risk_counts_none";
     return {
-      phrase: { key: "strip.quiet.risk_counts", values: { breach: counts?.breach ?? 0, watch: counts?.watch ?? 0, waiting } },
+      phrase: { key, values: { breach: counts?.breach ?? "", watch: counts?.watch ?? "", waiting: waiting ?? "" } },
       target: { page: "contracts", task: "exposure" },
       source: "limits",
     };
@@ -1118,8 +1123,10 @@ function quietLine(inputs: SituationInputs, context: SituationContext): QuietLin
     if (!today || (!today.dayPnl && !today.limitCounts)) return null;
     return {
       phrase: today.dayPnl
-        ? { key: "strip.quiet.desk_head", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}`, breach: today.limitCounts?.breach ?? 0 } }
-        : { key: "strip.quiet.breaches", values: { breach: today.limitCounts?.breach ?? 0 } },
+        ? today.limitCounts
+          ? { key: "strip.quiet.desk_head", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}`, breach: today.limitCounts.breach } }
+          : { key: "strip.quiet.desk_head_pnl", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}` } }
+        : { key: "strip.quiet.breaches", values: { breach: today.limitCounts?.breach ?? "" } },
       target: { page: "market", task: "overview" },
       source: "desk-today",
     };

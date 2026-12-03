@@ -20,7 +20,7 @@ import type {
   OperationsStatusDTO,
   OperationsTimelineDTO,
 } from "../../api/client.ts";
-import { deskTimeZone, deskZoneLabel, EN_COUNTDOWN_WORDS, UK_TIME_ZONE } from "../../components/ui/countdownModel.ts";
+import { type CountdownWords, deskTimeZone, deskZoneLabel, EN_COUNTDOWN_WORDS, UK_TIME_ZONE } from "../../components/ui/countdownModel.ts";
 import { deskDay, MARKET_TIME_ZONE } from "../time/timeFormat.ts";
 
 export type OpsLayout = "ultra" | "wide" | "desk" | "tablet" | "phone";
@@ -137,6 +137,21 @@ export interface LineFigures {
   pct: number | null;
   tolerancePct: number | null;
   overTolerance: boolean;
+  /** Where an outage capped the line: the contract quantity, what the outage took and the asset,
+   *  all unsigned in the hub unit, so the basis says what the number is (review round 3, R2:
+   *  "contract quantity 81,891 less outage 60,833: expected 21,058"). */
+  outage: { contract: number; cut: number; asset: string } | null;
+  /** The whole line where this reader holds part of it (a delegation), unsigned. */
+  whole: number | null;
+}
+
+function outageOf(cell: OperationsCellDTO, basis: string, expected: number): LineFigures["outage"] {
+  if (basis !== "contract_quantity_less_outage" || !cell.contract_quantity) return null;
+  const contract = Math.abs(cell.contract_quantity.value);
+  const asset = cell.adjustments.find((item) => item.kind === "outage")?.asset ?? "";
+  // What the outage took is the difference shown, so the three figures add up as written.
+  const cut = cell.contract_quantity.unit === "th/d" ? Math.round(contract - expected) : Math.round((contract - expected) * 10) / 10;
+  return { contract, cut, asset };
 }
 
 /**
@@ -160,6 +175,8 @@ export function lineFigures(cell: OperationsCellDTO): LineFigures {
     pct: mismatch ? mismatch.pct : null,
     tolerancePct: mismatch ? mismatch.tolerance_pct : null,
     overTolerance: Boolean(mismatch?.over_tolerance),
+    outage: outageOf(cell, basis, expectedValue),
+    whole: status?.expected_whole ? Math.abs(status.expected_whole.value) : null,
   };
 }
 
@@ -274,6 +291,48 @@ export function hubTimeText(ms: number, hub: string, ukWord = EN_COUNTDOWN_WORDS
   return `${p.weekday} ${p.day} ${MONTHS[p.month - 1]} ${p.hour}:${p.minute} ${label}`;
 }
 
+/** The hub's zone as written on a gas day: "UK" at NBP, "CET" in winter and "CEST" in summer on
+ *  the continent, by the gas day's own date (review round 3, R10: a re-nomination's time was
+ *  labelled "CET" in July). Read at the gas day's noon UTC, inside the day in every hub zone. */
+export function hubZoneOn(hub: string, gasDay: string, words: CountdownWords = EN_COUNTDOWN_WORDS): string {
+  const zone = hubZone(hub);
+  const instant = new Date(Date.parse(`${gasDay}T12:00:00Z`));
+  if (Number.isNaN(instant.getTime())) return deskZoneLabel(new Date(), zone, words);
+  return deskZoneLabel(instant, zone, words);
+}
+
+const ZH_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+function zhLanguage(language: string | null | undefined): boolean {
+  return String(language ?? "").toLowerCase().startsWith("zh");
+}
+
+/** A gas day in the app's language (review round 3, R12: English dates on the Chinese screen):
+ *  "Thu 3 Dec" in English, "12月3日 周四" in Chinese. */
+export function localDay(day: string, weekday = false, language?: string | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match || !zhLanguage(language)) return deskDay(day, weekday);
+  const dow = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
+  return `${Number(match[2])}月${Number(match[3])}日${weekday ? ` 周${ZH_WEEKDAYS[dow]}` : ""}`;
+}
+
+/** A gas day with its year in the app's language: "Thu 3 Dec 2026", "2026年12月3日 周四". */
+export function localDayWithYear(day: string, language?: string | null): string {
+  if (!zhLanguage(language)) return gasDayWithYear(day);
+  return `${day.slice(0, 4)}年${localDay(day, true, language)}`;
+}
+
+/** An instant in the hub's zone in the app's language: "Fri 4 Dec 02:00 UK", "12月4日 周五 02:00 英国时间". */
+export function localHubTime(ms: number, hub: string, language?: string | null, words: CountdownWords = EN_COUNTDOWN_WORDS): string {
+  if (!zhLanguage(language)) return hubTimeText(ms, hub, words.uk);
+  if (!Number.isFinite(ms)) return "";
+  const zone = hubZone(hub);
+  const p = zoneParts(ms, zone);
+  const dow = new Date(Date.UTC(Number(p.year), p.month - 1, p.day)).getUTCDay();
+  const label = zone === UK_TIME_ZONE ? words.uk : deskZoneLabel(new Date(ms), zone, words);
+  return `${p.month}月${p.day}日 周${ZH_WEEKDAYS[dow]} ${p.hour}:${p.minute} ${label}`;
+}
+
 /** "Fri 4 Dec 2026": a gas day with its year (the sheet goes to someone outside the desk). */
 export function gasDayWithYear(day: string): string {
   return `${deskDay(day, true)} ${day.slice(0, 4)}`;
@@ -382,6 +441,11 @@ export interface SheetLine {
   /** The one expected quantity (unsigned, hub unit) and how it is known. */
   quantity: GasDayQuantityDTO;
   basis: string;
+  /** Where an outage capped the line: the contract quantity and what the outage took. */
+  outage: LineFigures["outage"];
+  /** A send-out's cargo, where it has one: a cargo's plan and a slot's rate at one terminal are
+   *  two lines and are named apart (review round 3, R14). */
+  cargoId: string | null;
   /** What the agent nominated and what the desk instructed, where known (hub unit). */
   nominated: number | null;
   instructed: number | null;
@@ -468,7 +532,8 @@ export function instructionSheet(timeline: OperationsTimelineDTO | null | undefi
           hub: hub.hub,
           unit: hub.unit,
           rowKey: row.key,
-          name: row.prompt_trade ? row.venue ?? "" : row.label,
+          // The counterparty when there is one (round 3, R9), else the venue word.
+          name: row.prompt_trade ? tradeRowParts(row).name ?? "" : row.label,
           venue: row.venue ?? null,
           direction: row.direction,
           trades: row.trades ?? (row.prompt_trade && /^\d+$/.test(row.label) ? Number(row.label) : 1),
@@ -495,10 +560,13 @@ export function instructionSheet(timeline: OperationsTimelineDTO | null | undefi
         group: row.group,
         kind: row.kind,
         direction: row.direction,
-        point: row.point,
+        // A send-out's point is its terminal (never "no point recorded").
+        point: row.point ?? (row.group === "send_out" ? row.label : null),
         book: row.book,
+        cargoId: row.cargo_id ?? null,
         quantity: { ...unsigned(cell.quantity), value: figures.expected },
         basis: figures.basis,
+        outage: figures.outage,
         nominated: figures.nominated,
         instructed: figures.instructed,
         status: status.status,
@@ -553,7 +621,9 @@ export interface ReviewLine {
   line: SheetLine;
   /** Why the line may not be recorded at the target (null: it may). */
   blocked: ReviewBlock;
-  /** Ticked when the review opens: lines not yet at the status and not in mismatch. */
+  /** Ticked when the review opens: lines not yet at the status, not in mismatch and, for
+   *  "sent", whose cut-off has not passed (review round 3, R14: a line past its cut-off is
+   *  recorded only when the person ticks it). */
   checked: boolean;
   /** The quantity recorded (hub unit): the sheet's expected for "sent", the instructed for
    *  "confirmed" (editable there; the agent's own figure stays its own). */
@@ -568,12 +638,13 @@ export function reviewLines(sheet: InstructionSheet, target: "sent" | "confirmed
     const already = target === "sent" ? SENT.has(line.status) : CONFIRMED.has(line.status);
     const blocked: ReviewBlock = inMismatch(line) ? "mismatch" : target === "confirmed" && !SENT.has(line.status) ? "to_instruct" : already ? "already" : null;
     const deadline = line.deadlineUtc ? Date.parse(line.deadlineUtc) : NaN;
+    const cutoffPassed = Number.isFinite(deadline) && deadline <= nowMs;
     return {
       line,
       blocked,
-      checked: eligible.has(line),
+      checked: eligible.has(line) && !(target === "sent" && cutoffPassed),
       quantity: target === "confirmed" ? line.instructed ?? line.quantity.value : line.quantity.value,
-      cutoffPassed: Number.isFinite(deadline) && deadline <= nowMs,
+      cutoffPassed,
     };
   });
 }
@@ -648,6 +719,10 @@ export interface SheetWords {
   product: string;
   shipper: (books: string) => string;
   gasDay: (day: string) => string;
+  /** A gas day with its year and an instant in a hub's zone, in the reader's language (round 3,
+   *  R12); English ("Fri 4 Dec 2026", "Fri 4 Dec 02:00 UK") when not given. */
+  dayText?: (day: string) => string;
+  timeText?: (ms: number, hub: string) => string;
   zones: (zones: string) => string;
   prepared: (at: string, by: string) => string;
   columns: {
@@ -666,7 +741,10 @@ export interface SheetWords {
   noPoint: string;
   /** "into the hub" / "out of the hub", storage "withdraw (into the hub)" / "inject (...)". */
   direction: (line: { group: string; direction: "in" | "out" }) => string;
-  basisWord: (basis: string) => string;
+  /** The flow's name on the sheet; the line's own label when not given. */
+  lineLabel?: (line: SheetLine) => string;
+  /** The basis in words; with the line where it has figures of its own (an outage's cut). */
+  basisWord: (basis: string, line?: SheetLine) => string;
   statusWord: (status: string) => string;
   simulatedMark: string;
   total: (hub: string) => string;
@@ -698,15 +776,17 @@ function pointText(hub: string, point: string | null, none: string): string {
  */
 export function sheetTable(sheet: InstructionSheet, words: SheetWords, meta: SheetMeta): string {
   const rows: string[][] = [];
+  const dayText = words.dayText ?? gasDayWithYear;
+  const timeText = words.timeText ?? ((ms: number, hub: string) => hubTimeText(ms, hub));
   if (sheet.simulated) rows.push([words.simulatedFirst]);
   rows.push([words.title]);
   rows.push([words.product]);
   rows.push([words.shipper(meta.shipper ?? (sheet.books.join(", ") || "–"))]);
-  rows.push([words.gasDay(gasDayWithYear(sheet.gasDay))]);
+  rows.push([words.gasDay(dayText(sheet.gasDay))]);
   const hubs = [...new Set([...sheet.lines.map((line) => line.hub), ...sheet.trades.map((trade) => trade.hub)])];
-  rows.push([words.zones(hubs.map((hub) => `${hub} ${hubTimeText(meta.preparedMs, hub).split(" ").pop()}`).join(", "))]);
+  rows.push([words.zones(hubs.map((hub) => `${hub} ${timeText(meta.preparedMs, hub).split(" ").pop()}`).join(", "))]);
   const preparedZone = hubs[0] ?? "TTF";
-  rows.push([words.prepared(hubTimeText(meta.preparedMs, preparedZone), meta.preparedBy)]);
+  rows.push([words.prepared(timeText(meta.preparedMs, preparedZone), meta.preparedBy)]);
   rows.push([]);
   const c = words.columns;
   const header = [c.gasDay, c.hub, c.point, c.flow, c.direction, c.quantity, c.unit, c.deadline, c.basis, c.simulated];
@@ -720,15 +800,15 @@ export function sheetTable(sheet: InstructionSheet, words: SheetWords, meta: She
     for (const line of hubLines) {
       net += (line.direction === "in" ? 1 : -1) * line.quantity.value;
       const row = [
-        gasDayWithYear(sheet.gasDay),
+        dayText(sheet.gasDay),
         hub,
         pointText(hub, line.point, words.noPoint),
-        line.label,
+        words.lineLabel ? words.lineLabel(line) : line.label,
         words.direction(line),
         quantityText(line.quantity.value, line.unit, false),
         line.unit,
-        line.deadlineUtc ? hubTimeText(Date.parse(line.deadlineUtc), hub) : "",
-        words.basisWord(line.basis),
+        line.deadlineUtc ? timeText(Date.parse(line.deadlineUtc), hub) : "",
+        words.basisWord(line.basis, line),
         line.simulated ? words.simulatedMark : "",
       ];
       if (meta.withStatus) row.push(words.statusWord(line.status));
@@ -737,7 +817,7 @@ export function sheetTable(sheet: InstructionSheet, words: SheetWords, meta: She
     for (const trade of hubTrades) {
       net += (trade.direction === "in" ? 1 : -1) * trade.quantity.value;
       const row = [
-        gasDayWithYear(sheet.gasDay),
+        dayText(sheet.gasDay),
         hub,
         hub,
         words.tradeLabel(trade),
@@ -752,7 +832,7 @@ export function sheetTable(sheet: InstructionSheet, words: SheetWords, meta: She
       rows.push(row);
     }
     // The hub's total: signed into the hub (+) and out (−), in its own unit only.
-    rows.push([gasDayWithYear(sheet.gasDay), hub, "", words.total(hub), "", quantityText(net, unit), unit, "", "", hubLines.some((line) => line.simulated) || hubTrades.some((trade) => trade.simulated) ? words.simulatedMark : ""]);
+    rows.push([dayText(sheet.gasDay), hub, "", words.total(hub), "", quantityText(net, unit), unit, "", "", hubLines.some((line) => line.simulated) || hubTrades.some((trade) => trade.simulated) ? words.simulatedMark : ""]);
   }
   if (sheet.offSheet.length) {
     rows.push([]);
@@ -834,10 +914,13 @@ export function operationsEntryPoints(timeline: OperationsTimelineDTO | null | u
 /* ------------------------------------------------------------------ trades */
 
 /** How a trade row is named: by its direction, the counterparty or venue, and its count. */
-export function tradeRowParts(row: OperationsRowDTO): { side: "bought" | "sold"; name: string | null; count: number } {
+export function tradeRowParts(row: OperationsRowDTO): { side: "bought" | "sold"; name: string | null; count: number; counterparties: number } {
   const count = row.trades ?? (row.prompt_trade && /^\d+$/.test(row.label) ? Number(row.label) : 1);
-  const name = row.prompt_trade ? null : row.label || row.venue || null;
-  return { side: row.direction === "in" ? "bought" : "sold", name, count };
+  const names = row.counterparties ?? [];
+  // One counterparty (or venue) names the row; several are counted (review round 3, R9: "Bought
+  // · 1 trade" said nothing of whom with).
+  const name = row.prompt_trade ? (names.length === 1 ? names[0] : null) : row.label || row.venue || null;
+  return { side: row.direction === "in" ? "bought" : "sold", name, count, counterparties: names.length };
 }
 
 /** "TTF · TTF" is printed once (review 24). */

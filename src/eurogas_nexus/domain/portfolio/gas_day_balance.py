@@ -59,7 +59,8 @@ class GasDayLine:
     kind: str
     label: str
     mwh: float
-    #: How the quantity is known: nominated, contract_quantity, booked, scheduled, slot (the
+    #: How the quantity is known: nominated, contract_quantity, contract_quantity_less_outage
+    #: (the contract quantity capped by an outage at the source), booked, scheduled, slot (the
     #: slot's rate over its window, an assumption) or cargo_plan (the cargo's send-out plan).
     basis: str
     point: str | None = None
@@ -76,6 +77,9 @@ class GasDayLine:
     #: desk runs the slot, the owner keeps the gas and its price). Such a line is shown apart
     #: and never counted in the desk's balance or put on its instruction sheet.
     owner: str | None = None
+    #: A summed prompt-trade line: the counterparties (bilateral) or venues (screen) behind it,
+    #: so one trade names its counterparty and several are counted (review round 3, R9).
+    counterparties: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

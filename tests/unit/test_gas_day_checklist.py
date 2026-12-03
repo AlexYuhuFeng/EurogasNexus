@@ -73,11 +73,26 @@ def test_statuses_as_recorded_agent_and_mismatch(desk):
     assert haldor["status"]["status"] == "confirmed" and haldor["status"]["origin"] == "import"
     assert haldor["agent"] == "North Sea nominations agent"
     # One expected quantity (review round 2, T1): the line, what the field can deliver with
-    # 52 of 70 out, not the 2,400 contract quantity; the agent's 2,112 is far above it.
-    assert haldor["expected"]["mwh"] == pytest.approx(2_400 * (1 - 52 / 70), abs=0.1)
-    assert haldor["expected"]["basis"] == "contract_quantity"
-    assert haldor["nominated"]["mwh"] == 2_112
-    assert haldor["mismatch"]["over_tolerance"] is True and haldor["mismatch"]["pct"] > 200
+    # 52 of 70 out, not the 2,400 contract quantity, and its basis says so (round 3, R2).
+    expected = 2_400 * (1 - 52 / 70)
+    assert haldor["expected"]["mwh"] == pytest.approx(expected, abs=0.1)
+    assert haldor["expected"]["basis"] == "contract_quantity_less_outage"
+    # The demo's one deliberate mismatch: the agent nominated 12 % under what is expected,
+    # not 12 % under the contract quantity (which read +242 % against the capped line).
+    assert haldor["nominated"]["mwh"] == pytest.approx(expected * 0.88, abs=0.2)
+    assert haldor["mismatch"]["over_tolerance"] is True
+    assert haldor["mismatch"]["pct"] == pytest.approx(-12.0, abs=0.1)
+    # Every other line the demo nominated today is within its tolerance (round 3, R2).
+    others = [(ref, item["mismatch"]["pct"]) for (ref, step), item in items.items()
+              if ref != "contract:demo-haldor-24" and item.get("mismatch")
+              and item["mismatch"]["over_tolerance"]]
+    assert others == []
+    # The Kestrel UK leg is split with the TTF desk: the agent nominates the whole contract, so
+    # its quantity is read against the whole line, not this trader's share.
+    kestrel_uk = items[("contract:demo-kestrel-uk-6", "nomination")]
+    assert kestrel_uk["expected_whole"]["mwh"] == pytest.approx(
+        kestrel_uk["expected"]["mwh"] + 200, abs=0.1)
+    assert abs(kestrel_uk["mismatch"]["pct"]) < 1
     brae = items[("contract:demo-brae-10", "nomination")]
     assert brae["status"] == {**brae["status"], "status": "sent", "origin": "delivery_record"}
     assert brae["mismatch"]["over_tolerance"] is False
@@ -307,3 +322,49 @@ def test_a_recorded_renomination_becomes_the_one_expected_quantity(desk):
     assert brae["expected"]["mwh"] == 800.0 and brae["expected"]["basis"] == "renominated"
     assert brae["status"]["status"] == "renominated"
     assert brae["mismatch"] is None  # the agent has not answered yet
+
+
+def test_the_server_refuses_what_the_review_step_refuses(desk):
+    """Review round 3, R4: a confirmation of a line never recorded as instructed, a terminal
+    step on a pipeline contract and a nomination on a customer's offtake are refused with a
+    code; a line instructed first can then be confirmed."""
+
+    def record(session, **given):
+        body = {"gas_day": TOMORROW, "line_ref": "contract:demo-brae-10", "step": "nomination",
+                "status": "confirmed", "quantity_mwh": None, "note": None, "now": NOW}
+        body.update(given)
+        return record_status(session, _caller("demo.trader"), **body)
+
+    with Session(desk) as session:
+        with pytest.raises(ChecklistError) as unsent:
+            record(session)
+        assert unsent.value.code == "not_instructed"
+        with pytest.raises(ChecklistError) as terminal:
+            record(session, step="lng_unloading", status="sent")
+        assert terminal.value.code == "step_not_for_line"
+        with pytest.raises(ChecklistError) as offtake:
+            record(session, line_ref=f"schedule:demo-gd-{TOMORROW:%Y%m%d}-uk-offtake",
+                   status="sent")
+        assert offtake.value.code in {"step_not_for_line", "line_not_in_scope"}
+        # Today's Brae North was nominated by the scheduling system: it may be confirmed.
+        assert record(session, gas_day=TODAY)["unchanged"] is False
+        # Tomorrow's, once recorded as sent, may be confirmed too.
+        record(session, status="sent", quantity_mwh=1000.0)
+        assert record(session, now=NOW + timedelta(minutes=1))["status"] == "confirmed"
+
+
+def test_a_batch_reports_a_refused_confirmation_without_stopping_the_others(desk):
+    from eurogas_nexus.application.gas_day_checklist import record_statuses
+
+    lines = [
+        {"gas_day": TOMORROW, "line_ref": "contract:demo-brae-10", "step": "nomination",
+         "status": "confirmed", "quantity_mwh": None, "note": None},
+        {"gas_day": TOMORROW, "line_ref": "contract:demo-haldor-24", "step": "nomination",
+         "status": "sent", "quantity_mwh": 500.0, "note": None},
+        {"gas_day": TOMORROW, "line_ref": "contract:demo-haldor-24", "step": "nomination",
+         "status": "sent", "quantity_mwh": 500.0, "note": None},
+    ]
+    with Session(desk) as session:
+        result = record_statuses(session, _caller("demo.trader"), items=lines, now=NOW)
+    assert [line["outcome"] for line in result["lines"]] == ["refused", "recorded", "unchanged"]
+    assert result["lines"][0]["code"] == "not_instructed"

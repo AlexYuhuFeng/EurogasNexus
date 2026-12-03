@@ -8,24 +8,23 @@
  * - 1024 (`tablet`) and 390 (`phone`): read-only glance (still to sell, deadlines; the sheet at
  *   1024), one column on a phone.
  *
- * At desktop widths the screen fills the window and the page never scrolls; panels scroll
- * inside. Numerals use the table size (14 px comfortable, 13 px compact) at the board row height.
+ * At desktop widths each panel takes its content's height and the page scrolls (review round 3,
+ * R1: panels cut to the window cut rows in half at every width). The flows panel shows every
+ * row; the side panels and capacity show whole rows and count the rest ("N more"). Numerals use
+ * the table size (14 px comfortable, 13 px compact) at the board row height.
  */
 
 @layer ds-components {
-  .cockpit-app .app-main:has(> * [data-ops-screen]) {
-    padding-bottom: 0;
-  }
-
   .ops-screen {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 420px;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
     grid-template-areas:
       "ro ro"
       "notice notice"
       "toolbar toolbar"
       "main side";
+    align-items: start;
     gap: var(--ds-space-2) var(--ds-space-3);
     box-sizing: border-box;
     min-width: 0;
@@ -125,12 +124,11 @@
   }
 
   .ops-main > .ops-flows {
-    flex: 1 1 auto;
+    flex: none;
   }
 
   .ops-main > .ops-capacity {
-    flex: 0 1 auto;
-    max-height: 34%;
+    flex: none;
   }
 
   .ops-side > .ops-deadlines {
@@ -138,7 +136,7 @@
   }
 
   .ops-side > .ops-sheet {
-    flex: 1 1 auto;
+    flex: none;
   }
 
   /* ------------------------------------------------------------------ toolbar */
@@ -220,7 +218,8 @@
     line-height: var(--ds-line-sm);
   }
 
-  .ops-more {
+  .ops-more,
+  .ops-more-line {
     margin: var(--ds-space-1) 0 0;
   }
 
@@ -501,9 +500,9 @@
   }
 
   /* ------------------------------------------------------------------ instruction sheet */
-  /* The sheet's lines scroll; its actions stay in view under them. */
+  /* The sheet shows whole lines and counts the rest; its actions follow them. */
   .ops-sheet-pb {
-    overflow: hidden;
+    overflow: visible;
   }
 
   .ops-sheet-body {
@@ -515,9 +514,7 @@
 
   .ops-sheet-scroll {
     position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
+    flex: none;
   }
 
   .ops-sheet-scroll:focus-visible {
@@ -604,10 +601,9 @@
   }
 
   .ops-sheet-pre {
-    max-height: 420px;
     margin: var(--ds-space-2) 0;
     padding: var(--ds-space-2);
-    overflow: auto;
+    overflow-x: auto;
     border: 1px solid var(--ds-border);
     border-radius: var(--ds-radius-sm);
     background: var(--ds-surface-2);
@@ -644,6 +640,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* A gas day, a quantity or a cut-off reads on one line ("Thu 3 Dec 2026", not one word a
+     line: review round 3, R1). */
+  .ops-nowrap {
+    white-space: nowrap;
+  }
+
   /* ------------------------------------------------------------------ capacity, drawers */
   .ops-cap-table tbody th .nx-meta {
     white-space: normal;
@@ -667,7 +669,8 @@
   }
 
   /* ------------------------------------------------------------------ stage 2 review round 2 */
-  /* The flows panel: rows scroll, each hub's balance and cash-out stay in view under them (T10). */
+  /* The flows panel: every row, then each hub's balance and cash-out under them (round 3, R1:
+     a balance pinned over the rows cut the row behind it in half). */
   .ops-flows {
     display: flex;
     flex-direction: column;
@@ -675,17 +678,16 @@
   }
 
   .ops-flows > .ops-flows-pb {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: auto;
-    scrollbar-gutter: stable;
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   .ops-balance-foot {
     flex: none;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
     border-top: 1px solid var(--ds-border);
-    scrollbar-gutter: stable;
   }
 
   .ops-balance-table .ops-balance-row th,
@@ -734,10 +736,8 @@
     text-decoration: underline dotted;
   }
 
-  /* The sheet's last line ends whole above its actions (T10). */
   .ops-sheet-scroll {
     padding-bottom: var(--ds-space-1);
-    scroll-padding-bottom: var(--ds-space-2);
   }
 
   .ops-sheet-head {
@@ -797,7 +797,7 @@
   }
 
   .ops-line-detail .ops-col-next {
-    width: 16ch;
+    width: 18ch;
   }
 
   .ops-detail-table .nx-meta {

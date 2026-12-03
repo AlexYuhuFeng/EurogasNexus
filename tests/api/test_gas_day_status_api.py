@@ -115,3 +115,39 @@ def test_a_batch_reports_each_line_and_refuses_the_role_without_the_permission(
     assert [line["code"] for line in data["lines"]] == ["line_not_in_scope", "unknown_step"]
     assert client.post("/api/desk/gas-day/status/batch", headers=who["analyst"],
                        json={"lines": []}).status_code == 422
+
+
+def test_a_refused_batch_does_not_echo_what_was_sent(tmp_path, monkeypatch):
+    """Review round 3, R6: a 422 names the field refused and why, never the value sent (a
+    note, a line reference or a whole batch would otherwise be logged and shown back)."""
+
+    client, who = _client(tmp_path, monkeypatch)
+    secret = "call Hanna on the private line"
+    response = client.post(
+        "/api/desk/gas-day/status/batch", headers=who["analyst"],
+        json={"lines": [{**_body(), "note": secret, "quantity_mwh": "lots"}]},
+    )
+    assert response.status_code == 422
+    assert secret not in response.text and "lots" not in response.text
+    assert response.json()["params"]["fields"]
+    assert all("input" not in item for item in response.json()["detail"])
+
+
+def test_a_recorded_line_makes_every_readers_timeline_read_again(tmp_path, monkeypatch):
+    """Review round 3, R11: a colleague's record showed about two minutes later (the poll and
+    a warm view answering from before the write). A batch that records a line tells the warm
+    views, for every reader; one that records nothing does not."""
+
+    from eurogas_nexus.application import gas_day_checklist, warm_views
+
+    client, who = _client(tmp_path, monkeypatch)
+    told = []
+    monkeypatch.setattr(warm_views.views(), "note_deals", lambda: told.append(True))
+    batch = {"lines": [_body()]}
+    client.post("/api/desk/gas-day/status/batch", headers=who["analyst"], json=batch)
+    assert told == []  # refused: nothing changed
+    monkeypatch.setattr(gas_day_checklist, "record_statuses", lambda *_a, **_k: {
+        "lines": [], "recorded": 1, "unchanged": 0, "refused": 0})
+    answer = client.post("/api/desk/gas-day/status/batch", headers=who["analyst"], json=batch)
+    assert answer.status_code == 200, answer.text
+    assert told == [True]

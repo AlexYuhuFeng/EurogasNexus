@@ -115,6 +115,8 @@ def post_gas_day_status(body: GasDayStatusRequest, request: Request) -> dict:
                 note=body.note, now=datetime.now(UTC),
             )
             session.commit()
+        if not result.get("unchanged"):
+            _gas_day_recorded()
     except ChecklistError as exc:
         status = 404 if exc.code == "line_not_in_scope" else 422
         raise HTTPException(status_code=status,
@@ -125,6 +127,21 @@ def post_gas_day_status(body: GasDayStatusRequest, request: Request) -> dict:
             detail={"code": "runtime_db_unavailable", "error_class": exc.__class__.__name__},
         ) from exc
     return _env(result, request, "runtime-postgresql:desk-gas-day", [])
+
+
+def _gas_day_recorded() -> None:
+    """A status was recorded: the timeline and Today read it, for every reader of the desk,
+    so the next read of either computes instead of answering from before it (review round 3,
+    R11: a colleague's record showed about two minutes later, the poll plus a warm view
+    answering from before the write). Those views follow captured deals; a record is rare
+    (a few a gas day), so it uses the same signal."""
+
+    import contextlib
+
+    from eurogas_nexus.application.warm_views import views
+
+    with contextlib.suppress(Exception):
+        views().note_deals()
 
 
 class GasDayStatusBatchRequest(BaseModel):
@@ -172,6 +189,8 @@ def post_gas_day_status_batch(body: GasDayStatusBatchRequest, request: Request) 
                         "note": line.note} for line in body.lines],
             )
             session.commit()
+        if result.get("recorded"):
+            _gas_day_recorded()
     except ChecklistError as exc:
         raise HTTPException(status_code=422,
                             detail={"code": exc.code, "message": exc.detail}) from exc

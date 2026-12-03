@@ -65,6 +65,10 @@ class Scope:
 
     def payload(self) -> dict[str, Any]:
         if self.trader is None:
+            # A reader held to some books reads those, and is told so (review round 3, R14:
+            # a book-scoped user's timeline said "all_books").
+            if self.visible is not None:
+                return {"kind": "books", "mandates": [], "books": sorted(self.visible)}
             return {"kind": "all_books", "mandates": [], "books": None}
         return {
             "kind": "mandate",
@@ -304,6 +308,10 @@ def contract_lines(
                                           "mwh": round(taken, 3) if item is worst else 0.0})
                         for item in found)
                     mwh = min(float(mwh), cap)
+                    if taken > 0:
+                        # The number is no longer the contract quantity: say what it is
+                        # (review round 3, R2): the contract quantity less the outage.
+                        basis = "contract_quantity_less_outage"
             out.append((day, GasDayLine(
                 ref=f"contract:{leg.reference}",
                 hub=leg.hub,
@@ -359,10 +367,17 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
                 continue
             if is_prompt:
                 key = (day, leg.hub, leg.book_id or "", direction, venue)
-                entry = prompt.setdefault(key, {"mwh": 0.0, "count": 0, "simulated": False})
+                entry = prompt.setdefault(key, {"mwh": 0.0, "count": 0, "simulated": False,
+                                                "names": set()})
                 entry["mwh"] += abs(leg.mwh_per_day)
                 entry["count"] += 1
                 entry["simulated"] = entry["simulated"] or simulated
+                name = (captured_bilateral.get(leg.reference)
+                        or (str(order.account_label) if provider == "ETRM" and order is not None
+                            and getattr(order, "account_label", None) else None)
+                        or (str(getattr(order, "venue", None) or "") or None))
+                if name:
+                    entry["names"].add(name)
                 continue
             label = (str(order.account_label) if provider == "ETRM" and order is not None
                      else str(getattr(order, "venue", None) or "Exchange"))
@@ -395,6 +410,7 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
             simulated=entry["simulated"],
             prompt_trade=True,
             venue=venue,
+            counterparties=tuple(sorted(entry["names"])),
         )))
     return out
 
@@ -965,10 +981,14 @@ class GasDayView:
     #: Per day, the lines of gas that is not the desk's (an owner's cargo sent out through a
     #: slot the desk runs as agent): shown apart, never in ``balances``.
     owner_lines: dict[date, list[GasDayLine]] = field(default_factory=dict)
+    #: Per (day, line reference), the line's whole quantity before a delegation splits it:
+    #: the scheduling agent nominates the whole contract, so a mismatch is read against it.
+    whole_mwh: dict[tuple[date, str], float] = field(default_factory=dict)
 
 
 def gas_day_view(session, caller, *, now: datetime, inputs=None,
-                 days: list[date] | None = None, all_books: bool = False) -> GasDayView:
+                 days: list[date] | None = None, all_books: bool = False,
+                 lng: bool = True) -> GasDayView:
     """The caller's lines and balances per hub for ``days`` (today's and tomorrow's gas day
     unless given: the daily balance reads further days from the same lines).
 
@@ -991,7 +1011,7 @@ def gas_day_view(session, caller, *, now: datetime, inputs=None,
         *contract_lines(inputs, days, renominations_for(session, days),
                         active_outages(session, caller, now, days)),
         *trade_lines(inputs, days, today),
-        *lng_lines(session, days, scope.visible, now),
+        *(lng_lines(session, days, scope.visible, now) if lng else ()),
         *schedule_lines(session, days, scope.visible),
     ]
     balances = {}
@@ -1014,6 +1034,7 @@ def gas_day_view(session, caller, *, now: datetime, inputs=None,
         book_names={book_id: book.name for book_id, book in (inputs.books or {}).items()},
         contracts={row.contract_id: row for row in inputs.contracts},
         owner_lines=owner_lines,
+        whole_mwh={(when, line.ref): line.mwh for when, line in dated},
     )
 
 

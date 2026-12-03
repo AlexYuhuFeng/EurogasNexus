@@ -43,6 +43,10 @@ import {
   glanceDays,
   hubAndPoint,
   hubZone,
+  hubZoneOn,
+  localDay,
+  localDayWithYear,
+  localHubTime,
   instructionSheet,
   lineFigures,
   linesToRecord,
@@ -69,16 +73,16 @@ import {
   type InstructionSheet,
   type OpsLayout,
   type ReviewLine,
+  type SheetLine,
   type SheetWords,
   type SourceFilter,
 } from "@/app/model/operationsModel";
 import { screenLayout } from "@/app/model/opportunitiesScreenModel";
-import { deskDay } from "@/app/time/timeFormat";
+import i18n from "i18next";
 import { formatMeasure } from "@/app/time/valueFormat";
 import { clockText, countdown, zonedClock, UK_TIME_ZONE, type CountdownWords } from "@/components/ui/countdownModel";
 import { Button, CopyExcelButton, Icon, Drawer, NoSource, Segmented, Skeleton, StepSequence, useCountdownWords, showToast } from "@/components/ui";
 import { SimulatedScope, simulatedScopeOf, useSimulatedPills } from "@/components/ui/SimulatedScope";
-import { useFitHeight } from "@/components/TraderScreen";
 import { MARKET_TIME_ZONE } from "@/app/time/timeFormat";
 import { useApiStore } from "@/stores/api";
 
@@ -103,6 +107,11 @@ export interface OperationsScreenProps {
   onOpen: (target: OpsTarget) => void;
 }
 
+/** A gas day in the reader's language (review round 3, R12): "Thu 3 Dec", "12月3日 周四". */
+function deskDay(day: string | null | undefined, weekday = false): string {
+  return localDay(String(day ?? ""), weekday, i18n.language);
+}
+
 function useLayout(): OpsLayout {
   const read = () => (typeof window === "undefined" ? "wide" : screenLayout(window.innerWidth));
   const [layout, setLayout] = useState<OpsLayout>(read);
@@ -117,9 +126,14 @@ function useLayout(): OpsLayout {
 /** Whole rows only: deadlines and sheet lines shown at each width, the rest counted ("N more"). */
 const DEADLINES_SHOWN: Readonly<Record<OpsLayout, number>> = { ultra: 8, wide: 4, desk: 3, tablet: 5, phone: 3 };
 const SHEET_LINES_SHOWN: Readonly<Record<OpsLayout, number>> = { ultra: 9, wide: 4, desk: 3, tablet: 6, phone: 4 };
+const CAPACITY_SHOWN: Readonly<Record<OpsLayout, number>> = { ultra: 8, wide: 5, desk: 4, tablet: 4, phone: 3 };
 
 /** A re-read on focus or a returning tab only when the answer shown is at least this old. */
 const FOCUS_REFRESH_MS = 15_000;
+/** While the tab is visible the timeline is read again this often (review round 3, R11: with a
+ *  60 s poll and a warm view answering from before a colleague's record, it showed about two
+ *  minutes later; a record now makes every reader's next read fresh, and the poll is 30 s). */
+export const OPERATIONS_POLL_MS = 30_000;
 
 /** The drawer holds the row's key and reads the row from the current data (review 15). */
 type DrawerState =
@@ -171,7 +185,7 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") refresh();
-    }, OPERATIONS_FRESH_MS);
+    }, OPERATIONS_POLL_MS);
     const onReturn = () => {
       if (document.visibilityState !== "visible") return;
       const age = Date.now() - asOfRef.current;
@@ -227,7 +241,8 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
   const capacity = useMemo(() => (capacityDay ? capacityLines(data, capacityDay) : []), [data, capacityDay]);
   const scope = useMemo(() => simulatedScopeOf((data?.hubs ?? []).flatMap((hub) => hub.rows.filter((row) => row.whose !== "owner").flatMap((row) => Object.values(row.days).map((cell) => cell.simulated)))), [data]);
   const ageMinutes = Number.isFinite(asOfMs) ? Math.max(0, Math.floor((nowMs - asOfMs) / 60_000)) : 0;
-  const fitRef = useFitHeight(layout === "ultra" || layout === "wide" || layout === "desk");
+  // Review round 3, R1: the screen takes its content's height and the page scrolls; no panel
+  // is cut to the window, so no row is ever cut in half behind a panel's edge.
   const glance = layout === "tablet" || layout === "phone";
   const onRow = useCallback((hub: OperationsHubDTO, row: OperationsRowDTO) => setDrawer({ kind: row.cargo_id ? "cargo" : "line", hub: hub.hub, rowKey: row.key }), []);
   const lineOpen = drawer && (drawer.kind === "line" || drawer.kind === "cargo") ? findRow(data, drawer.hub, drawer.rowKey) : null;
@@ -251,12 +266,12 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
       {glance ? null : (
         <>
           {days.length === 0 ? null : <span className="ops-pager">
-            <Button size="sm" variant="quiet" aria-label={t("ops.days.week_earlier")} title={end.atStart ? t("ops.days.start_title") : t("ops.days.week_earlier")} disabled={end.atStart} onClick={() => setStart((value) => pageStart(data, value, shownCount, -1))}><Icon name="chevron-left" size="sm" /></Button>
+            <Button size="sm" variant="quiet" aria-label={t("ops.days.prev_n", { count: shownCount })} title={end.atStart ? t("ops.days.start_title") : t("ops.days.prev_n", { count: shownCount })} disabled={end.atStart} onClick={() => setStart((value) => pageStart(data, value, shownCount, -1))}><Icon name="chevron-left" size="sm" /></Button>
             <span className="ops-pager-label" data-ops-days={days.length}>
               {days[0] ? <strong>{t("ops.days.from", { day: deskDay(days[0].gas_day, true) })}</strong> : null}
               <span className="nx-meta" title={t("ops.days.end_title", { count: data?.days.length ?? 0, day: lastDayText })} data-ops-data-end={end.lastDay ?? undefined}>{t("ops.days.shown", { count: days.length })} · {t("ops.days.data_to", { day: lastDayText })}</span>
             </span>
-            <Button size="sm" variant="quiet" aria-label={t("ops.days.week_later")} title={end.atEnd ? t("ops.days.end_title", { count: data?.days.length ?? 0, day: lastDayText }) : t("ops.days.week_later")} disabled={!data || end.atEnd} onClick={() => setStart((value) => pageStart(data, value, shownCount, 1))}><Icon name="chevron-right" size="sm" /></Button>
+            <Button size="sm" variant="quiet" aria-label={t("ops.days.next_n", { count: shownCount })} title={end.atEnd ? t("ops.days.end_title", { count: data?.days.length ?? 0, day: lastDayText }) : t("ops.days.next_n", { count: shownCount })} disabled={!data || end.atEnd} onClick={() => setStart((value) => pageStart(data, value, shownCount, 1))}><Icon name="chevron-right" size="sm" /></Button>
           </span>}
           <Segmented<SourceFilter> label={t("ops.filter.label")} value={filter} onChange={setFilter} options={SOURCE_FILTERS.map((value) => ({ value, label: t(`ops.filter.${value}`) }))} />
         </>
@@ -304,7 +319,7 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
           </SimulatedScope>
         ) : null}
       </div>
-      {/* Each hub's balance and its cash-out cost stay in view under the rows (review T10). */}
+      {/* Each hub's balance and its cash-out cost, under the rows (review T10; round 3, R1). */}
       {data && (state === "ready" || state === "stale") ? (
         <div className={`ops-balance-foot${state === "stale" ? " ops-dim" : ""}`} data-ops-balance-foot="">
           <BalanceTable data={data} days={days} filter={filter} t={t} compact={compact} />
@@ -382,7 +397,7 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
         ) : state === "error" ? (
           <ErrLine text={t("ops.error.capacity_timeline")} t={t} onRetry={refresh} />
         ) : (
-          <CapacityList lines={capacity} t={t} />
+          <CapacityList lines={capacity} t={t} limit={CAPACITY_SHOWN[layout]} />
         )}
         <p className="ops-gap" data-ops-gap="capacity-stages">{t("ops.capacity.not_recorded")}</p>
       </div>
@@ -417,7 +432,7 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
   const readOnly = !canRecord ? <p className="nx-read-only ops-read-only" data-ops-read-only="">{t("ops.read_only")}</p> : null;
 
   return (
-    <div ref={fitRef} className="ops-screen" data-ops-screen="" data-layout={layout} data-state={state} data-density={compact ? "compact" : undefined} data-drawer={drawer ? drawer.kind : undefined}>
+    <div className="ops-screen" data-ops-screen="" data-layout={layout} data-state={state} data-density={compact ? "compact" : undefined} data-drawer={drawer ? drawer.kind : undefined}>
       {glance ? <p className="nx-read-only ops-read-only" data-ops-read-only="glance">{t("ops.glance_note")}</p> : readOnly}
       {notice}
       {toolbar}
@@ -818,7 +833,9 @@ function tradeTitle(row: OperationsRowDTO, t: Translate): string {
   const parts = tradeRowParts(row);
   const side = t(`ops.row.${parts.side}`);
   if (parts.name) return t("ops.row.trade_named", { side, name: parts.name });
-  return t("ops.row.trade_count", { side, count: parts.count, trades: t("ops.row.trades", { count: parts.count }) });
+  // Several trades: how many and with how many counterparties ("3 trades · 2 counterparties").
+  const trades = parts.counterparties > 1 ? `${t("ops.row.trades", { count: parts.count })} · ${t("ops.row.counterparties", { count: parts.counterparties })}` : t("ops.row.trades", { count: parts.count });
+  return t("ops.row.trade_count", { side, count: parts.count, trades });
 }
 
 function rowTitle(row: OperationsRowDTO, t: Translate): string {
@@ -847,11 +864,25 @@ function rowSub(row: OperationsRowDTO, t: Translate): string {
   return parts.filter(Boolean).join(" · ");
 }
 
+/**
+ * What the expected quantity is, in words: with a status the contract quantity is the
+ * expectation (T18); an outage's cut names the contract quantity, what the outage took and the
+ * asset (review round 3, R2: "contract quantity" was written beside 21,058 when the contract
+ * quantity is 81,891); a split line names the whole line the agent nominates.
+ */
+function basisText(cell: OperationsCellDTO, t: Translate): string {
+  const figures = lineFigures(cell);
+  const unit = cell.quantity.unit;
+  const parts = [figures.outage
+    ? t("ops.basis.less_outage", { contract: quantityText(figures.outage.contract, unit, false), cut: quantityText(figures.outage.cut, unit, false), expected: quantityText(figures.expected, unit, false), unit, asset: figures.outage.asset })
+    : t(cell.status && cell.basis === "contract_quantity" ? "ops.basis.contract_quantity_tracked" : `ops.basis.${figures.basis}`, { defaultValue: figures.basis })];
+  if (figures.whole !== null) parts.push(t("ops.basis.whole_line", { whole: quantityText(figures.whole, unit, false), unit }));
+  return parts.join(" · ");
+}
+
 function statusTitle(cell: OperationsCellDTO, t: Translate): string {
   const status = cell.status;
-  // With a status, the contract quantity is the expectation, not "not nominated yet" (T18).
-  const basisKey = status && cell.basis === "contract_quantity" ? "ops.basis.contract_quantity_tracked" : `ops.basis.${cell.basis}`;
-  const parts = [t(basisKey, { defaultValue: cell.basis })];
+  const parts = [basisText(cell, t)];
   if (status) {
     if (status.origin === "import") parts.push(status.by ? t("ops.status.by_agent_named", { by: status.by }) : t("ops.status.by_agent"));
     else if (status.origin === "manual" && status.by) parts.push(t("ops.status.by_hand", { by: status.by }));
@@ -886,9 +917,14 @@ function bookedText(line: CapacityLine): string {
   return booked;
 }
 
-function CapacityList({ lines, t }: { lines: readonly CapacityLine[]; t: Translate }) {
+function CapacityList({ lines, t, limit }: { lines: readonly CapacityLine[]; t: Translate; limit: number }) {
+  // Whole rows only, the rest counted and opened on request (review round 3, R1).
+  const [all, setAll] = useState(false);
   if (!lines.length) return <p className="nx-quiet">{t("ops.capacity.none_held")}</p>;
+  const shown = all ? lines : lines.slice(0, limit);
+  const more = lines.length - shown.length;
   return (
+    <>
     <table className="ops-cap-table" data-ops-capacity="">
       <thead>
         <tr>
@@ -900,13 +936,13 @@ function CapacityList({ lines, t }: { lines: readonly CapacityLine[]; t: Transla
         </tr>
       </thead>
       <tbody>
-        {lines.map((line) => (
+        {shown.map((line) => (
           <tr key={`${line.booking.booking_id}:${line.hub}`} data-ops-capacity-paired={line.paired ? "true" : "false"}>
             <th scope="row">
               <span>{line.booking.facility_name || line.booking.facility_id}</span>
               <span className="nx-meta"> · {line.paired ? `${line.hub} · ${line.rows.join(", ")}` : <span title={t("ops.capacity.unpaired_title")}>{t("ops.capacity.unpaired")}</span>}</span>
             </th>
-            <td>{t(`ops.capacity.kind.${line.booking.facility_kind}`, { defaultValue: line.booking.facility_kind })}{line.booking.direction ? ` · ${line.booking.direction.toLowerCase()}` : ""}</td>
+            <td>{t(`ops.capacity.kind.${line.booking.facility_kind}`, { defaultValue: line.booking.facility_kind })}{line.booking.direction ? ` · ${t(`ops.capacity.kind.${line.booking.direction.toLowerCase()}`, { defaultValue: line.booking.direction.toLowerCase() })}` : ""}</td>
             <td className="ops-num">{bookedText(line)}</td>
             <td className="ops-num">{line.needed ? `${quantityText(Math.abs(line.needed.value), line.unit, false)} ${line.unit}` : "–"}</td>
             <td className="ops-num">{!line.short ? "–" : line.short.value > 0.5 ? <span className="ops-tone-attn">{quantityText(line.short.value, line.unit, false)} {line.unit}</span> : t("ops.capacity.covered")}</td>
@@ -914,6 +950,8 @@ function CapacityList({ lines, t }: { lines: readonly CapacityLine[]; t: Transla
         ))}
       </tbody>
     </table>
+    {more > 0 ? <p className="ops-more-line"><Button size="sm" variant="quiet" data-more={more} onClick={() => setAll(true)}>{t("ops.more", { count: more })}</Button></p> : null}
+    </>
   );
 }
 
@@ -963,7 +1001,7 @@ function SheetBody({ sheet, t, nowMs, words, canRecord, awaiting, limit, onOpenS
           return (
             <li key={`${line.ref}:${line.step}`} data-status={line.status} data-mismatch={line.mismatch?.over_tolerance ? "true" : undefined}>
               <span className="ops-sheet-what">
-                <span>{line.label}{line.simulated ? <SimTag t={t} /> : null}</span>
+                <span>{sheetLineLabel(line, t)}{line.simulated ? <SimTag t={t} /> : null}</span>
                 <span className="nx-meta">{hubAndPoint(line.hub, line.point)}{line.origin === "manual" && line.by && line.atUtc ? ` · ${t("ops.sheet.by", { by: line.by, at: clockText(Date.parse(line.atUtc), nowMs, zone, words) })}` : line.origin === "import" && line.atUtc ? ` · ${line.by ? t("ops.sheet.by_import", { by: line.by, at: clockText(Date.parse(line.atUtc), nowMs, zone, words) }) : t("ops.sheet.by_agent", { at: clockText(Date.parse(line.atUtc), nowMs, zone, words) })}` : ""}</span>
                 {line.mismatch?.over_tolerance && line.nominated !== null ? <span className="ops-tone-attn">{t("ops.mismatch.short", { nominated: quantityText(line.nominated, line.unit, false), expected: quantityText(line.quantity.value, line.unit, false), unit: line.unit })}</span> : null}
               </span>
@@ -1080,9 +1118,9 @@ function ReviewRecord({ sheet, target, nowMs, t, words, canRecord, awaiting, onR
                 <span className="nx-meta">{item.hub}</span>
               </span>
               <span className={`ops-word ops-tone-${item.outcome === "recorded" || item.outcome === "unchanged" ? "ok" : "attn"}`}>
-                {reverted[item.ref] ? t("ops.review.reverted", { status: statusText(reverted[item.ref]) }) : t(`ops.review.outcome.${item.outcome}`, { reason: item.message ?? "" })}
+                {reverted[item.ref] ? (reverted[item.ref] === "to_send" ? t("ops.review.reverted_to_send") : t("ops.review.reverted", { status: statusText(reverted[item.ref]) })) : t(`ops.review.outcome.${item.outcome}`, { reason: item.message ?? "" })}
               </span>
-              {item.outcome === "recorded" && !reverted[item.ref] ? <Button size="sm" variant="quiet" disabled={awaiting} onClick={() => void revert(item)}>{t("ops.review.revert", { status: statusText(item.before) })}</Button> : <span />}
+              {item.outcome === "recorded" && !reverted[item.ref] ? <Button size="sm" variant="quiet" disabled={awaiting} onClick={() => void revert(item)}>{item.before === "to_send" ? t("ops.review.revert_to_send") : t("ops.review.revert", { status: statusText(item.before) })}</Button> : <span />}
             </li>
           ))}
         </ul>
@@ -1105,7 +1143,7 @@ function ReviewRecord({ sheet, target, nowMs, t, words, canRecord, awaiting, onR
               <label className="ops-review-check">
                 <input type="checkbox" checked={item.checked} disabled={item.blocked !== null || !canRecord} onChange={(event) => setChecked((current) => ({ ...current, [line.ref]: event.target.checked }))} />
                 <span className="ops-sheet-what">
-                  <span>{line.label}{line.simulated ? <SimTag t={t} /> : null}</span>
+                  <span>{sheetLineLabel(line, t)}{line.simulated ? <SimTag t={t} /> : null}</span>
                   <span className="nx-meta">{hubAndPoint(line.hub, line.point)} · {statusText(line.status)}</span>
                   {item.blocked ? <span className="ops-tone-attn">{t(`ops.review.blocked.${item.blocked}`, { status: statusText(line.status) })}</span> : null}
                   {item.cutoffPassed && item.blocked === null ? <span className="ops-tone-attn" data-ops-cutoff-passed="">{t("ops.review.cutoff_passed", { at: clockText(deadline, nowMs, hubZone(line.hub), words) })}</span> : null}
@@ -1143,8 +1181,15 @@ function mergeOutcomes(current: BatchLineOutcome[], next: BatchLineOutcome[]): B
   return [...byRef.values()];
 }
 
-function sheetWords(t: Translate): SheetWords {
+/** A sheet line's name: a cargo's send-out and a slot's at one terminal are told apart (R14). */
+function sheetLineLabel(line: SheetLine, t: Translate): string {
+  if (line.group !== "send_out") return line.label;
+  return t(line.cargoId ? "ops.row.cargo_send_out" : "ops.row.slot_send_out", { terminal: line.label });
+}
+
+function sheetWords(t: Translate, words: CountdownWords): SheetWords {
   return {
+    lineLabel: (line) => sheetLineLabel(line, t),
     title: t("ops.sheet.doc_title_plain"),
     simulatedFirst: t("ops.sheet.doc.simulated_first"),
     product: t("ops.sheet.doc.product"),
@@ -1167,7 +1212,11 @@ function sheetWords(t: Translate): SheetWords {
     },
     noPoint: t("ops.sheet.no_point"),
     direction: (line) => t(line.group === "storage" ? (line.direction === "in" ? "ops.sheet.dir.withdraw" : "ops.sheet.dir.inject") : line.direction === "in" ? "ops.sheet.dir.in" : "ops.sheet.dir.out"),
-    basisWord: (basis) => t(`ops.sheet.basis.${basis}`, { defaultValue: basis }),
+    basisWord: (basis, line) => line?.outage
+      ? t("ops.sheet.basis.less_outage", { contract: quantityText(line.outage.contract, line.unit, false), cut: quantityText(line.outage.cut, line.unit, false), asset: line.outage.asset })
+      : t(`ops.sheet.basis.${basis}`, { defaultValue: basis }),
+    dayText: (day) => localDayWithYear(day, i18n.language),
+    timeText: (ms, hub) => localHubTime(ms, hub, i18n.language, words),
     statusWord: (status) => {
       const word = statusWord(status);
       return word ? t(`ops.word.${word}`) : status;
@@ -1185,7 +1234,8 @@ function SheetDocument({ sheet, t, nowMs, preparedBy }: { sheet: InstructionShee
   const [withStatus, setWithStatus] = useState(false);
   // The sheet is fixed at the moment it is opened ("prepared 09:12 CET by …").
   const [preparedMs] = useState(nowMs);
-  const text = sheetTable(sheet, sheetWords(t), { preparedMs, preparedBy, shipper: null, withStatus });
+  const countdownWords = useCountdownWords();
+  const text = sheetTable(sheet, sheetWords(t, countdownWords), { preparedMs, preparedBy, shipper: null, withStatus });
   const lines = text.split("\n").map((line) => line.split("\t"));
   const headerIndex = lines.findIndex((row) => row.length > 3);
   const head = lines.slice(0, Math.max(0, headerIndex)).filter((row) => row.join("").trim());
@@ -1194,6 +1244,8 @@ function SheetDocument({ sheet, t, nowMs, preparedBy }: { sheet: InstructionShee
   const body = lines.slice(headerIndex + 1, offIndex > 0 ? offIndex : undefined).filter((row) => row.join("").trim());
   const off = offIndex > 0 ? lines.slice(offIndex + 1).filter((row) => row.join("").trim()) : [];
   const quantityColumn = 5;
+  // The gas day, the hub, the unit and the cut-off each read on one line (round 3, R1).
+  const NOWRAP_COLUMNS = new Set([0, 1, 6, 7]);
   const download = () => {
     const blob = new Blob([text], { type: "text/tab-separated-values;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -1221,7 +1273,7 @@ function SheetDocument({ sheet, t, nowMs, preparedBy }: { sheet: InstructionShee
           </thead>
           <tbody>
             {body.map((row, rowIndex) => (
-              <tr key={rowIndex} data-ops-sheet-total={row[3]?.startsWith(t("ops.sheet.total", { hub: row[1] })) ? "true" : undefined}>{row.map((cell, index) => <td key={index} className={index === quantityColumn ? "ops-num" : undefined}>{cell}</td>)}</tr>
+              <tr key={rowIndex} data-ops-sheet-total={row[3]?.startsWith(t("ops.sheet.total", { hub: row[1] })) ? "true" : undefined}>{row.map((cell, index) => <td key={index} className={index === quantityColumn ? "ops-num ops-nowrap" : NOWRAP_COLUMNS.has(index) ? "ops-nowrap" : undefined}>{cell}</td>)}</tr>
             ))}
           </tbody>
         </table>
@@ -1299,10 +1351,10 @@ function LineDetail({ data, hub, row, nowMs, t, words, canRecord, onRecorded }: 
                     <span className={`ops-tone-${wordTone(word)}`}>{t(`ops.word.${word}`)}</span>
                     {status?.origin === "manual" && status.by && status.at_utc ? <span className="nx-meta"> · {t("ops.sheet.by", { by: status.by, at: clockText(Date.parse(status.at_utc), nowMs, zone, words) })}</span> : null}
                     {status?.origin === "import" && status.at_utc ? <span className="nx-meta"> · {status.by ? t("ops.sheet.by_import", { by: status.by, at: clockText(Date.parse(status.at_utc), nowMs, zone, words) }) : t("ops.sheet.by_agent", { at: clockText(Date.parse(status.at_utc), nowMs, zone, words) })}</span> : null}
-                    <span className="nx-meta ops-detail-basis">{status && cell.basis === "contract_quantity" ? t("ops.basis.contract_quantity_tracked") : t(`ops.basis.${figures.basis}`, { defaultValue: figures.basis })}</span>
+                    <span className="nx-meta ops-detail-basis" data-ops-basis={figures.basis}>{basisText(cell, t)}</span>
                   </td>
                   {/* A passed cut-off names its zone ("passed 14:00 CET"), never a bare clock (T12). */}
-                  <td className="ops-detail-next">{deadline ? (deadline.past ? words.passed(deadline.at) : `${t("ops.deadline.by", { at: deadline.at })} · ${deadline.left}`) : "–"}</td>
+                  <td className="ops-detail-next">{deadline ? (deadline.past ? <span className="ops-nowrap">{words.passed(deadline.at)}</span> : <><span className="ops-nowrap">{t("ops.deadline.by", { at: deadline.at })}</span> · <span className="ops-nowrap" data-ops-left="">{deadline.left}</span></>) : "–"}</td>
                 </tr>
               );
             })}
@@ -1400,7 +1452,7 @@ function RenominationForm({ hub, row, data, nowMs, t, onRecorded }: { hub: Opera
         step: cell.status?.step === "lng_send_out" ? "lng_send_out" : "renomination",
         status: "renominated",
         quantity_mwh: Math.round(Math.abs(value * ratio) * 1000) / 1000,
-        note: t("ops.drawer.renom.note", { time, zone: zone === UK_TIME_ZONE ? words.uk : "CET", who: who || "–" }),
+        note: t("ops.drawer.renom.note", { time, zone: hubZoneOn(hub.hub, gasDay, words), who: who || "–" }),
       });
       setMessage(t("ops.drawer.renom.done"));
       setOpen(false);
@@ -1427,7 +1479,7 @@ function RenominationForm({ hub, row, data, nowMs, t, onRecorded }: { hub: Opera
             <input type="text" inputMode="decimal" value={quantity} placeholder={cell ? String(Math.abs(cell.quantity.value)) : ""} onChange={(event) => setQuantity(event.target.value)} />
           </label>
           <label>
-            <span className="field-label">{t("ops.drawer.renom.time", { zone: zone === UK_TIME_ZONE ? words.uk : "CET" })}</span>
+            <span className="field-label" data-ops-renom-zone={hubZoneOn(hub.hub, gasDay, words)}>{t("ops.drawer.renom.time", { zone: hubZoneOn(hub.hub, gasDay, words) })}</span>
             <input type="text" inputMode="numeric" pattern="[0-2][0-9]:[0-5][0-9]" placeholder="HH:MM" maxLength={5} value={time} onChange={(event) => setTime(event.target.value)} />
           </label>
           <label>

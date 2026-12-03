@@ -1677,11 +1677,18 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
         if session.get(ContractDeliveryRecord, (cid, today)) is not None:
             continue
         # Haldor has been under-delivering (see the delivery history): its scheduler nominated
-        # 12 % under the contract quantity today, which the checklist shows as a mismatch.
+        # 12 % under what the desk expects today, the one deliberate mismatch the checklist
+        # shows; every other line is nominated within its tolerance. "What the desk expects"
+        # is the contract quantity less an outage at the source, as the gas day reads it
+        # (review round 3, R2: nominating against the contract quantity made three lines
+        # under an outage read +28 % to +242 %).
         factor = 0.88 if cid == "demo-haldor-24" else 1 + rng.uniform(-0.005, 0.005)
+        contract = session.get(UpstreamResourceContractRecord, cid)
+        expected = _demo_expected_mwh(
+            str(getattr(contract, "contract_name", None) or cid), _hub, today, dcq, now)
         session.add(ContractDeliveryRecord(
             contract_id=cid, gas_day=today,
-            nominated_mwh=round(dcq * factor, 1), allocated_mwh=None,
+            nominated_mwh=round(expected * factor, 1), allocated_mwh=None,
             tso="Transmission operator", point=point, source_system="DEMO",
             source_reference="demo:deliveries", updated_at_utc=now,
         ))
@@ -3023,6 +3030,24 @@ def _demo_rate_rows(now: datetime, days: int) -> list:
                 )
             )
     return rows
+
+
+def _demo_expected_mwh(contract_name: str, hub: str, day: date, dcq: float,
+                       now: datetime) -> float:
+    """What the gas day expects a demo contract to deliver on ``day``: its daily quantity,
+    capped by a demo outage at its source as ``application/gas_day.contract_lines`` caps it."""
+
+    from eurogas_nexus.application.gas_day import outage_adjustments
+
+    rows = [{"balancing_zone": row.balancing_zone, "facility_name": row.asset_name,
+             "technical_capacity": row.technical_capacity,
+             "unavailable_capacity": row.unavailable_capacity,
+             "start_utc": row.event_start_utc, "end_utc": row.event_stop_utc,
+             "event_id": row.message_id, "source_reference": row.source_reference}
+            for row in _demo_outages(now)]
+    found = outage_adjustments(contract_name, hub, day, rows)
+    cut = max((item.share * item.day_share for item in found), default=0.0)
+    return float(dcq) * (1.0 - cut)
 
 
 def _demo_outages(now: datetime, suffix: str = "") -> list:

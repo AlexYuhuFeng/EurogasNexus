@@ -73,6 +73,8 @@ def _status_of(item: dict[str, Any] | None) -> dict[str, Any] | None:
         "mismatch": item.get("mismatch"),
         "nominated": item.get("nominated"),
         "expected": item.get("expected"),
+        # The whole line where this reader holds part of it: what the agent nominates.
+        "expected_whole": item.get("expected_whole"),
         # What the desk recorded as instructed to the agent (sent or re-nominated by hand).
         "instructed": item.get("instructed"),
     }
@@ -127,9 +129,13 @@ def _place(entry: dict, line, day: date, book_names: dict, native_quantity, inwa
         "prompt_trade": line.prompt_trade,
         "trades": (int(line.label) if line.prompt_trade and line.label.isdigit()
                    else 1 if line.venue is not None else None),
+        # Who the trades are with: one names the row, several are counted (round 3, R9).
+        "counterparties": list(line.counterparties),
         "simulated": False,
         "days": {},
     })
+    if line.counterparties:
+        row["counterparties"] = sorted({*row["counterparties"], *line.counterparties})
     sign = 1.0 if line.direction == inward else -1.0
     row["days"][label] = {
         "gas_day": label,
@@ -140,10 +146,18 @@ def _place(entry: dict, line, day: date, book_names: dict, native_quantity, inwa
         "status": status,
         "adjustments": [
             {"kind": adj.kind, "source": adj.source, "id": adj.ref,
-             "asset": adj.label, "share_out_pct": round(adj.share * 100.0, 2)}
+             "asset": adj.label, "share_out_pct": round(adj.share * 100.0, 2),
+             # What the outage took off the line, in the hub's unit (review round 3, R2).
+             "quantity": native_quantity(line.hub, adj.mwh, day)}
             for adj in line.adjustments
         ],
     }
+    if line.basis == "contract_quantity_less_outage":
+        # The contract quantity before the outage, so the basis can say what the number is:
+        # "contract quantity 81,891 less outage 60,833: expected 21,058".
+        taken = sum(adj.mwh for adj in line.adjustments)
+        row["days"][label]["contract_quantity"] = native_quantity(
+            line.hub, sign * (line.mwh + taken), day)
     row["simulated"] = row["simulated"] or line.simulated
 
 
@@ -235,6 +249,13 @@ def _booking_payload(record, gas_days: list[date]) -> dict[str, Any]:
     }
 
 
+def _shown_sum(hub: str, values: list[float]) -> float:
+    """A sum of quantities as shown in the hub's unit (whole therms at NBP, else 0.1)."""
+
+    total = sum(values)
+    return round(total) if hub.upper() == "NBP" else round(total, 1)
+
+
 def capacity_pairing(session, hub: str, rows: list[dict], bookings: list,
                      gas_days: list[date]) -> list[dict[str, Any]]:
     """Per booking that a flow at the hub runs on: the flows it carries (row keys), and per
@@ -257,14 +278,20 @@ def capacity_pairing(session, hub: str, rows: list[dict], bookings: list,
             label = day.isoformat()
             if label not in item["days"]:
                 continue
-            need = sum(abs(row["days"][label]["quantity"]["mwh"]) for row in carried
-                       if label in row["days"])
+            cells = [row["days"][label]["quantity"] for row in carried if label in row["days"]]
+            need = sum(abs(cell["mwh"]) for cell in cells)
             held = item["held_mwh"]
-            per_day[label] = {
-                "needed": native_quantity(hub, need, day),
-                "held": None if held is None else native_quantity(hub, held, day),
-                "short": None if held is None else native_quantity(hub, need - held, day),
-            }
+            # Needed is the sum of the cells as shown, in the hub's unit (review round 3, R2:
+            # a cell read 21,058 th/d and capacity 21,056 "needed", each converted from a
+            # differently rounded MWh figure).
+            needed = native_quantity(hub, need, day)
+            needed["value"] = _shown_sum(hub, [abs(cell["value"]) for cell in cells])
+            held_q = None if held is None else native_quantity(hub, held, day)
+            short = None
+            if held_q is not None:
+                short = native_quantity(hub, need - held, day)
+                short["value"] = _shown_sum(hub, [needed["value"], -held_q["value"]])
+            per_day[label] = {"needed": needed, "held": held_q, "short": short}
         item["per_day"] = per_day
         out.append(item)
     return out
