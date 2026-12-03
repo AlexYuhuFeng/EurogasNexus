@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import tomllib
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -752,6 +752,8 @@ class _Reads:
     """What one answer read: each price with its time and source, for the snapshot."""
 
     rows: list[dict[str, Any]]
+    #: A hand price beside the live price for the same hub and day (``_price``).
+    hand_checks: list[dict[str, Any]] = field(default_factory=list)
 
     def add(self, key: str, valued: Valued, item=None, *, native: tuple[str, str] | None = None
             ) -> None:
@@ -777,7 +779,6 @@ def _price(reader, reads: _Reads, inputs: dict, hub: str, label: str, period) ->
     """A hub price per MWh: entered by hand for this day or the whole slot, else the reader."""
 
     from eurogas_nexus.domain.lng.price_terms import price_per_mwh
-    from eurogas_nexus.domain.market.units import UnitConversionError
 
     entry = (inputs.get("prices") or {}).get(hub) or {}
     hand = _entered((entry.get("days") or {}).get(label) or entry.get("all"),
@@ -794,7 +795,25 @@ def _price(reader, reads: _Reads, inputs: dict, hub: str, label: str, period) ->
             hand = Valued(per_mwh, hand.input_class,
                           f"{hand.source} ({hand.value} {quoted} {factor})")
         reads.add(f"price:{hub}:{label}", hand, native=native)
+        _check_hand_price(reader, reads, hub, label, period, hand)
         return hand
+    valued, item, native = _reader_price(reader, hub, label, period)
+    reads.add(f"price:{hub}:{label}", valued, item, native=native)
+    return valued
+
+
+#: A hand price this far from the live price for the same hub and day is flagged in the
+#: answer (acceptance 2026-12-03: a case priced by hand at 30.60 EUR/MWh beside a live 41.90
+#: gave a bid level nobody could tell was off the market).
+HAND_PRICE_FAR_PCT = Decimal(10)
+
+
+def _reader_price(reader, hub: str, label: str, period):
+    """The reader's price per MWh for one hub and day: (valued, item, native quotation)."""
+
+    from eurogas_nexus.domain.lng.price_terms import price_per_mwh
+    from eurogas_nexus.domain.market.units import UnitConversionError
+
     item = reader.price(hub, period)
     valued = _from_input(item, f"{hub} {label}")
     native = _native(item)
@@ -810,8 +829,32 @@ def _price(reader, reads: _Reads, inputs: dict, hub: str, label: str, period) ->
             if factor:
                 native = native or (str(valued.value), quoted)
                 valued = Valued(per_mwh, valued.input_class, f"{valued.source} {factor}")
-    reads.add(f"price:{hub}:{label}", valued, item, native=native)
-    return valued
+    return valued, item, native
+
+
+def _check_hand_price(reader, reads: _Reads, hub: str, label: str, period, hand: Valued) -> None:
+    """Hold the live price beside a hand price, and whether the two are far apart."""
+
+    if reader is None or hand.value is None:
+        return
+    try:
+        live, item, native = _reader_price(reader, hub, label, period)
+    except Exception:  # noqa: BLE001 - a failed live read never loses the hand-priced answer
+        return
+    if not live.held or not live.value:
+        return
+    gap = hand.value - live.value
+    pct = gap / live.value * Decimal(100)
+    reads.hand_checks.append({
+        "key": f"price:{hub}:{label}", "hub": hub, "day": label,
+        "hand_per_mwh": unit(hand.value), "live_per_mwh": unit(live.value),
+        "live_class": str(live.input_class), "live_source": live.source,
+        "live_as_of_utc": _iso(getattr(item, "as_of_utc", None)),
+        "live_native_value": native[0] if native else None,
+        "live_native_unit": native[1] if native else None,
+        "gap_per_mwh": unit(gap), "gap_pct": str(pct.quantize(Decimal("0.1"))),
+        "far": abs(pct) >= HAND_PRICE_FAR_PCT,
+    })
 
 
 def _month_label(month: str) -> str:
@@ -1114,10 +1157,25 @@ def answer(session, caller, inputs: dict[str, Any], *, book_id: str | None = Non
     out["definition_source"] = definition.source_path
     labels = {line.key: line.label for line in case.cost_lines}
     totals = {item["key"]: item for item in out.get("lines", [])}
+    def _line_value(line) -> str | None:
+        # A computed line (hedging, financing) has no entered rate: its value is what it
+        # comes to per MWh, never the placeholder 0 (acceptance 2026-12-03: "Financing 0.000"
+        # beside a financing total of 92,055).
+        if line.origin == "computed":
+            return (totals.get(line.key) or {}).get("per_mwh")
+        return None if line.value.value is None else str(line.value.value)
+
     out["cost_lines"] = [
         {
             "key": line.key, "label": line.label, "basis": line.basis,
-            "value": None if line.value.value is None else str(line.value.value),
+            "value": _line_value(line),
+            "value_is": "computed_per_mwh" if line.origin == "computed" else "entered",
+            "computed_from": (
+                {"rate_pct": None if case.rate_pct.value is None else str(case.rate_pct.value),
+                 "days_tied": str(max(case.financing_days + case.delay_days, Decimal(0))),
+                 "day_count": str(case.day_count), "on": line.financing_on}
+                if line.basis == "financing" else None
+            ),
             "input_class": str(line.value.input_class), "source": line.value.source,
             "origin": line.origin, "entered_by": line.entered_by or None,
             "entered_at": line.entered_at or None, "link": line.link or None,
@@ -1133,6 +1191,17 @@ def answer(session, caller, inputs: dict[str, Any], *, book_id: str | None = Non
     out.update(_contract_answer(case, market, result, inputs, definition))
     out["labels"] = labels
     out["reads"] = reads.rows
+    # Hand prices against the live price for the same day; far ones are said in the answer.
+    out["hand_price_checks"] = reads.hand_checks
+    far = [check for check in reads.hand_checks if check["far"]]
+    out["hand_price_far_from_live"] = bool(far)
+    if far:
+        worst = max(far, key=lambda check: abs(Decimal(check["gap_pct"])))
+        out.setdefault("warnings", []).append(
+            f"{len(far)} hand-entered {worst['hub']} price(s) are {HAND_PRICE_FAR_PCT}% or "
+            f"more from the live price (largest {worst['gap_pct']}% on {worst['day']}: "
+            f"{worst['hand_per_mwh']} entered, {worst['live_per_mwh']} live per MWh)."
+        )
     out["missing_labels"] = [_missing_label(name, case) for name in result.missing]
     out["slot"] = {
         "energy_mwh": energy(case.energy_mwh.value), "source": case.energy_mwh.source,
