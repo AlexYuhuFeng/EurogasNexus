@@ -65,3 +65,25 @@ def test_one_leap_gas_year_is_spread_over_366_days() -> None:
 def test_unreadable_price_unit_leaves_the_cost_unrecorded() -> None:
     held = held_from_record(_booking(date(2027, 1, 1), date(2027, 1, 31), 1.0, "EUR/furlong"))
     assert held.unit_cost is None
+
+
+def test_a_long_booking_reads_its_price_once_per_period_length(monkeypatch) -> None:
+    # A 15-year yearly booking read the unit once per gas day (5,479 reads, about 44 ms) inside
+    # Today's route-capacity read; each distinct period length is read once, same total.
+    from eurogas_nexus.domain.route_cost import tariff_units
+
+    calls: list[date] = []
+    real = tariff_units.per_mwh
+
+    def counting(*args, **kwargs):
+        calls.append(kwargs["on"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tariff_units, "per_mwh", counting)
+    record = _booking(date(2026, 10, 1), date(2041, 9, 30), 7.06, "EUR/(kWh/h)/y")
+    assert _total(record) == pytest.approx(7.06 * 1000 * 15)
+    assert len(calls) == 2  # 365- and 366-day gas years
+    calls.clear()
+    monthly = _booking(date(2027, 1, 1), date(2027, 12, 31), 2.8, "EUR/(kWh/h)/m")
+    assert _total(monthly) == pytest.approx(2.8 * 1000 * 12)
+    assert len(calls) == 3  # 28-, 30- and 31-day months
