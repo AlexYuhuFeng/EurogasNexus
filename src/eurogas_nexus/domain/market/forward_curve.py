@@ -171,17 +171,28 @@ def _is_balance_of_month(quote: CurveQuote) -> bool:
     return quote.end_day == month_end and quote.days > 2 and not _is_whole_month(quote)
 
 
+def _is_whole_quarter(quote: CurveQuote) -> bool:
+    first = quote.first_day
+    if first.day != 1 or first.month not in (1, 4, 7, 10):
+        return False
+    end_month = first.month + 3
+    end = date(first.year + (end_month > 12), (end_month - 1) % 12 + 1, 1)
+    return quote.end_day == end
+
+
 def implied_shape(quotes: Iterable[CurveQuote]) -> dict[int, float]:
     """Relative level per calendar month (1-12) that the quoted months and quarters show.
 
-    Each calendar month takes the price of the shortest quote of a month or a quarter that
-    covers it (averaged over the years quoted); the levels are divided by their mean. A
-    calendar month no such quote covers is left out (level 1.0 where it is used).
+    Each calendar month takes the price of the shortest quote of a whole month or a whole
+    calendar quarter that covers it (averaged over the years quoted); the levels are divided
+    by their mean. A calendar month no such quote covers is left out (level 1.0 where it is
+    used). A balance-of-month quote is a prompt price for the rest of a month, not a month's
+    level, so it never shapes the curve, however many days it has left.
     """
 
     levels: dict[int, list[tuple[int, float]]] = {}
     for quote in quotes:
-        if quote.days >= SHAPED_PRODUCT_MIN_DAYS or quote.days < 28:
+        if not (_is_whole_month(quote) or _is_whole_quarter(quote)):
             continue
         for key in _months_in(quote.first_day, quote.end_day):
             levels.setdefault(int(key[5:]), []).append((quote.days, quote.price))
