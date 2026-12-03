@@ -35,6 +35,7 @@ DISCLOSURE_LIMIT = timedelta(hours=1)
 OWN_LOOKBACK = timedelta(hours=24)
 MARKET_WINDOW = timedelta(hours=2)
 #: Norwegian supply lands in the north-west European hubs.
+#: Deliberately not the registry: the markets Norwegian pipeline gas lands into.
 _NORWAY_HUBS = ("NBP", "TTF", "THE", "ZTP", "PEG")
 
 

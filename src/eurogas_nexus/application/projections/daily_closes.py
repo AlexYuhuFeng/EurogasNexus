@@ -145,6 +145,7 @@ def daily_rows(
     date_to: date | None = None,
     *,
     tenors: tuple[str, ...] | None = None,
+    delivery_months: tuple[date, ...] | None = None,
 ) -> list[dict[str, Any]]:
     """Entitled gas-price closes, one per series per trade date (see :func:`_daily_rows`).
 
@@ -153,11 +154,21 @@ def daily_rows(
     still read, and the caller's own tenor check decides. The marks need month-ahead and
     day-ahead only; the demo market alone stores some 30 000 closes of other tenors
     (2026-11-18).
+
+    ``delivery_months`` (the first day of each calendar month) narrows the read in SQL to the
+    contracts that deliver one of those months: a delivery window that starts within a day of
+    the month's first day and ends within a day of the next month's first day (or of the
+    month's last day, for a feed that states the end inclusively), so a gas-day offset in the
+    stored UTC instants (05:00 or 06:00) still matches. It bounds the full-curve risk read to
+    the months a book can hold (the ladder horizon) instead of every stored tenor; the caller
+    checks the window exactly (``position_inputs.delivery_month``).
     """
 
+    # Only a bounded curve read names delivery months; every other read calls as before.
+    extra = {"delivery_months": tuple(delivery_months)} if delivery_months else {}
     shared = _SHARED_READS.get()
     if shared is None:
-        return _daily_rows(who, date_from, date_to, tenors)
+        return _daily_rows(who, date_from, date_to, tenors, **extra)
     principal = caller_of(who).principal
     key = (
         getattr(principal, "principal_id", None),
@@ -165,9 +176,10 @@ def daily_rows(
         date_from,
         date_to,
         tenors,
+        extra.get("delivery_months"),
     )
     if key not in shared:
-        shared[key] = _daily_rows(who, date_from, date_to, tenors)
+        shared[key] = _daily_rows(who, date_from, date_to, tenors, **extra)
     return list(shared[key])
 
 
@@ -176,6 +188,7 @@ def _daily_rows(
     date_from: date | None = None,
     date_to: date | None = None,
     tenors: tuple[str, ...] | None = None,
+    delivery_months: tuple[date, ...] | None = None,
 ) -> list[dict[str, Any]]:
     """Entitled gas-price observations reduced to one close per series per trade date.
 
@@ -194,7 +207,7 @@ def _daily_rows(
 
     from datetime import UTC, datetime, time, timedelta
 
-    from sqlalchemy import func, or_
+    from sqlalchemy import and_, func, or_
 
     from eurogas_nexus.application.projections.market_reads import _entitled_observation_sources
     from eurogas_nexus.db.models import MarketObservationRecord
@@ -274,6 +287,24 @@ def _daily_rows(
                     func.lower(stated).in_([tenor.lower() for tenor in tenors]),
                 )
             )
+        if delivery_months:
+            windows = []
+            for first in sorted(set(delivery_months)):
+                after = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
+                windows.append(
+                    and_(
+                        MarketObservationRecord.period_start_utc
+                        >= bound(first - timedelta(days=1)),
+                        MarketObservationRecord.period_start_utc
+                        < bound(first + timedelta(days=1)),
+                        # The next month's first day, or the month's last (an inclusive end).
+                        MarketObservationRecord.period_end_utc
+                        >= bound(after - timedelta(days=2)),
+                        MarketObservationRecord.period_end_utc
+                        < bound(after + timedelta(days=1)),
+                    )
+                )
+            query = query.filter(or_(*windows))
         records = (
             query.order_by(MarketObservationRecord.observed_at_utc)
             .limit(MAX_OBSERVATION_ROWS + 1)

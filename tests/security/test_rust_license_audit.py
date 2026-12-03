@@ -1082,19 +1082,19 @@ def test_all_rust_setup_actions_supply_the_repository_toolchain_pin() -> None:
                 job_id,
             )
 
-    # CI has one local Rust step (dependency-audit) and delegates the native
-    # build to the reviewed local reusable workflow. The latter declares one
-    # Rust setup step for its three-platform matrix and one for the macOS
-    # universal build, so the authoritative CI Rust setup graph is these three.
+    # CI has two local Rust steps - dependency-audit, and rust-compute-kernel, which builds
+    # and tests the zero-crate compute kernel (crates/eurogas-compute) - and delegates the
+    # native desktop build to the reviewed local reusable workflow, which declares one Rust
+    # setup step for its platform matrix. The authoritative CI Rust setup graph is these three.
     ci = _workflow_payload("ci.yml")
     desktop = ci["jobs"]["desktop-client-build"]
     assert desktop.get("uses") == "./.github/workflows/native-acceptance.yml"
     assert "if" not in desktop
-    assert counts.get("ci.yml") == 1
-    assert setup_jobs.get("ci.yml") == {"dependency-audit"}
+    assert counts.get("ci.yml") == 2
+    assert setup_jobs.get("ci.yml") == {"dependency-audit", "rust-compute-kernel"}
     assert counts.get("native-acceptance.yml") == 1
     assert setup_jobs.get("native-acceptance.yml") == {"native-build"}
-    assert counts["ci.yml"] + counts["native-acceptance.yml"] == 2
+    assert counts["ci.yml"] + counts["native-acceptance.yml"] == 3
 
     # release.yml: the dependency scan and the Windows/Linux matrix (macOS is not built).
     assert counts.get("release.yml") == 2

@@ -35,7 +35,12 @@ from typing import Any
 
 import numpy as np
 
-#: Gas day start hour in UTC (05:00 UTC approximates 06:00 CET / summer 04:00 UTC).
+from eurogas_nexus.domain.market.gas_day import gas_day_start_for_date
+
+#: Winter gas-day start hour in UTC (06:00 CET). Kept for callers that pass a fixed hour on
+#: purpose; it is no longer the default, because a fixed hour is wrong during summer time
+#: (06:00 CEST is 04:00 UTC). With no hour given, :func:`periodize_intervals` takes each gas
+#: day's boundaries from :mod:`eurogas_nexus.domain.market.gas_day` (``EU-CAM-UTC-2025``).
 DEFAULT_GAS_DAY_START_HOUR_UTC = 5
 #: Consistency constant for normal-distribution MAD scaling: 1 / Phi^-1(0.75) ~= 1.4826,
 #: inverse 0.67448975.
@@ -202,9 +207,15 @@ def periodize_intervals(
     start_day: date,
     end_day: date,
     as_of_utc: datetime | None = None,
-    gas_day_start_hour_utc: int = DEFAULT_GAS_DAY_START_HOUR_UTC,
+    gas_day_start_hour_utc: int | None = None,
 ) -> dict[PointOperatorKey, dict[date, float]]:
     """Expand step-function ENTSOG intervals into point-in-time gas-day series.
+
+    * Gas day ``D`` runs from 06:00 Central European local time on ``D`` to the same time on
+      ``D + 1`` (05:00 UTC in winter, 04:00 UTC in summer; 23 or 25 hours on the change days),
+      as :func:`eurogas_nexus.domain.market.gas_day.gas_day_start_for_date` defines it. A
+      caller that passes ``gas_day_start_hour_utc`` gets a fixed 24-hour day starting at that
+      UTC hour instead. Naive timestamps are read as UTC.
 
     * Honors ``as_of_utc`` strictly: revisions with ``last_update_utc > as_of_utc`` are ignored.
     * Missing observations (``value_gwh_d is None``) are omitted rather than coerced to zero.
@@ -230,8 +241,15 @@ def periodize_intervals(
         last_candidate = min(end_day, iv.period_to_utc.date())
         day = first_candidate
         while day <= last_candidate:
-            gd_start = datetime.combine(day, time(gas_day_start_hour_utc, 0), tzinfo=tz)
-            gd_end = gd_start + timedelta(days=1)
+            if gas_day_start_hour_utc is None:
+                gd_start = gas_day_start_for_date(day)
+                gd_end = gas_day_start_for_date(day + timedelta(days=1))
+                if tz is None:
+                    gd_start = gd_start.replace(tzinfo=None)
+                    gd_end = gd_end.replace(tzinfo=None)
+            else:
+                gd_start = datetime.combine(day, time(gas_day_start_hour_utc, 0), tzinfo=tz)
+                gd_end = gd_start + timedelta(days=1)
             # Interval overlaps this gas day if period_from < gd_end and period_to > gd_start.
             if iv.period_from_utc < gd_end and iv.period_to_utc > gd_start:
                 key = (chan, day)

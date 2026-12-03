@@ -1,0 +1,214 @@
+"""Rust compute kernel parity with the engines' own NumPy code, on the shapes the engines use.
+
+``crates/eurogas-compute`` (ADR Decision 43) is an optional native build of three inner loops:
+the EWMA volatility filter and the tail metrics of ``domain.risk.curve_var`` and the compounded
+boil-off of ``domain.lng.milp_optimizer``. ``eurogas_nexus.compute_kernel`` dispatches to it when
+the shared library is built and to NumPy otherwise, and promises identical figures either way.
+
+These tests compare the Rust results with the engine functions themselves (not with the
+kernel's ``force_numpy`` path, which calls the same functions) on inputs shaped as the engines
+produce them: 520 daily closes of 90 tenors give a 519 x 90 change matrix; the portfolio P&L
+vector has as many rows; tail metrics also on short and odd lengths where the index rounding
+matters; boil-off with no voyage or no waiting days, and rates outside the clamp.
+
+Without a built library there is nothing to compare, so each test skips; the ``rust-compute-
+kernel`` CI job builds the crate and sets ``EUROGAS_EXPECT_RUST_KERNEL=1``, under which a missing
+library fails instead of skipping (``tests/support/rust_kernel.py``). The tolerances are the ones
+the original parity test set (``test_wave12_tier3_duckdb_rust_kernel.py``).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import eurogas_nexus.compute_kernel as compute_kernel
+from eurogas_nexus.compute_kernel import (
+    boil_off_delivered_fast,
+    ewma_scale_matrix_fast,
+    reset_kernel_cache,
+    tail_risk_fast,
+)
+from eurogas_nexus.domain.lng.milp_optimizer import delivered_energy_after_boil_off
+from eurogas_nexus.domain.risk.curve_var import (
+    DEFAULT_EWMA_LAMBDA,
+    ewma_scale_matrix,
+    tail_risk_metrics,
+)
+from tests.support.rust_kernel import (
+    EXPECT_RUST_KERNEL_ENV,
+    active_kernel_backend,
+)
+
+
+@pytest.fixture
+def rust_backend() -> str:
+    backend = active_kernel_backend()
+    if backend != "rust_cdylib":
+        pytest.skip(
+            "Rust compute kernel not built (cargo build --release in crates/eurogas-compute); "
+            f"set {EXPECT_RUST_KERNEL_ENV}=1 to make this a failure"
+        )
+    return backend
+
+
+def _curve_moves(rng: np.random.Generator, days: int, tenors: int) -> np.ndarray:
+    """Day-on-day close changes of a forward curve: fat tails, a calm then a volatile regime,
+    one tenor that never moved (a fixed currency leg) and one that was flat for its first month
+    (a tenor that started trading late), which take the variance-initialisation fallback, and
+    two tenors whose early regime was far calmer or far wilder than today's, so the rescaling
+    reaches both ends of its [0.1, 10] clamp."""
+
+    level = rng.uniform(0.3, 2.5, size=tenors)
+    moves = rng.standard_t(4, size=(days - 1, tenors)) * level
+    moves[-120:] *= 2.2
+    if tenors >= 3:
+        moves[:, 1] = 0.0
+        moves[:30, 2] = 0.0
+    if tenors >= 5 and days > 200:
+        moves[:100, 3] *= 0.002
+        moves[:100, 4] *= 400.0
+    return moves
+
+
+@pytest.mark.parametrize(
+    ("days", "tenors", "lam"),
+    [
+        (520, 90, DEFAULT_EWMA_LAMBDA),
+        (520, 90, 0.97),
+        (261, 24, DEFAULT_EWMA_LAMBDA),
+        (21, 3, DEFAULT_EWMA_LAMBDA),
+        (3, 1, 0.5),
+        (2, 5, DEFAULT_EWMA_LAMBDA),
+    ],
+)
+def test_ewma_scale_matrix_matches_curve_var(
+    rust_backend: str, days: int, tenors: int, lam: float
+) -> None:
+    rng = np.random.default_rng(days * 1000 + tenors)
+    moves = _curve_moves(rng, days, tenors)
+
+    native = ewma_scale_matrix_fast(moves, lam)
+    engine = ewma_scale_matrix(moves, lam)
+
+    assert native.shape == engine.shape == moves.shape
+    assert np.allclose(native, engine, rtol=1e-11, atol=1e-11)
+    if tenors >= 5 and days > 200:
+        # Both ends of the scale clamp are exercised, so a changed bound would show here.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            scale = np.abs(engine[:, 3:5] / moves[:, 3:5])
+        assert np.isclose(np.nanmax(scale[:, 0]), 10.0)
+        assert np.isclose(np.nanmin(scale[:, 1]), 0.1)
+    if tenors >= 3:
+        # The never-moving tenor stays exactly zero on both sides.
+        assert not native[:, 1].any() and not engine[:, 1].any()
+
+
+def test_ewma_scale_matrix_rejects_the_same_lambdas_as_curve_var(rust_backend: str) -> None:
+    moves = _curve_moves(np.random.default_rng(1), 30, 4)
+    for lam in (0.0, 1.0, -0.2, 1.5):
+        with pytest.raises(ValueError, match="ewma_lambda"):
+            ewma_scale_matrix_fast(moves, lam)
+        with pytest.raises(ValueError, match="ewma_lambda"):
+            ewma_scale_matrix(moves, lam)
+
+
+@pytest.mark.parametrize(
+    "n", [1, 2, 3, 7, 19, 20, 21, 39, 40, 41, 99, 100, 101, 249, 250, 519, 520, 1000]
+)
+def test_tail_metrics_match_curve_var(rust_backend: str, n: int) -> None:
+    pnl = np.random.default_rng(n).normal(0.0, 50_000.0, size=n)
+
+    native = tail_risk_fast(pnl)
+    engine = tail_risk_metrics(pnl)[:4]
+
+    for a, b in zip(native, engine, strict=True):
+        assert a == pytest.approx(b, rel=1e-11, abs=1e-9)
+
+
+def test_tail_metrics_match_on_the_portfolio_pnl_of_a_519_day_curve(rust_backend: str) -> None:
+    # The vector compute_full_curve_var hands to tail_risk_metrics: filtered moves times the
+    # signed volume per tenor, summed across the curve (long winter, short summer months).
+    rng = np.random.default_rng(519)
+    moves = _curve_moves(rng, 520, 90)
+    volumes_mwh = np.where(np.arange(90) % 12 < 3, 7_200.0, -7_440.0)
+    pnl = np.sum(ewma_scale_matrix(moves, DEFAULT_EWMA_LAMBDA) * volumes_mwh[None, :], axis=1)
+
+    native = tail_risk_fast(pnl)
+    engine = tail_risk_metrics(pnl)[:4]
+
+    for a, b in zip(native, engine, strict=True):
+        assert a == pytest.approx(b, rel=1e-11, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    "pnl",
+    [
+        [1.0, 2.0, 3.0],  # no loss in any scenario: every figure is 0
+        [-5.0, -5.0, -5.0, -5.0, -5.0, 3.0, 3.0],  # ties at the quantile
+        [-250.0] * 40 + [10.0] * 41,  # ties across the whole tail, odd length
+        [0.0] * 20,
+    ],
+)
+def test_tail_metrics_match_on_ties_and_all_gains(rust_backend: str, pnl: list[float]) -> None:
+    arr = np.asarray(pnl, dtype=np.float64)
+
+    native = tail_risk_fast(arr)
+    engine = tail_risk_metrics(arr)[:4]
+
+    for a, b in zip(native, engine, strict=True):
+        assert a == pytest.approx(b, rel=1e-11, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("loaded_mwh", "daily_bor", "voyage_days", "wait_days", "extra_bor"),
+    [
+        (1_000_000.0, 0.0012, 0, 0, 0.0),  # loaded at the terminal: nothing boils off
+        (1_000_000.0, 0.0012, 0, 5, 0.0),  # waiting only
+        (1_000_000.0, 0.0012, 14, 0, 0.0),  # the switching-price path passes wait 0
+        (1_000_000.0, 0.0012, 14, 3, 0.0),
+        (3_400_000.0, 0.0015, 22, 4, 0.0003),  # fast steaming adds voyage boil-off
+        (1_000_000.0, 0.0, 10, 10, 0.0),
+        (1_000_000.0, 2.0, 3, 1, 0.0),  # rate clamped at 0.99
+        (1_000_000.0, -0.1, 3, 1, 0.0),  # rate clamped at 0
+        (1_000_000.0, 0.0012, -3, -2, 0.0),  # negative days count as 0
+    ],
+)
+def test_boil_off_matches_the_lng_optimizer(
+    rust_backend: str,
+    loaded_mwh: float,
+    daily_bor: float,
+    voyage_days: int,
+    wait_days: int,
+    extra_bor: float,
+) -> None:
+    native = boil_off_delivered_fast(
+        loaded_mwh, daily_bor, voyage_days, wait_days, extra_voy_bor=extra_bor
+    )
+    engine = delivered_energy_after_boil_off(
+        loaded_mwh,
+        daily_bor,
+        voyage_days,
+        wait_days,
+        extra_voyage_boil_off_rate=extra_bor,
+    )
+
+    assert native[0] == pytest.approx(engine[0], rel=1e-12)
+    assert native[1] == pytest.approx(engine[1], rel=1e-12)
+    if max(voyage_days, 0) == 0 and max(wait_days, 0) == 0:
+        assert native == (loaded_mwh, 0.0) == engine
+
+
+def test_the_expectation_fails_when_the_library_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The guard itself must be able to fail: with nowhere to load the library from and the CI
+    # expectation set, the probe is a test failure, not a quiet NumPy-with-NumPy comparison.
+    monkeypatch.setenv(EXPECT_RUST_KERNEL_ENV, "1")
+    monkeypatch.setattr(compute_kernel, "_candidate_library_paths", lambda: [])
+    try:
+        with pytest.raises(AssertionError, match="Rust library was not built"):
+            active_kernel_backend()
+    finally:
+        monkeypatch.undo()
+        reset_kernel_cache()

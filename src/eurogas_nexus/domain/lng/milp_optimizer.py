@@ -29,11 +29,20 @@ from typing import Any
 
 import highspy
 
+from eurogas_nexus.core.numeric_threads import highs_threads
 from eurogas_nexus.domain.ontology.quantity import UNITS
 
 #: Single units-authority conversion (1 MMBtu -> MWh, International Table BTU).
 MWH_PER_MMBTU = UNITS["MMBtu"].in_base
 MMBTU_PER_MWH = 1.0 / MWH_PER_MMBTU
+#: Wall-clock bound on one HiGHS solve, in seconds. The API accepts up to 30 cargoes, 20
+#: terminals, 500 voyage options and a 120-day horizon with 30 days' wait (about 15,500
+#: binaries); without a bound a hard instance of that size ran for minutes in the request.
+#: A solve stopped by it returns ``status="time_limit_reached"``, ``feasible=False`` and no
+#: schedule: an unproven incumbent is not reported as the plan.
+MILP_TIME_LIMIT_SECONDS = 10.0
+#: The status a solve stopped by :data:`MILP_TIME_LIMIT_SECONDS` reports.
+TIME_LIMIT_STATUS = "time_limit_reached"
 
 
 @dataclass(frozen=True)
@@ -572,6 +581,8 @@ def optimize_lng_fleet_milp(
 
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
+    h.setOptionValue("threads", highs_threads())
+    h.setOptionValue("time_limit", float(MILP_TIME_LIMIT_SECONDS))
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
     h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
     if n_bin > 0:
@@ -596,7 +607,11 @@ def optimize_lng_fleet_milp(
     if status != highspy.HighsModelStatus.kOptimal:
         return LngMilpResult(
             feasible=False,
-            status=str(status),
+            status=(
+                TIME_LIMIT_STATUS
+                if status == highspy.HighsModelStatus.kTimeLimit
+                else str(status)
+            ),
             total_portfolio_margin_eur=0.0,
             total_loaded_mwh=sum(c.loaded_energy_mwh for c in ordered_cargoes),
             total_delivered_mwh=0.0,

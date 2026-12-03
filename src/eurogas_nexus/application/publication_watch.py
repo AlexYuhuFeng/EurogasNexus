@@ -702,10 +702,30 @@ def check_publication(session, item: WatchedPublication, *, fetch: Fetcher, now:
     return _check_document(session, row, item, fetch=fetch, now=now)
 
 
-def _check_document(session, row, item: WatchedPublication, *, fetch: Fetcher,
-                    now: datetime) -> CheckOutcome:
+def _on_publisher_origin(document_url: str, page_url: str) -> bool:
+    """Whether a document a publication's page links stays on that page's HTTPS origin.
+
+    The SSRF rule of :func:`_check_document` (``9ac4045``): HTTPS, no user info, and the same
+    host (case ignored) and port as the page. A document served from another host, such as a
+    CDN, is not read: the publication shows as ``unreachable`` with the reason.
+    """
+
     from urllib.parse import urlsplit
 
+    doc_parts = urlsplit(document_url)
+    page_parts = urlsplit(page_url)
+    return not (
+        doc_parts.scheme.lower() != "https"
+        or doc_parts.username is not None
+        or doc_parts.password is not None
+        or not doc_parts.hostname
+        or doc_parts.hostname.lower() != (page_parts.hostname or "").lower()
+        or doc_parts.port != page_parts.port
+    )
+
+
+def _check_document(session, row, item: WatchedPublication, *, fetch: Fetcher,
+                    now: datetime) -> CheckOutcome:
     from eurogas_nexus.db.repositories.raw_archive import store_payload_content
 
     parser = PARSERS[item.parser]
@@ -723,16 +743,7 @@ def _check_document(session, row, item: WatchedPublication, *, fetch: Fetcher,
         except parser.uncertain as exc:
             return _needs_person(session, row, item, now=now, digest=_sha(page.body),
                                  url=item.url, why=str(exc))
-        doc_parts = urlsplit(document_url)
-        item_parts = urlsplit(item.url)
-        if (
-            doc_parts.scheme.lower() != "https"
-            or doc_parts.username is not None
-            or doc_parts.password is not None
-            or not doc_parts.hostname
-            or doc_parts.hostname.lower() != (item_parts.hostname or "").lower()
-            or doc_parts.port != item_parts.port
-        ):
+        if not _on_publisher_origin(document_url, item.url):
             return _unreachable(
                 session, row, item, "document URL must stay on publisher HTTPS origin", now
             )

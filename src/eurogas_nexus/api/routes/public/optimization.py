@@ -612,6 +612,7 @@ def optimize_storage_extrinsic(body: StorageExtrinsicRequest, request: Request) 
         StorageRatchetSegment,
     )
     from eurogas_nexus.optimization.storage_extrinsic import (
+        StorageSolveNotOptimal,
         TwoFactorCurveParams,
         value_storage_extrinsic,
     )
@@ -630,9 +631,25 @@ def optimize_storage_extrinsic(body: StorageExtrinsicRequest, request: Request) 
             inventory_grid_points=body.inventory_grid_points,
             seed=body.seed,
         )
+    except StorageSolveNotOptimal as exc:
+        # A dispatch the solver did not finish or could not meet: named, never a 500.
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "optimization_not_solved",
+                "message": str(exc),
+                "status": exc.status,
+                "stage": exc.stage,
+            },
+        ) from exc
     except ValueError as exc:
         raise _invalid_input(exc) from exc
-    return _envelope(result.as_dict(), warnings=())
+    warnings: list[str] = []
+    if not result.lsmc_converged:
+        # The LSMC cross-check did not settle within its tolerance: its leg is not a value to
+        # read (the headline is rolling intrinsic either way), and the response says so.
+        warnings.append("LSMC_NOT_CONVERGED")
+    return _envelope(result.as_dict(), warnings=tuple(warnings))
 
 
 @router.post("/nomination-window")
@@ -1639,6 +1656,8 @@ def _status_kind(solver_status: str) -> str:
         "optimal": StatusKind.SUCCESS.value,
         "feasible": StatusKind.PARTIAL.value,
         "infeasible": StatusKind.BLOCKED.value,
+        # Stopped at the solver's time limit: no plan returned, so nothing was decided.
+        "time_limit_reached": StatusKind.BLOCKED.value,
         "success": StatusKind.SUCCESS.value,
         "partial": StatusKind.PARTIAL.value,
         "blocked": StatusKind.BLOCKED.value,

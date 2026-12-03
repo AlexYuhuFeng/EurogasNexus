@@ -6,8 +6,12 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 #: ``infeasible``: the network cannot deliver the required volume at any price;
-#: ``uneconomic``: it can, but only at a loss, so the value-maximising plan leaves it unserved.
-OptimizationStatus = Literal["optimal", "feasible", "infeasible", "uneconomic"]
+#: ``uneconomic``: it can, but only at a loss, so the value-maximising plan leaves it unserved;
+#: ``time_limit_reached``: the solver stopped at its time limit before proving a plan optimal,
+#: and no plan is returned (not a statement that none exists).
+OptimizationStatus = Literal[
+    "optimal", "feasible", "infeasible", "uneconomic", "time_limit_reached"
+]
 
 
 @dataclass(frozen=True, slots=True)

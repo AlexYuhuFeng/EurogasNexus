@@ -24,16 +24,15 @@ from typing import Any
 
 from eurogas_nexus.domain.market.products import ProductCodeError, resolve_product
 from eurogas_nexus.domain.market.units import HUB_NATIVE_PRICE_UNIT
-from eurogas_nexus.domain.ontology.markets import find_market
+from eurogas_nexus.domain.ontology.markets import european_gas_hubs, find_market
 
 #: Product kinds in the order the picker shows them (level 2).
 PRODUCT_KINDS: tuple[str, ...] = ("spot", "rolling", "month", "quarter", "season", "year", "other")
 #: Source classes from weakest to strongest.
 SOURCE_CLASSES: tuple[str, ...] = ("simulated", "indicative", "sourced")
-#: Hubs in the order a NW European desk scans them; any other hub follows alphabetically.
-HUB_ORDER: tuple[str, ...] = (
-    "TTF", "NBP", "THE", "PEG", "ZTP", "PSV", "CEGH", "PVB", "ETF", "HH", "JKM",
-)
+#: Hubs in the order a NW European desk scans them: the registry's active European gas hubs,
+#: in its order, then the two global benchmarks; any other hub follows alphabetically.
+HUB_ORDER: tuple[str, ...] = (*european_gas_hubs(), "HH", "JKM")
 #: Fewer observations than this and the instrument is shown greyed with its count (D.2).
 THIN_SERIES_DAYS = 30
 

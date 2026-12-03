@@ -414,7 +414,7 @@ def since(results: dict, raws: dict, start: date) -> tuple[list, list]:
                                                               1.0)))
 
     for hub in (raws.get("prices") or {}).get("hubs") or []:
-        if hub["hub"] in {"TTF", "NBP"}:
+        if hub["hub"] in {"TTF", "NBP"}:  # the two benchmarks (derive.BENCHMARKS), not a hub list
             add(f"price.{hub['hub']}", "prices", f"{hub['hub']} {hub['product']}",
                 hub["series"], hub["unit"], hub.get("simulated"), hub.get("state", "current"))
     landings = raws.get("pipeline_supply") or {}
