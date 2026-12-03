@@ -118,6 +118,10 @@ MACHINE_SURFACE: dict[str, str] = {
     "/api/weather/hdd-cdd": "weather bench (SDK)",
     "/api/weather/observations": "weather bench (SDK)",
     "/api/weather/stations": "weather station reference read (SDK)",
+    "/api/desk/beach/operations": (
+        "beach delivery's Operations read (SDK fetch_beach_operations); the Operations screen "
+        "is the client session's package"
+    ),
 }
 
 #: The surface gap `W0-03` D8 records: engines a desk decision needs, reachable only from the SDK.
@@ -217,6 +221,46 @@ DELIBERATE: dict[str, str] = {
     ),
     "/api/optimization/storage-extrinsic": (
         "Wave 11 Rolling Intrinsic + LSMC storage extrinsic valuation API; web panel later"
+    ),
+    # Beach-delivered gas: backend first; the desk's screens for it are client work.
+    "/api/desk/beach/templates": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/contracts": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/performance": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/benchmarks": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/benchmarks/import": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/capacity": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/cost": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/pass-back": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/balance": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/nominations": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/allocations": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/instructions": (
+        "beach delivery backend first; its screens are the client session's package"
+    ),
+    "/api/desk/beach/{contract_id}/capacity/{booking_id}/confirm": (
+        "beach delivery backend first; its screens are the client session's package"
     ),
 }
 
