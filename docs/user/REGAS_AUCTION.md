@@ -344,7 +344,10 @@ These figures are the hand-worked examples in `tests/unit/test_regas_auction.py`
 
 The auction close and the cargo offer's expiry raise the existing alerts (to the trader, book
 scoped) 120 minutes ahead (warning) and 30 minutes ahead (critical), and appear in Desk → Board's
-events list and calendar. A case whose offer lapses before the auction closes says so.
+events list and calendar. A case whose offer lapses before the auction closes says so. On the
+case, both deadlines are shown in the zone the auction is stated in, the zone named by the
+event's own date (GMT or BST for a UK window, CET or CEST for a continental one), with the UTC
+instant on hover and the countdowns beside them.
 
 ## The desk's own definitions
 
