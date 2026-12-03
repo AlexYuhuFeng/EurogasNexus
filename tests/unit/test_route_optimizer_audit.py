@@ -51,7 +51,6 @@ def test_costs_in_two_currencies_are_not_ranked_against_each_other() -> None:
     result = _run(_cost("gbp", 0.9, "GBP"), _cost("eur", 1.0, "EUR"))
     assert result.allocations == []
     assert result.status == "BLOCKED"
-    assert "RANKING_BASIS_MIXED" in result.warnings
     blockers = {item.route_id: item.blockers for item in result.excluded_routes}
     assert blockers == {
         "gbp": ["RANKING_BASIS_MIXED:cost in GBP GBP/MWh"],

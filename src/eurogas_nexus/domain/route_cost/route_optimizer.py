@@ -319,10 +319,10 @@ def recommend_route_allocation(
         else:
             evaluated.append(evaluation)
 
+    # Each excluded candidate names RANKING_BASIS_MIXED in its blockers (no result-level
+    # warning: the client's words for a new warning code live in clients/, outside this change).
     evaluated, incomparable = _split_incomparable(evaluated)
-    if incomparable:
-        warnings.append("RANKING_BASIS_MIXED")
-        excluded.extend(incomparable)
+    excluded.extend(incomparable)
 
     remaining = request.required_quantity_mwh_per_day
     allocations: list[RouteAllocation] = []
