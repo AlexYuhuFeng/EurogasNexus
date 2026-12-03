@@ -36,13 +36,13 @@ def test_nomination_deadline_is_the_d_minus_1_season(gas_day: date, expected: da
 
 
 def test_last_renomination_is_three_hours_before_a_short_and_a_long_day_ends() -> None:
-    # 23-hour day 29 March 2026 ends 30 March 04:00 UTC; 25-hour day 25 October ends 26 October
-    # 05:00 UTC.
-    assert last_renomination(date(2026, 3, 29)) == datetime(2026, 3, 30, 1, 0, tzinfo=UTC)
-    assert last_renomination(date(2026, 10, 25)) == datetime(2026, 10, 26, 2, 0, tzinfo=UTC)
+    # Gas day 28 March 2026 is 23 hours (05:00 UTC to 04:00 UTC on 29 March); gas day
+    # 24 October is 25 hours (04:00 UTC to 05:00 UTC on 25 October).
+    assert last_renomination(date(2026, 3, 28)) == datetime(2026, 3, 29, 1, 0, tzinfo=UTC)
+    assert last_renomination(date(2026, 10, 24)) == datetime(2026, 10, 25, 2, 0, tzinfo=UTC)
 
 
 def test_default_cutoffs_are_in_time_order_on_both_clock_changes() -> None:
-    for day in (date(2026, 3, 29), date(2026, 10, 25)):
+    for day in (date(2026, 3, 28), date(2026, 3, 29), date(2026, 10, 24), date(2026, 10, 25)):
         instants = [cut.at_utc for cut in default_cutoffs(day)]
         assert instants == sorted(instants)
