@@ -2869,11 +2869,23 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
             asset_eic=f"DEMO-{message_id}", asset_type="production", balancing_zone=zone,
             direction="entry", unit="mcm/d", technical_capacity=technical,
             available_capacity=technical - unavailable, unavailable_capacity=unavailable,
-            unavailable_mcm_d=unavailable, unavailable_gwh_d=round(unavailable * 10.83, 1),
-            reason=reason, market_participant="Field operator", remarks="Operator message.",
+            **_outage_daily(unavailable), reason=reason, market_participant="Field operator",
+            remarks="Operator message.",
             source_system="DEMO", source_reference="demo:umm", ingested_at_utc=now,
         ))
     return rows
+
+
+def _outage_daily(unavailable_mcm_d: float) -> dict[str, float | None]:
+    """A demo message's daily figures as the product converts any message
+    (``remit_umm.daily_figure``): stated in mcm/d, it has no GWh/d figure, since the
+    product assumes no calorific value (acceptance 2026-12-03: the seed stored 52 mcm/d beside
+    563 GWh/d at its own 10.83, which the alert showed as if published)."""
+
+    from eurogas_nexus.domain.observations.remit_umm import daily_figure
+
+    figure = daily_figure("mcm/d", unavailable_mcm_d)
+    return {"unavailable_mcm_d": figure.mcm_d, "unavailable_gwh_d": figure.gwh_d}
 
 
 def _roll_vessels(session, now: datetime) -> int:
@@ -2943,8 +2955,7 @@ def _roll_outages(session, now: datetime) -> int:
         balancing_zone=latest.balancing_zone, direction=latest.direction, unit=latest.unit,
         technical_capacity=latest.technical_capacity,
         available_capacity=latest.technical_capacity - unavailable,
-        unavailable_capacity=unavailable, unavailable_mcm_d=unavailable,
-        unavailable_gwh_d=round(unavailable * 10.83, 1), reason=latest.reason,
+        unavailable_capacity=unavailable, **_outage_daily(unavailable), reason=latest.reason,
         market_participant=latest.market_participant,
         remarks="Operator message, revised.", source_system="DEMO",
         source_reference="demo:umm", ingested_at_utc=now,

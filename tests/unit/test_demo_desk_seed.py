@@ -964,3 +964,17 @@ def test_the_eu_storage_total_is_the_sum_of_its_parts(session):
     listed_fill = 100 * stock / capacity
     assert rest_fill == pytest.approx(listed_fill + seed.EU_REST_FILL_PREMIUM_PCT, abs=0.01)
     assert eu.fill_pct < max(row.fill_pct for row in newest.values()) + 10
+
+
+def test_a_demo_outage_stated_in_mcm_carries_no_invented_energy_figure():
+    # Acceptance 2026-12-03, finding 5d: the Haldor message read 552 GWh/d in the alert and
+    # 51-52 mcm/d in the drawer. The operator states mcm/d, which is exact; the GWh/d came
+    # from the seed's own calorific value. The product converts no message across volume
+    # and energy (``remit_umm.daily_figure``), so the seed does not either.
+    seed = _load()
+    rows = seed._demo_outages(datetime(2026, 12, 3, 9, tzinfo=UTC))
+    assert rows
+    for row in rows:
+        assert row.unit == "mcm/d"
+        assert row.unavailable_mcm_d == row.unavailable_capacity
+        assert row.unavailable_gwh_d is None
