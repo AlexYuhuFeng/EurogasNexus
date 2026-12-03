@@ -28,6 +28,7 @@ from sqlalchemy import func
 
 from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
 from eurogas_nexus.domain.market.products import resolve_product
+from eurogas_nexus.domain.ontology.provenance import is_simulated
 
 PRODUCTS = (("within_day", "within-day"), ("day_ahead", "day-ahead"))
 QUOTE_MAX_AGE = timedelta(hours=6)
@@ -217,7 +218,7 @@ def prompt_market(session, who: Any, hub: str, *, now: datetime | None = None,
                 "side": "buy" if sign > 0 else "sell", "price": float(order.price),
                 "mwh": qty, "traded_at_utc": traded_at.isoformat(), "vs_vwap": None,
                 "vs_settlement": None, "vs_decision_mid": None, "slippage_vs_touch": None,
-                "pnl": None, "simulated": str(order.source_system).endswith("_Sim"),
+                "pnl": None, "simulated": is_simulated(order.source_system),
             })
             continue
         decision_mid = None if at is None or at.bid_price is None or at.ask_price is None else (
