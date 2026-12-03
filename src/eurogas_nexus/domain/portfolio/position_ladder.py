@@ -274,6 +274,7 @@ class LadderResult:
                 # neither is zero risk.
                 "gross_tenor_mwh": round(sum(abs(r.price_exposure_mwh) for r in self.rows), 1),
             },
+            "columns": {key: dict(value) for key, value in LADDER_COLUMNS.items()},
             "tenor_exposure": tenor_exposure(self.rows),
             "offsetting_hubs": list(self.offsetting_hubs),
             "scenario": self.scenario,
@@ -302,6 +303,44 @@ class LadderResult:
             "warnings": list(self.warnings),
             "notes": [dict(item) for item in self.notes],
         }
+
+
+#: What each quantity column of a ladder row (and of ``totals``) is: its unit and basis, so a
+#: reader labels it and never adds two columns of different bases. Every column is energy in
+#: MWh over the row's delivery month (the part of it inside the horizon): not MWh/d, not
+#: therms. The identities hold row by row and in the totals:
+#: ``net_mwh = physical_mwh + financial_mwh`` and
+#: ``price_exposure_mwh = physical_mwh + index_mwh + financial_mwh``. A screen that shows
+#: physical and financial beside a "net" shows ``net_mwh``; ``price_exposure_mwh`` is the
+#: flat-price exposure (index-priced physical volume taken out) and is labelled so.
+LADDER_COLUMNS: dict[str, dict[str, str]] = {
+    "physical_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "physical volume delivered at the hub in the month (contracts, cargo "
+                 "send-out); long positive",
+    },
+    "financial_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "financial trades (futures, forwards, swaps) for the month; bought positive",
+    },
+    "index_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "flat-price exposure index-priced physical contracts hand to this hub's "
+                 "index (opposite sign to their volume)",
+    },
+    "net_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "net volume: physical_mwh + financial_mwh",
+    },
+    "physical_price_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "physical flat-price exposure: physical_mwh + index_mwh",
+    },
+    "price_exposure_mwh": {
+        "unit": "MWh", "per": "delivery month",
+        "basis": "net flat-price exposure: physical_mwh + index_mwh + financial_mwh",
+    },
+}
 
 
 #: The ladder's default horizon, in months counting the current one; Today's book reads it.
