@@ -27,6 +27,7 @@ from eurogas_nexus.application.position_inputs import is_simulated_marks_warning
 from eurogas_nexus.application.reports import commentary as rules
 from eurogas_nexus.application.reports.catalogue import SECTION_BY_KEY, ReportPlan
 from eurogas_nexus.application.reports.lang import T, zh
+from eurogas_nexus.application.surveillance import NORWAY_LANDING_HUBS
 from eurogas_nexus.domain.ontology.markets import (
     Commodity,
     Region,
@@ -1520,8 +1521,9 @@ def book_contracts(ctx: Ctx) -> SectionResult:
 #: Hubs a balancing zone's outage touches first: a country's own hub, from the registry
 #: (``domain/ontology/markets.py``), and Norway, which lands into four markets.
 ZONE_HUBS = {
-    # Deliberately not the registry: Norway has no hub; these are the markets its gas lands in.
-    "NO": ("NBP", "TTF", "THE", "ZTP"), "NORWAY": ("NBP", "TTF", "THE", "ZTP"),
+    # Norway has no hub: the markets its gas lands in, as surveillance has them (with PEG,
+    # where Franpipe lands at Dunkerque, a terminal LANDING_TERMINALS already names).
+    "NO": NORWAY_LANDING_HUBS, "NORWAY": NORWAY_LANDING_HUBS,
     "UK": ("NBP",),
     **{m.country: (m.code,)
        for m in markets(commodity=Commodity.NATURAL_GAS, region=Region.EUROPE)},

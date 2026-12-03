@@ -24,6 +24,7 @@ from eurogas_nexus.application.reports import facts as F
 from eurogas_nexus.application.reports.commentary import _sim, lose_sentence, number
 from eurogas_nexus.application.reports.commentary import day as fday
 from eurogas_nexus.application.reports.lang import T, country, zh
+from eurogas_nexus.domain.ontology.markets import european_gas_hubs
 
 
 def _move(change: float | None, unit: str, digits: int | None = None) -> str:
@@ -177,9 +178,10 @@ def derive_prices(result, ctx) -> None:
     # A spread only between hubs quoted in the same unit (no silent conversion).
     eur = {h["hub"]: h for h in hubs if h["unit"] == "EUR/MWh"}
     if "TTF" in eur:
-        # Not the registry: the hubs whose spread to TTF the report states, in this order.
-        # CEGH and PVB, also quoted in EUR/MWh, are not among them; no reason is recorded.
-        for other in ("THE", "PEG", "ZTP", "PSV", "ETF"):
+        # One spread to TTF: the first active hub, in registry order, with an EUR/MWh close
+        # on TTF's close day. The order is the old hand list's (THE, PEG, ZTP, PSV, ETF), which
+        # left out CEGH and PVB with no reason recorded (engine review 2026-12-03).
+        for other in (h for h in european_gas_hubs() if h != "TTF"):
             if other in eur and eur[other]["close_day"] == eur["TTF"]["close_day"]:
                 spread = eur[other]["close"] - eur["TTF"]["close"]
                 sim = eur[other]["simulated"] or eur["TTF"]["simulated"]
