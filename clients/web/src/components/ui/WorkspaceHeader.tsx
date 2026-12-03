@@ -29,6 +29,18 @@ interface WorkspaceHeaderProps<T extends string> {
    */
   titleLevel?: 1 | 2;
   onActivate: (id: T) => void;
+  /**
+   * A parked screen (no tab of its own, web client design): the way back to its area, drawn
+   * before the title in place of the tab row.
+   */
+  back?: { label: string; onBack: () => void } | null;
+  /** The purpose on the title's line (the design's page head: "Opportunities  Everything …"). */
+  inlinePurpose?: boolean;
+  /**
+   * "Read-only for your role", said once at the top of the page for a role the server lets read
+   * but not write here (review round 3, B12); null for a role that writes.
+   */
+  readOnlyNote?: string | null;
 }
 
 export function WorkspaceHeader<T extends string>({
@@ -44,7 +56,12 @@ export function WorkspaceHeader<T extends string>({
   subnav,
   titleLevel = 1,
   onActivate,
+  back = null,
+  inlinePurpose = false,
+  readOnlyNote = null,
 }: WorkspaceHeaderProps<T>) {
+  // One tab is no choice: an area with a single screen shows no tab row (at most two levels).
+  const showTabs = !back && tabs.length > 1;
   // The tab row holds tabs only (UX_REFERENCE rule 26): a page's actions live in the page,
   // beside what they act on, so every page's tab bar looks the same.
   if (titleLevel === 2) {
@@ -54,7 +71,7 @@ export function WorkspaceHeader<T extends string>({
     return (
       <header className="workspace-page-header workspace-subheader">
         <h2 className="visually-hidden">{title}</h2>
-        <WorkspaceTabs
+        {showTabs && <WorkspaceTabs
           idPrefix={idPrefix}
           label={tabLabel}
           tabs={tabs}
@@ -62,7 +79,7 @@ export function WorkspaceHeader<T extends string>({
           panelId={panelId}
           className={tabsClassName}
           onActivate={onActivate}
-        />
+        />}
       </header>
     );
   }
@@ -76,27 +93,36 @@ export function WorkspaceHeader<T extends string>({
 
   return (
     <>
-    <header className="workspace-page-header">
+    <header className={inlinePurpose ? "workspace-page-header nx-page-head" : "workspace-page-header"}>
       {/* One 40 px row (UX-04): the title on the left, the task tabs and the primary action on
           the right. The active task is the selected tab, so the eyebrow that repeated it is read
           by screen readers only. */}
       <div className="workspace-page-heading">
+        {back ? (
+          <button type="button" className="nx-back" onClick={back.onBack} data-back-to={back.label}>
+            <span aria-hidden="true">←</span> {back.label}
+          </button>
+        ) : null}
         <span className="eyebrow visually-hidden">{taskLabel}</span>
         {heading}
+        {inlinePurpose && purpose ? <p className="nx-page-purpose">{purpose}</p> : null}
+        {readOnlyNote ? <span className="nx-read-only" data-read-only-role="">{readOnlyNote}</span> : null}
       </div>
-      <div className="workspace-page-header-actions">
-        <WorkspaceTabs
-          idPrefix={idPrefix}
-          label={tabLabel}
-          tabs={tabs}
-          activeId={activeId}
-          panelId={panelId}
-          className={tabsClassName}
-          onActivate={onActivate}
-        />
-      </div>
+      {showTabs ? (
+        <div className="workspace-page-header-actions">
+          <WorkspaceTabs
+            idPrefix={idPrefix}
+            label={tabLabel}
+            tabs={tabs}
+            activeId={activeId}
+            panelId={panelId}
+            className={tabsClassName}
+            onActivate={onActivate}
+          />
+        </div>
+      ) : null}
     </header>
-    {subnav ? (
+    {inlinePurpose ? null : subnav ? (
       <div className="workspace-page-intro-row">
         <PageIntro purpose={purpose} id={activeId} />
         <div className="workspace-page-subnav">{subnav}</div>

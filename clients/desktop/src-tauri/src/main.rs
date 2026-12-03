@@ -309,10 +309,11 @@ fn main() {
                     // Command ids only, never data: the Web workspace runs the matching
                     // palette command and checks the person's permission (UX R7).
                     "palette.toggle"
-                    | "navigate.mode.desk"
-                    | "navigate.mode.deals"
+                    | "navigate.mode.opportunities"
+                    | "navigate.mode.operations"
                     | "navigate.mode.book"
-                    | "navigate.mode.research"
+                    | "navigate.mode.contracts"
+                    | "navigate.mode.analysis"
                     | "navigate.page.settings"
                     | "navigate.primary.system"
                     | "navigate.primary.administration" => {
@@ -328,23 +329,26 @@ fn main() {
                 .expect("main window is configured");
             // Native window commands work even when the API is unavailable.
             // Navigation remains a permission-checked command in the shared client.
-            // The four working modes (app/navigation/modeNavigation.ts) with the Web
+            // The three areas and the two secondary pages (app/navigation/modeNavigation.ts) with the Web
             // workspace's own shortcuts (WORKSTATION_SHORTCUTS in app/host/workstation.ts),
             // then the utilities and Settings on the platform's Ctrl/Cmd+, (UX R7).
             let search = MenuItemBuilder::with_id("palette.toggle", "Search…")
                 .accelerator("CmdOrCtrl+K")
                 .build(app)?;
-            let desk = MenuItemBuilder::with_id("navigate.mode.desk", "Desk")
+            let opportunities = MenuItemBuilder::with_id("navigate.mode.opportunities", "Opportunities")
                 .accelerator("CmdOrCtrl+Shift+1")
                 .build(app)?;
-            let deals = MenuItemBuilder::with_id("navigate.mode.deals", "Deals")
+            let operations = MenuItemBuilder::with_id("navigate.mode.operations", "Operations")
                 .accelerator("CmdOrCtrl+Shift+2")
                 .build(app)?;
             let book = MenuItemBuilder::with_id("navigate.mode.book", "Book")
                 .accelerator("CmdOrCtrl+Shift+3")
                 .build(app)?;
-            let research = MenuItemBuilder::with_id("navigate.mode.research", "Research")
+            let contracts = MenuItemBuilder::with_id("navigate.mode.contracts", "Contracts")
                 .accelerator("CmdOrCtrl+Shift+4")
+                .build(app)?;
+            let analysis = MenuItemBuilder::with_id("navigate.mode.analysis", "Analysis")
+                .accelerator("CmdOrCtrl+Shift+5")
                 .build(app)?;
             let settings = MenuItemBuilder::with_id("navigate.page.settings", "Settings…")
                 .accelerator("CmdOrCtrl+Comma")
@@ -352,10 +356,12 @@ fn main() {
             let workspace_menu = SubmenuBuilder::new(app, "Workspace")
                 .item(&search)
                 .separator()
-                .item(&desk)
-                .item(&deals)
+                .item(&opportunities)
+                .item(&operations)
                 .item(&book)
-                .item(&research)
+                .separator()
+                .item(&contracts)
+                .item(&analysis)
                 .separator()
                 .text("navigate.primary.system", "Help & Settings")
                 .text("navigate.primary.administration", "Admin")

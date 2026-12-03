@@ -85,6 +85,12 @@ export interface StripTodayFacts {
   /** Hubs where the book has a position (the zone match for outages). */
   bookHubs: string[];
   limitCounts: { breach: number; watch: number } | null;
+  /**
+   * The tightest limit as Today reads it now (review round 3, A5): the strip states this
+   * percentage for the same line, so strip, desk line and Limits agree; an alert's evidence is
+   * the figure when it fired.
+   */
+  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number } | null;
   /** Day P&L change summed over hubs, when every hub has one in the same unit. */
   dayPnl: { value: number; unit: string } | null;
   simulated: boolean;
@@ -540,12 +546,13 @@ function qualifyOutages(inputs: SituationInputs, context: SituationContext, focu
 
 /* ------------------------------------------------------------------ limits and credit */
 
-function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boolean, becameMs: number): SituationItem {
+function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boolean, becameMs: number, live: StripTodayFacts["tightestLimit"] = null): SituationItem {
   const facts = evidence(alert);
   const credit = alert.alert_type === "credit";
   const name = String((credit ? facts.counterparty : facts.name || facts.trader) ?? "");
   const status = String(facts.status ?? alert.severity);
-  const used = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
+  const fired = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
+  const used = live && live.kind === (credit ? "credit" : "mandate") && live.name === name ? live.pct : fired;
   const books = stringList(facts.book_ids);
   const id = credit ? String(facts.counterparty_id ?? alert.entity_id) : String(facts.mandate_id ?? alert.entity_id);
   // A mandate is breached by a rule (a hub, a tenor, a product), not only by size: say which,
@@ -601,8 +608,11 @@ function qualifyLimits(inputs: SituationInputs, context: SituationContext): Situ
     const touchesBook = books === null ? true : itemBooks.some((book) => books.has(book.toUpperCase()));
     let rule: AudienceRule | null = null;
     if (audience === "trader") {
+      // Breaches are desk-wide, not per person (design amendment 5): a two-person desk sees
+      // each other's mandate breach. A credit line still needs to touch the book.
       if (breach && ownMandate) rule = "own_mandate";
-      else if (breach && alert.alert_type === "credit" && touchesBook) rule = "credit_line";
+      else if (breach && alert.alert_type === "credit") rule = touchesBook ? "credit_line" : null;
+      else if (breach) rule = "limit_breach";
     } else if (audience === "risk") {
       if (breach) rule = "limit_breach";
       else if (alert.alert_type === "credit" && status === "watch") rule = "credit_watch";
@@ -610,7 +620,7 @@ function qualifyLimits(inputs: SituationInputs, context: SituationContext): Situ
       if (breach) rule = "limit_breach";
     }
     if (!rule) continue;
-    items.push(limitItem(alert, rule, ownMandate || (books !== null && touchesBook), became));
+    items.push(limitItem(alert, rule, ownMandate || (books !== null && touchesBook), became, inputs.today?.tightestLimit ?? null));
   }
   return items;
 }
@@ -788,7 +798,9 @@ function minutesUntil(ms: number): number {
 }
 
 function qualifyWindows(inputs: SituationInputs, context: SituationContext): SituationItem[] {
-  if (context.audience !== "operations") return [];
+  // Hard deadlines are desk-wide (design amendment 5): the trader and the desk head see a
+  // closing window as operations does.
+  if (!["operations", "trader", "desk_head"].includes(context.audience)) return [];
   const items: SituationItem[] = [];
   for (const window of inputs.windows ?? []) {
     const close = windowClose(window, context.nowMs);
@@ -1233,6 +1245,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
     (row) => (row.position_today?.value ?? 0) !== 0 || (row.position_front_month?.value ?? 0) !== 0 || row.net_open_mwh !== 0,
   );
   const counts = keyFigures?.tightest_limit?.counts;
+  const tightest = keyFigures?.tightest_limit ?? null;
   const pnl = hubs.map((row) => row.day_pnl_change).filter((figure): figure is Extract<typeof figure, { value: number | null }> => "value" in figure);
   const units = new Set(pnl.map((figure) => figure.unit));
   const dayPnl =
@@ -1242,6 +1255,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
   return {
     bookHubs: hubs.map((row) => row.hub.toUpperCase()),
     limitCounts: counts ? { breach: counts.breach, watch: counts.watch } : null,
+    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct } : null,
     dayPnl,
     simulated: Boolean(today.simulated),
   };
@@ -1268,4 +1282,22 @@ export function canAcknowledgeAlerts(user: CurrentUserDTO | null | undefined): b
   if (!commercial) return false;
   const roles = user.roles?.length ? user.roles : [user.role];
   return roles.some((role) => (ROLE_RANK[String(role).toUpperCase()] ?? -1) >= ROLE_RANK.RESEARCHER);
+}
+
+/** Two hard deadlines inside this many minutes are both shown on the strip's one line. */
+export const STRIP_PAIR_MINUTES = 90;
+
+/**
+ * What the strip's line shows (design amendment 4): the top item, and a second one too when the
+ * top two are both hard deadlines falling within 90 minutes of now.
+ */
+export function stripLineItems(items: readonly SituationItem[], nowMs: number): SituationItem[] {
+  const [first, second] = items;
+  if (!first) return [];
+  const soon = (item: SituationItem | undefined) => {
+    if (!item || item.kind !== "deadline") return false;
+    const close = Date.parse(item.urgentUntil);
+    return Number.isFinite(close) && close >= nowMs && close - nowMs <= STRIP_PAIR_MINUTES * 60_000;
+  };
+  return soon(first) && soon(second) ? [first, second!] : [first];
 }

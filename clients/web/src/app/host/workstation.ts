@@ -34,6 +34,7 @@ import {
 } from "../../workspaceNavigation.ts";
 import type { PrimaryWorkspaceId } from "../navigation/productNavigation.ts";
 import type { HostCapabilityName } from "./hostCapabilities.ts";
+import { GO_TO_SHORTCUTS, NAVIGATION_SHORTCUT_COMMANDS } from "../navigation/modeNavigation.ts";
 
 /** Every workspace profile the workstation may open. */
 export const WORKSTATION_PROFILE_IDS = [
@@ -425,13 +426,14 @@ export function buildDeepLink(
 /** Canonical workstation shortcuts. One binding, one scope, one command. */
 export const WORKSTATION_SHORTCUTS = [
   { id: "command-palette", binding: "Ctrl+K", scope: "shell", commandId: "palette.toggle" },
-  // The four working modes (WF-05), then the two utilities.
-  { id: "workspace-desk", binding: "Ctrl+Shift+1", scope: "shell", commandId: "navigate.mode.desk" },
-  { id: "workspace-deals", binding: "Ctrl+Shift+2", scope: "shell", commandId: "navigate.mode.deals" },
+  // The three areas, then the two secondary pages and Settings (web client design). The bare
+  // keys 1, 2, 3 and G then C, A, S, H do the same in the browser (`bareShortcutCommand`).
+  { id: "workspace-opportunities", binding: "Ctrl+Shift+1", scope: "shell", commandId: "navigate.mode.opportunities" },
+  { id: "workspace-operations", binding: "Ctrl+Shift+2", scope: "shell", commandId: "navigate.mode.operations" },
   { id: "workspace-book", binding: "Ctrl+Shift+3", scope: "shell", commandId: "navigate.mode.book" },
-  { id: "workspace-research", binding: "Ctrl+Shift+4", scope: "shell", commandId: "navigate.mode.research" },
-  { id: "workspace-system", binding: "Ctrl+Shift+5", scope: "shell", commandId: "navigate.primary.system" },
-  { id: "workspace-administration", binding: "Ctrl+Shift+6", scope: "shell", commandId: "navigate.primary.administration" },
+  { id: "workspace-contracts", binding: "Ctrl+Shift+4", scope: "shell", commandId: "navigate.mode.contracts" },
+  { id: "workspace-analysis", binding: "Ctrl+Shift+5", scope: "shell", commandId: "navigate.mode.analysis" },
+  { id: "workspace-settings", binding: "Ctrl+Shift+6", scope: "shell", commandId: "navigate.page.settings" },
   { id: "inspector-close", binding: "Escape", scope: "inspector", commandId: "inspector.close" },
   { id: "inspector-back", binding: "Alt+ArrowLeft", scope: "inspector", commandId: "inspector.back" },
   { id: "profile-next-window", binding: "Ctrl+Alt+ArrowRight", scope: "shell", commandId: "window.focus-next" },
@@ -439,6 +441,46 @@ export const WORKSTATION_SHORTCUTS = [
 ] as const;
 
 export type WorkstationShortcut = (typeof WORKSTATION_SHORTCUTS)[number];
+
+/**
+ * The browser's bare keys, by command: 1, 2 and 3, and G then a letter (`bareShortcutCommand`),
+ * derived from the same tables the key handler reads so the list never drifts from it.
+ */
+export const BARE_SHORTCUT_BINDINGS: Readonly<Record<string, string>> = Object.fromEntries([
+  ...NAVIGATION_SHORTCUT_COMMANDS.slice(0, 3).map((commandId, index) => [commandId, String(index + 1)]),
+  ...Object.entries(GO_TO_SHORTCUTS).map(([letter, commandId]) => [commandId, `G ${letter.toUpperCase()}`]),
+]);
+
+/** Shortcuts that act inside one surface rather than on the shell. */
+export const SURFACE_SHORTCUTS = [
+  { id: "ladder-move", binding: "← ↑ → ↓", scope: "ladder" },
+  { id: "palette-close", binding: "Escape", scope: "palette" },
+  { id: "shortcuts-open", binding: "?", scope: "shell" },
+] as const;
+
+export interface ShortcutListRow {
+  id: string;
+  binding: string;
+  /** The bare key that does the same in the browser ("1", "G C"). */
+  also?: string;
+}
+
+/**
+ * Every row of the shortcut list (review item 11): the workstation bindings with their bare key,
+ * a row for a bare key that has no workstation binding (G then H, Help), and the surface keys.
+ * Each row's label is `shortcuts.<id>` in every language.
+ */
+export function shortcutListRows(): ShortcutListRow[] {
+  const covered = new Set<string>(WORKSTATION_SHORTCUTS.map((row) => row.commandId));
+  const rows: ShortcutListRow[] = WORKSTATION_SHORTCUTS.map((row) => {
+    const also = BARE_SHORTCUT_BINDINGS[row.commandId];
+    return also ? { id: row.id, binding: row.binding, also } : { id: row.id, binding: row.binding };
+  });
+  for (const [commandId, binding] of Object.entries(BARE_SHORTCUT_BINDINGS)) {
+    if (!covered.has(commandId)) rows.push({ id: `bare-${commandId.split(".").pop()}`, binding });
+  }
+  return [...rows, ...SURFACE_SHORTCUTS.map((row) => ({ id: row.id, binding: row.binding }))];
+}
 
 /** Bindings that collide inside one scope. Empty means the model is unambiguous. */
 export function shortcutConflicts(): string[] {

@@ -1,6 +1,6 @@
 /**
- * UX R7 (research/16B): the desktop shell's native menu names the product as it is now: the four
- * working modes with the Web workspace's own shortcuts, Search on Ctrl/Cmd+K and Settings… on
+ * UX R7 (research/16B): the desktop shell's native menu names the product as it is now: the three
+ * areas and the two secondary pages with the Web workspace's own shortcuts, Search on Ctrl/Cmd+K and Settings… on
  * Ctrl/Cmd+, . Every id the menu emits must be one the Web workspace can run, and every id the
  * menu builds must be one the event handler forwards.
  */
@@ -18,10 +18,10 @@ const texts = [...main.matchAll(/\.text\("([^"]+)", "([^"]+)"\)/g)].map((m) => m
 const forwardedBlock = main.slice(main.indexOf('"palette.toggle"\n'), main.indexOf('=> {\n                        let _ = window.emit("workstation-command"'));
 const forwarded = [...forwardedBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
-test("the menu offers the four modes, Search and Settings with their shortcuts", () => {
+test("the menu offers the three areas, the two secondary pages, Search and Settings with their shortcuts", () => {
   assert.deepEqual(built.get("palette.toggle"), { label: "Search…", accelerator: "CmdOrCtrl+K" });
   assert.deepEqual(built.get("navigate.page.settings"), { label: "Settings…", accelerator: "CmdOrCtrl+Comma" });
-  const modes = [["desk", "Desk"], ["deals", "Deals"], ["book", "Book"], ["research", "Research"]];
+  const modes = [["opportunities", "Opportunities"], ["operations", "Operations"], ["book", "Book"], ["contracts", "Contracts"], ["analysis", "Analysis"]];
   for (const [mode, label] of modes) {
     const item = built.get(`navigate.mode.${mode}`);
     assert.ok(item, `${mode} is in the menu`);

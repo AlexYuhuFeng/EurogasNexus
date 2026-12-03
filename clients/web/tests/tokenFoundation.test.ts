@@ -37,7 +37,7 @@ function resolveToken(value: string, depth = 0): string {
 
 test("the token file defines the approved scales", () => {
   const scale = {
-    "--ds-text-xs": "11px",
+    "--ds-text-xs": "12px",
     "--ds-text-sm": "12px",
     "--ds-text-base": "13px",
     "--ds-text-md": "15px",
@@ -73,7 +73,7 @@ test("the token file defines the approved scales", () => {
 
 test("legacy variable families resolve to steps of the scale", () => {
   const legacy = {
-    "--text-meta": "11px",
+    "--text-meta": "12px",
     "--text-body": "13px",
     "--text-control": "13px",
     "--text-panel-title": "15px",

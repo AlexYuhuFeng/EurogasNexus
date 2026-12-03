@@ -40,7 +40,9 @@ import {
 } from "./screenFreshness";
 
 export {
+  CLOCK_SKEW_BANNER_MS,
   CLOCK_SKEW_WARN_MS,
+  clockSkewLevel,
   clockSkewed,
   screenFreshnessOf,
   type ConnectionState,

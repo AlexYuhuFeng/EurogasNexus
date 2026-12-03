@@ -28,7 +28,7 @@
   --ds-numeric: tabular-nums;
 
   /* Six sizes, no fractions. Each has its own line height (Chinese adds 2 px, below). */
-  --ds-text-xs: 11px;   /* table headers, captions, units */
+  --ds-text-xs: 12px;   /* table headers, captions, units: nothing on screen is smaller */
   --ds-text-sm: 12px;   /* secondary text, dense cells */
   --ds-text-base: 13px; /* body and controls */
   --ds-text-md: 15px;   /* panel titles */
@@ -62,6 +62,17 @@
   --ds-chip: 20px;          /* badges and status chips: not controls */
   --ds-row: 32px;           /* table and list rows */
   --ds-row-header: 28px;    /* table header row */
+  /* The Opportunities price board and rows aligned with it only (12 px text; 15 contracts with
+     the book beside them). Everywhere else a row is --ds-row. */
+  --ds-row-board: 28px;
+  /* Table numerals: 14 px in Comfortable, 13 px in Compact (the default; data-density). */
+  --ds-text-table: 14px;
+  /* The top bar and the one-line strip under it: drawers and the alert panel open below them. */
+  --ds-topbar-height: 56px;
+  --ds-strip-height: 28px;
+  /* Drawers: non-modal, docked to the end under the top bar (640 px; 1280 px for the map). */
+  --ds-drawer-md: 640px;
+  --ds-drawer-lg: 1280px;
   --ds-icon: 16px;          /* the box an IconButton draws its icon in */
   /* Icons (Icon.tsx, Lucide): 12 px in status chips only, 16 px in controls, 20 px beside a
      heading; one stroke weight for every icon so mixed sources never show. */
@@ -384,6 +395,9 @@
 :root[data-density="compact"] {
   --ds-row: 28px;
   --ds-row-header: 24px;
+  /* The board row stays 24 px in Compact (design amendment 6). */
+  --ds-row-board: 24px;
+  --ds-text-table: 13px;
 }
 
 :root:lang(zh),

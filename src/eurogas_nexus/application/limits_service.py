@@ -8,7 +8,10 @@ sees every book. Nothing here depends on an HTTP request.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import contextlib
+from collections.abc import Callable, Iterator
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -74,8 +77,103 @@ class CreditInputs:
     estimate_label: str | None = None
 
 
+#: What kind of limit a row measures, one vocabulary for Limits, Today and the alerts
+#: (acceptance 2026-12-03: the banner said "credit", the alert "mandate"-like wording, the
+#: tester could not tell which limit was read). ``position_limit`` is reserved: no position
+#: limit is recorded apart from a mandate's size cap yet.
+LIMIT_KIND_CREDIT_LINE = "credit_line"
+LIMIT_KIND_MANDATE = "mandate"
+LIMIT_KIND_POSITION = "position_limit"
+#: Credit usage is valued at the settlement closes, never at a live tick: one figure per
+#: business day on every screen that reads it (Limits 118.3 %, the banner 121 % and the alert
+#: 119 % were the same line valued at three instants of the simulated feed).
+CREDIT_VALUED_AT = "settlement"
+
+
+#: One composed read's credit and mandate inputs, computed once (``shared_limit_reads``).
+_SHARED_READS: ContextVar[dict | None] = ContextVar("limits_shared_reads", default=None)
+
+
+@contextlib.contextmanager
+def shared_limit_reads() -> Iterator[None]:
+    """Within the block, credit inputs and mandate rows are computed once per caller and day.
+
+    Today read them seven times (its tightest limit, the discoveries twice, the book), each a
+    full position-ladder build: 4-5 s of its 6 s (2026-12-03 speed pass). Outside the block
+    every call computes, as before.
+    """
+
+    token = _SHARED_READS.set({})
+    try:
+        yield
+    finally:
+        _SHARED_READS.reset(token)
+
+
+def _who(caller: Caller) -> tuple:
+    principal = caller.principal
+    return (
+        getattr(principal, "principal_id", None),
+        getattr(principal, "role", None),
+        tuple(getattr(principal, "roles", ()) or ()),
+        tuple(getattr(principal, "data_scopes", ()) or ()),
+        getattr(principal, "auth_method", None),
+        id(principal) if getattr(principal, "principal_id", None) is None else None,
+    )
+
+
+def _shared(name: str, caller: Caller, today: date, compute: Callable[[], Any]) -> Any:
+    store = _SHARED_READS.get()
+    if store is None:
+        return compute()
+    key = (name, _who(caller), today)
+    if key not in store:
+        store[key] = compute()
+    return store[key]
+
+
+def settled_price_book(caller: Caller, today: date):
+    """The caller's price book without live ticks: settlements, derived months and firm marks.
+
+    ``None`` when no book can be opened (the curve marks then stand, as before).
+    """
+
+    from datetime import UTC, datetime, time
+
+    from eurogas_nexus.application.price_resolver import (
+        PriceBook,
+        current_price_book,
+        open_price_book,
+    )
+    from eurogas_nexus.core.config import demo_marks_allowed
+    from eurogas_nexus.domain.market.price_resolution import LIVE_TICK
+
+    book = current_price_book(caller.principal)
+    if book is None:
+        moment = datetime.now(UTC)
+        if today < moment.date():
+            moment = datetime.combine(today, time.max, tzinfo=UTC)
+        try:
+            book = open_price_book(None, caller, now=moment,
+                                   allow_simulated=demo_marks_allowed())
+        except Exception:  # noqa: BLE001 - the curve marks stand without the resolver
+            return None
+    return PriceBook(
+        now=book.now,
+        candidates=[item for item in book.candidates if item.kind != LIVE_TICK],
+        principal=book.principal,
+        allow_simulated=book.allow_simulated,
+        known_at=book.known_at,
+    )
+
+
 def credit_inputs(caller: Caller, today: date) -> CreditInputs:
     """The legs facing each counterparty with an approved credit line (one place builds them)."""
+
+    return _shared("credit_inputs", caller, today, lambda: _credit_inputs(caller, today))
+
+
+def _credit_inputs(caller: Caller, today: date) -> CreditInputs:
 
     from eurogas_nexus.application.position_inputs import ladder_inputs
     from eurogas_nexus.core.config import demo_marks_allowed
@@ -89,7 +187,8 @@ def credit_inputs(caller: Caller, today: date) -> CreditInputs:
         session.expunge_all()
     # Receivables look back before today, so read legs from the earliest look-back.
     lookback = max([line.receivable_days for line in lines] or [0])
-    inputs = ladder_inputs(caller, today, start - timedelta(days=lookback), end)
+    inputs = ladder_inputs(caller, today, start - timedelta(days=lookback), end,
+                           price_book=settled_price_book(caller, today))
     legs_by_ref = {leg.reference: leg for leg in inputs.legs}
     etrm_by_name: dict[str, list[str]] = {}
     captured = inputs.captured_counterparties
@@ -249,6 +348,8 @@ def credit_exposure_rows(caller: Caller, today: date) -> LimitRows:
         hubs = {leg.hub for leg in item.legs}
         day = marks_as_of(hubs, built.closes) if hubs else newest
         row.update(marks_freshness(day, today))
+        row["limit_kind"] = LIMIT_KIND_CREDIT_LINE
+        row["valued_at"] = CREDIT_VALUED_AT
         result.rows.append(row)
         result.books.append(item.books)
     return result
@@ -325,6 +426,15 @@ def books_elsewhere(records, record) -> frozenset[str]:
 def mandate_usage_rows(caller: Caller, today: date) -> LimitRows:
     """Each trader's open positions against their mandate: size, hubs, tenor and products."""
 
+    held = _shared("mandate_usage_rows", caller, today,
+                   lambda: _mandate_usage_rows(caller, today))
+    # Each reader gets its own rows to annotate.
+    return replace(held, rows=[dict(row) for row in held.rows], warnings=list(held.warnings),
+                   books=list(held.books))
+
+
+def _mandate_usage_rows(caller: Caller, today: date) -> LimitRows:
+
     from eurogas_nexus.application.position_inputs import ladder_inputs
     from eurogas_nexus.db.models import TraderMandateRecord
     from eurogas_nexus.db.session import get_session_factory
@@ -347,6 +457,7 @@ def mandate_usage_rows(caller: Caller, today: date) -> LimitRows:
             {
                 **mandate_usage(mandate, legs, today=today, books_elsewhere=elsewhere).as_row(),
                 **MANDATE_FRESHNESS,
+                "limit_kind": LIMIT_KIND_MANDATE,
             }
         )
         # A mandate on the trader's own account (no books) is head-office only when isolated.

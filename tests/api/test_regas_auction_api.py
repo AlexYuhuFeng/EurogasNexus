@@ -76,6 +76,11 @@ def _setup(tmp_path, monkeypatch):
     from eurogas_nexus.application import regas_auction as regas_service
 
     freeze_module_clock(monkeypatch, regas_service, NOW)
+    # The calendar route reads the clock itself; without this the stated close (2 Dec 2026)
+    # drops out of the calendar a day after it, and the test fails by the date it is run on.
+    from eurogas_nexus.api.routes.public import publications as publications_route
+
+    freeze_module_clock(monkeypatch, publications_route, NOW)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DEAL_FORMATS_DIR", raising=False)
@@ -378,3 +383,37 @@ def test_an_nbp_slot_reads_pence_per_therm_and_states_the_step():
     step = next(item for item in data["sensitivities"] if item["key"] == "price:NBP")
     assert step["per"] == "1 p/th"
     assert data["hedges"][0]["desk_unit"] == "th/d"
+
+
+def test_a_hand_price_far_from_the_live_one_is_said_in_the_answer():
+    # Acceptance 2026-12-03, finding 6: a case priced by hand at 30.60 EUR/MWh while the live
+    # TTF read 41.90 gave a bid level with nothing to say the price was off the market.
+    from eurogas_nexus.application.regas_auction import HAND_PRICE_FAR_PCT, answer
+
+    class Live(_Reader):
+        def price(self, hub, period, side="mid"):
+            return _Item("41.90", "indicative", f"{hub} {period.label} live")
+
+    near, _ = answer(None, None, {**_inputs(), "prices": {"TTF": {"all": {
+        "value": "41.00", "by": "trader.a", "at": NOW.isoformat()}}}}, now=NOW, reader=Live())
+    assert near["hand_price_far_from_live"] is False and near["hand_price_checks"]
+    far, _ = answer(None, None, {**_inputs(), "prices": {"TTF": {"all": {
+        "value": "30.60", "by": "trader.a", "at": NOW.isoformat()}}}}, now=NOW, reader=Live())
+    assert far["hand_price_far_from_live"] is True
+    check = far["hand_price_checks"][0]
+    assert (check["hand_per_mwh"], check["live_per_mwh"]) == ("30.6000", "41.9000")
+    assert Decimal(check["gap_pct"]) <= -HAND_PRICE_FAR_PCT
+    assert any("from the live price" in text for text in far["warnings"])
+
+
+def test_a_computed_line_shows_what_it_comes_to_not_zero():
+    # Acceptance 2026-12-03, finding 6: "Financing 0.000" beside a financing total.
+    from eurogas_nexus.application.regas_auction import answer
+
+    data, _ = answer(None, None, _inputs(), now=NOW, reader=_Reader())
+    lines = {line["key"]: line for line in data["cost_lines"]}
+    financing = next(line for line in lines.values() if line["basis"] == "financing")
+    assert financing["value_is"] == "computed_per_mwh"
+    assert Decimal(financing["value"]) > 0 and financing["value"] == financing["per_mwh"]
+    assert financing["computed_from"]["rate_pct"] and financing["computed_from"]["days_tied"]
+    assert data["break_even_slot_quoted"] is not None

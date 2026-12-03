@@ -160,3 +160,34 @@ def test_the_horizon_counts_whole_calendar_months_without_drift():
     # ``today + 32 x 36 days`` reached a 37th month; 36 months end in October 2029.
     assert ladder_horizon(date(2026, 11, 26), 36)[1] == date(2029, 10, 31)
     assert ladder_horizon(date(2026, 12, 31), 1)[1] == date(2026, 12, 31)
+
+
+def test_every_ladder_column_is_mwh_per_month_and_physical_plus_financial_is_net() -> None:
+    """Finding 4 (2026-12-03): Book showed physical 1,208,449 and financial -480,000 beside a
+    "net" of 574,000. All three are MWh over the delivery month; the 574,000 was
+    ``price_exposure_mwh`` (index-priced physical taken out), not ``net_mwh``. The payload
+    states each column's unit and basis, and the identities hold in one unit."""
+
+    jan = date(2027, 1, 1)
+    legs = [
+        PositionLeg("physical", "NBP", jan, date(2027, 1, 31), 34_000, price=30.0),
+        # Supply at NBP priced on the NBP index: volume, but no NBP flat-price exposure.
+        PositionLeg("physical", "NBP", jan, date(2027, 1, 31), 4_982.21, index_hub="NBP",
+                    index_differential=-0.5),
+        PositionLeg("financial", "NBP", jan, date(2027, 1, 31), -480_000 / 31, price=33.4),
+    ]
+    payload = ladder_report(legs, horizon_start=jan, horizon_end=date(2027, 1, 31)).as_dict()
+    columns = payload["columns"]
+    for key in ("physical_mwh", "financial_mwh", "index_mwh", "net_mwh",
+                "physical_price_mwh", "price_exposure_mwh"):
+        assert columns[key]["unit"] == "MWh" and columns[key]["per"] == "delivery month"
+    [row] = payload["rows"]
+    assert row["physical_mwh"] + row["financial_mwh"] == pytest.approx(row["net_mwh"], abs=0.2)
+    assert row["physical_mwh"] + row["index_mwh"] + row["financial_mwh"] == pytest.approx(
+        row["price_exposure_mwh"], abs=0.2)
+    assert row["physical_mwh"] == pytest.approx(1_208_448.5, abs=0.5)
+    assert row["net_mwh"] == pytest.approx(728_448.5, abs=0.5)
+    assert row["price_exposure_mwh"] == pytest.approx(574_000, abs=0.5)
+    totals = payload["totals"]
+    assert totals["physical_mwh"] + totals["financial_mwh"] == pytest.approx(
+        totals["net_mwh"], abs=0.2)

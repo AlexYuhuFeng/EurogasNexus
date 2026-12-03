@@ -1,8 +1,10 @@
+import { readOnlyForRole } from "@/stores/workspaceReadScope";
+import { useApiStore } from "@/stores/api";
 import { useModeHeader } from "@/app/navigation/useModeHeader";
 import { PRODUCT_MODES } from "@/app/navigation/modeNavigation";
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
 import { useEffect, useMemo, useState } from "react";
-import { Segmented, WorkspaceHeader } from "@/components/ui";
+import { WorkspaceHeader } from "@/components/ui";
 import { ReviewWorkspace } from "@/components/ReviewWorkspace";
 import { ReviewContextStrip } from "@/components/ReviewContextStrip";
 import type { AppController } from "@/app/hooks/useAppController";
@@ -152,30 +154,12 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
 
   // The tab row holds tabs only (UX_REFERENCE rule 26): assessing the nominations or the storage
   // dispatch is the Planning panels' own action, beside the inputs it reads.
-  const schedulingSubnav =
-    task === "nomination" || task === "dispatch" ? (
-      <Segmented
-        label={t("nav.mode.book.scheduling")}
-        className="planning-switch"
-        options={[
-          ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read")
-            ? [{ value: "delivery", label: t("nav.mode.book.delivery") }]
-            : []),
-          { value: "nomination", label: t("nav.mode.book.nominations") },
-          { value: "dispatch", label: t("nav.mode.book.storage") },
-        ]}
-        value={task}
-        onChange={(next) => {
-          if (next === "delivery") navigation.openWorkspace("contracts", "delivery");
-          else openTask(next as "nomination" | "dispatch");
-        }}
-      />
-    ) : undefined;
-
   return (
     <div className="commercial-workspace">
       <WorkspaceHeader
-        title={mode.title ?? t("nav.mode.deals")}
+        readOnlyNote={readOnlyForRole(useApiStore.getState().currentUser) ? t("role.read_only") : null}
+        title={mode.parked?.title ?? mode.title ?? t("nav.area.operations")}
+        back={mode.parked?.back ?? null}
         taskLabel={t(`decision.task.${task}`)}
         idPrefix={`${mode.modeId ?? "deals"}-task`}
         tabs={mode.tabs}
@@ -183,11 +167,10 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
         panelId="decision-task-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
-        subnav={schedulingSubnav}
         tabsClassName="commercial-task-tabs"
         onActivate={(id) => {
           // A task on this page switches in place; one on another page opens it.
-          const target = PRODUCT_MODES.flatMap((item) => item.tasks).find((item) => item.id === id && item.page === "scenario");
+          const target = PRODUCT_MODES.find((item) => item.id === mode.modeId)?.tasks.find((item) => item.id === id && item.page === "scenario");
           if (target?.pageTask) openTask(target.pageTask as DecisionTask);
           else mode.onActivate(id);
         }}

@@ -191,6 +191,7 @@ def build_today(
 ) -> dict[str, Any]:
     """The Today read for this caller. ``balance_reader`` returns the NW Europe balance."""
 
+    from eurogas_nexus.application.limits_service import shared_limit_reads
     from eurogas_nexus.application.price_resolver import shared_price_book
 
     now = now or datetime.now(UTC)
@@ -198,7 +199,7 @@ def build_today(
     # P-08: one price per hub and month for every figure on the page, the book's marks and
     # the risk reads inside it (credit lines, mandates), loaded once.
     price_book = _price_book(session, caller, now, read)
-    with shared_price_book(price_book):
+    with shared_price_book(price_book), shared_limit_reads():
         return _compose_today(session, caller, now, balance_reader, read, price_book)
 
 
@@ -600,6 +601,8 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
             unvalued_legs=row["unvalued_legs"],
             name=row["counterparty"],
             kind="credit",
+            limit_kind=row.get("limit_kind", "credit_line"),
+            valued_at=row.get("valued_at"),
             why={"subject": "credit", "id": row["counterparty_id"]},
             method=method_note(
                 "credit_exposure",
@@ -619,6 +622,7 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
             status=row["status"],
             name=row["name"],
             kind="mandate",
+            limit_kind=row.get("limit_kind", "mandate"),
             why={"subject": "mandate", "id": row["mandate_id"]},
             method=method_note("mandate_usage", inputs_as_of={"positions": today.isoformat()}),
         )
@@ -1479,12 +1483,13 @@ def _market(
     }
     return {
         "hubs": hubs,
-        "spreads": _spreads(caller, now, fronts, read),
+        "spreads": _spreads(caller, now, fronts, read, price_book),
         "series_days": MARKET_SERIES_DAYS,
     }
 
 
-def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[dict[str, Any]]:
+def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read,
+             price_book=None) -> list[dict[str, Any]]:
     """Front-month spreads against TTF in EUR/MWh, with the route cost beside them."""
 
     from eurogas_nexus.application.market_normalisation import (
@@ -1497,7 +1502,7 @@ def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[d
         load_tariff_rows,
         marginal_route_cost,
     )
-    from eurogas_nexus.application.spreads_board import spread_direction
+    from eurogas_nexus.application.spreads_board import locational_spread
     from eurogas_nexus.domain.market.fx_forward import Delivery
 
     today = now.date()
@@ -1530,15 +1535,21 @@ def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[d
             except Exception as exc:  # noqa: BLE001 - the spread says why it is missing
                 read.warnings.append(f"fx: not available ({exc.__class__.__name__})")
                 holdings = False
-        values = {}
+        values: dict[str, dict[str, Any]] = {}
         problem = None
         cause: dict[str, Any] = {}
-        for name, item in ((hub, leg), (reference, base)):
+
+        legs_by_name = {hub: leg, reference: base}
+
+        def to_eur(name: str, value: float, unit: str, item_of=legs_by_name,
+                   delivery=delivery, holdings=holdings, values=values) -> float | None:
+            nonlocal problem, cause
+            item = item_of[name]
             try:
                 if not holdings:
                     raise NormalisationError("not_convertible", "no FX held")
                 values[name] = normalise_value(
-                    float(item["value"]), item["unit"], "EUR/MWh", holdings=holdings,
+                    value, unit, "EUR/MWh", holdings=holdings,
                     as_of=date.fromisoformat(item["close_day"]), delivery=delivery,
                     simulated=bool(item["simulated"]),
                 )
@@ -1549,14 +1560,9 @@ def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[d
                 cause = {"cause": getattr(exc, "cause", None) or exc.code,
                          "params": {"hub": name, "unit": item["unit"],
                                     **getattr(exc, "params", {})}}
-                break
-        if problem:
-            out.append({"pair": label, "empty": {
-                **empty("not_convertible", problem, "Admin → Connectors: FX rates"), **cause}})
-            continue
-        spread = values[hub]["value"] - values[reference]["value"]
-        fx = values[hub]["normalisation"].get("fx") if isinstance(
-            values[hub].get("normalisation"), dict) else None
+                return None
+            return values[name]["value"]
+
         if tariffs is None:
             try:
                 tariffs = {"ANNUAL": load_tariff_rows()}
@@ -1574,20 +1580,43 @@ def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[d
                     held[product] = []
             return held[product]
 
-        # The route runs from the cheaper hub to the dearer one, the rule Research > Spreads
-        # uses, and the spread earns its absolute value less that cost (QA-R-06). The cost is
-        # the marginal one (quant review 3.7): the monthly capacity product for the front
-        # month, plus commodity charges and fuel gas; yearly capacity is sunk, shown beside.
-        start, end = spread_direction(spread, hub, reference)
-        marginal = marginal_route_cost(
-            start, end, delivery, rows_for, bookings=bookings, orders=orders,
-            gas_price=values[start]["value"],
+        priced: dict[str, Any] = {}
+
+        def route_cost(start: str, end: str, gas_price: float, delivery=delivery,
+                       priced=priced, bookings=bookings, orders=orders) -> float | None:
+            # The marginal cost (quant review 3.7): the monthly capacity product for the
+            # front month, plus commodity charges and fuel gas; yearly capacity is sunk.
+            marginal = marginal_route_cost(
+                start, end, delivery, rows_for, bookings=bookings, orders=orders,
+                gas_price=gas_price,
+            )
+            priced["marginal"] = marginal
+            return marginal.total if marginal.choice.chosen.currency == "EUR" else None
+
+        # The one spread service (``spreads_board.locational_spread``), the definition
+        # Research > Spreads and the opportunity scan's mid read: each leg the one price for
+        # the month now, the route from the cheaper hub to the dearer one (QA-R-06).
+        answer = locational_spread(
+            hub, reference, delivery,
+            legs={hub: {"value": leg["value"], "unit": leg["unit"]},
+                  reference: {"value": base["value"], "unit": base["unit"]}},
+            to_eur=to_eur, route_cost=route_cost, prices=price_book,
         )
+        if problem or answer["gross"] is None:
+            out.append({"pair": label, "empty": {
+                **empty("not_convertible", problem or answer.get("reason") or "not priced",
+                        "Admin → Connectors: FX rates"), **cause}})
+            continue
+        spread = answer["gross"]
+        fx = values[hub]["normalisation"].get("fx") if isinstance(
+            values.get(hub, {}).get("normalisation"), dict) else None
+        start, end = answer["from"], answer["to"]
+        marginal = priced["marginal"]
         route = marginal.choice.chosen
-        cost = marginal.total if route.currency == "EUR" else None
+        cost = answer["cost"]
         if cost is not None:
-            net = abs(spread) - cost
-            verdict = "in_the_money" if net > 0 else "out_of_the_money"
+            net = answer["net"]
+            verdict = answer["verdict"]
             route_view = {"value": round(cost, 3), "unit": "EUR/MWh", "verdict": verdict,
                           "from": start, "to": end, "net": round(net, 3),
                           "via": list(route.via), "input_class": route.input_class,
@@ -1612,6 +1641,8 @@ def _spreads(caller: Caller, now: datetime, fronts: dict, read: _Read) -> list[d
             product=leg["product"],
             fx=fx,
             route_cost=route_view,
+            sign=answer["sign"],
+            price_basis=answer["price_basis"],
         )))
     return out
 

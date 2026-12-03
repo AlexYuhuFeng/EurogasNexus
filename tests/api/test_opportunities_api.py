@@ -126,6 +126,13 @@ def test_the_opportunity_flow(tmp_path, monkeypatch) -> None:
         sizes = [float(m["volume"]["value"]) for m in members]
         assert sizes == sorted(sizes, reverse=True)  # largest first
         assert float(item["group"]["total_volume"]["value"]) == sum(sizes)
+        # The total says what it adds up over: the members' delivery periods, first to last
+        # (acceptance 2026-12-03: a 36-month hedge gap total was read as one month's).
+        over = item["group"]["total_volume"]["over"]
+        starts = sorted(m["period_start"] for m in members)
+        assert over["periods"] == len(members)
+        assert (over["first_period_start"], over["last_period_start"]) == (starts[0], starts[-1])
+        assert over["first_period"] and over["last_period"]
         assert item["subject"] and item["period_start"]
     assert full["simulated"] is False
     assert full["evaluation"]["trigger"] == "on_demand"

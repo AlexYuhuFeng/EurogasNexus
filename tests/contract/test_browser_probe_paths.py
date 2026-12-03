@@ -922,12 +922,23 @@ def test_the_live_capture_runner_reads_the_market_route_the_app_serves() -> None
     assert '"market"' in navigation, "the workspace the runner navigates is a declared page id"
     cockpit_model = MARKET_COCKPIT_MODEL.read_text(encoding="utf-8")
     assert '"overview", "curves", "network"' in cockpit_model
-    # The Desk lands on Today (decision D1); the runner names the numeric task in its route.
-    assert 'DEFAULT_MARKET_TASK: MarketTask = "overview"' in cockpit_model
+    # The market area lands on the Opportunities board (web client stage 1), which does not
+    # carry the hub-prices board the runner collects; so the runner names the numeric task in
+    # its route rather than trusting the landing. The landing must therefore not be `curves`
+    # by accident: the route's task is explicit and is a declared task the cockpit mounts.
+    assert 'DEFAULT_MARKET_TASK: MarketTask = "board"' in cockpit_model
+    assert '"curves"' in cockpit_model.split("export type MarketTask =", 1)[1].split(";", 1)[0]
     cockpit = MARKET_COCKPIT.read_text(encoding="utf-8")
     assert '{task === "curves" && (' in cockpit and "<MarketTerminal" in cockpit, (
         "the hub board the runner collects is mounted for the task it navigates"
     )
+    terminal = (ROOT / "clients" / "web" / "src" / "components" / "MarketTerminal.tsx").read_text(
+        encoding="utf-8"
+    )
+    assert '"data-market-board": "hub-prices"' in terminal, (
+        "the task the runner navigates renders the board its collector reads"
+    )
+    assert 'data-market-board="hub-prices"' in READ_TO_RENDER.read_text(encoding="utf-8")
 
     # One collector and one comparison rule: the runner applies the sweep's own board collector
     # and the comparator's own verdict, records the response from the session itself, and has no

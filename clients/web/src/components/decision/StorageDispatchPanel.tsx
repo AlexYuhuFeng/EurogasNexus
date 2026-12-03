@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, DataGrid, EvidenceBlock, PanelHeader, RecordPicker } from "@/components/ui";
 import { contractOptions } from "@/app/model/recordOptions";
 import { useApiStore } from "@/stores/api";
+import { canReadPlanningInputs } from "@/stores/workspaceReadScope";
 import { api } from "@/api/client";
 import { useCachedRead } from "@/app/data/readCache";
 import { manualInputLabel, manualInputs, planningStorageOptions, storageDraftFrom } from "@/app/model/planningPrefill";
@@ -63,7 +64,9 @@ export function StorageDispatchPanel({ t, assessment, record }: StorageDispatchP
   const contracts = useApiStore((state) => state.upstreamContracts);
   // Live by default (AGENTS rule 19): a facility from the store's masters, with its latest
   // inventory, fills the facility terms; the book's storage contracts stay choosable.
-  const planning = useCachedRead("/optimization/planning-inputs", (signal) => api.planningInputs(undefined, { signal }));
+  // A role the server refuses the prefill is not sent the request (review round 3, B12).
+  const mayPlan = useApiStore((state) => canReadPlanningInputs(state.currentUser));
+  const planning = useCachedRead(mayPlan ? "/optimization/planning-inputs" : null, (signal) => api.planningInputs(undefined, { signal }));
   const inputs = planning.data?.data ?? null;
   const masters = planningStorageOptions(inputs);
   const storageChoices = [
@@ -123,6 +126,7 @@ export function StorageDispatchPanel({ t, assessment, record }: StorageDispatchP
           title={t("decision.dispatch.title")}
           meta={t("decision.dispatch.assessment_only")}
         />
+        {mayPlan ? null : <p className="panel-copy" data-role-unavailable="planning-inputs">{t("role.planning_unavailable")}</p>}
         <PanelHelp text={t("decision.dispatch.note")} label={t("panel.how_to_read")} />
 
         <div className="decision-assessment-grid">

@@ -13,7 +13,8 @@ import type {
   RegasContractTerms,
   RegasState,
 } from "../../api/regasAuction.ts";
-import { formatInstant, type FormattedInstant } from "../time/timeFormat.ts";
+import { formatInstant, MARKET_TIME_ZONE, type FormattedInstant } from "../time/timeFormat.ts";
+import { clockText, UK_TIME_ZONE } from "../../components/ui/countdownModel.ts";
 
 /** What re-reads the answer: a price, FX or rate change, and a mark, limit or assumption. */
 export const REGAS_LIVE_TOPICS = ["prices", "book"] as const;
@@ -535,4 +536,38 @@ export function inputLabel(
   if (kind === "cost") return costLabels[first] ?? first;
   if (kind === "price") return t("regas.input.price", { hub: first, day: second ?? "" });
   return t(`regas.missing.${kind}`, { defaultValue: kind });
+}
+
+
+/** The desk zone a case's stated zone reads in: UK time for London, CET/CEST for the continent. */
+export function deskZoneOf(stated: string | null | undefined): string {
+  if (!stated) return MARKET_TIME_ZONE;
+  if (stated === UK_TIME_ZONE) return UK_TIME_ZONE;
+  if (stated.startsWith("Europe/")) return MARKET_TIME_ZONE;
+  return stated;
+}
+
+/**
+ * A deadline badge (review B1): "Closes in 04:05:09" while it runs; once passed, what happened
+ * and when, in the case's zone ("Closed 11:27 CET", "Lapsed 13:42 UK"), never "Closes in closed".
+ */
+export function deadlineBadge(
+  kind: "close" | "offer",
+  iso: string | null | undefined,
+  stated: string | null | undefined,
+  nowMs: number,
+): { key: string; values: Record<string, string> } {
+  const seconds = secondsUntil(iso ?? null, nowMs);
+  const at = iso ? Date.parse(iso) : NaN;
+  if (seconds !== null && seconds !== undefined && seconds > 0) {
+    return { key: kind === "close" ? "regas.closes_in" : "regas.offer_in", values: { time: countdownText(seconds) } };
+  }
+  const when = Number.isFinite(at) ? clockText(at, nowMs, deskZoneOf(stated)) : "–";
+  return { key: kind === "close" ? "regas.closed_at_badge" : "regas.lapsed_at_badge", values: { at: when } };
+}
+
+/** "09:42 UK": when a hand entry was made, in the case's zone (review B1). */
+export function enteredAt(iso: string | null | undefined, stated: string | null | undefined, nowMs: number): string {
+  const at = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(at) ? clockText(at, nowMs, deskZoneOf(stated)) : "";
 }

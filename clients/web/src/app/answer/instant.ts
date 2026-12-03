@@ -106,7 +106,7 @@ export function instantAnswer(route: Route): AnswerView | null {
         value: null,
         sentence: { key: "answer.spreads.open" },
         lines: [],
-        target: { kind: "task", mode: "research", task: "spreads", params: { describe: route.text } },
+        target: { kind: "task", mode: "analysis", task: "spreads", params: { describe: route.text } },
       };
     case "not-calc":
       return { kind: "not-calc", label: route.text, value: null, sentence: { key: "answer.calc.not" }, lines: [] };

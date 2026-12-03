@@ -453,6 +453,25 @@ def _utc(value: Any) -> Any:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def _delivery_month(value: Any) -> tuple[int, int] | None:
+    """The delivery month a contract's start instant names, as ``(year, month)``.
+
+    One month is stated three ways by the stores: midnight UTC (a settlement file), the gas
+    day's start (05:00 or 06:00 UTC, a screen feed) or midnight CET (23:00 UTC the day
+    before). Twelve hours on from any of them is inside the month's first gas day, so the
+    three compare equal; an exact instant comparison read them as three contracts and lost
+    the close a quote's day change is measured against.
+    """
+
+    from datetime import timedelta
+
+    instant = _utc(value)
+    if instant is None:
+        return None
+    moved = instant + timedelta(hours=12)
+    return moved.year, moved.month
+
+
 def quote_close_rows(who: Any, now: Any) -> list[dict[str, Any]]:
     """The caller's entitled daily closes of the last few days (Today's settlement source).
 
@@ -496,7 +515,7 @@ def _index_closes(
         unit_mwh = row.get("unit_mwh")
         if not (hub and tenor and source and unit_mwh):
             continue
-        start = _utc(row.get("period_start_utc")) if tenor == "month-ahead" else None
+        start = _delivery_month(row.get("period_start_utc")) if tenor == "month-ahead" else None
         index.setdefault((str(hub), str(tenor), str(source), str(unit_mwh)), []).append(
             (row, start)
         )
@@ -537,7 +556,7 @@ def _previous_close(
             unit_basis_cache[unit_key] = quote_basis
     if quote_basis is None:
         return None
-    delivery = _utc(quote.get("delivery_start_utc")) if tenor == "month-ahead" else None
+    delivery = _delivery_month(quote.get("delivery_start_utc")) if tenor == "month-ahead" else None
     best = None
     if close_index is not None:
         bucket = close_index.get((hub, tenor, str(source), quote_basis[1]), ())
@@ -563,7 +582,7 @@ def _previous_close(
         if tenor == "month-ahead":
             # The contract is the delivery month: without it on both sides the close cannot
             # be shown to belong to the quote's contract, so it is not used.
-            start = _utc(row.get("period_start_utc"))
+            start = _delivery_month(row.get("period_start_utc"))
             if delivery is None or start is None or start != delivery:
                 continue
         rank = (not row.get("simulated"), row["day"])

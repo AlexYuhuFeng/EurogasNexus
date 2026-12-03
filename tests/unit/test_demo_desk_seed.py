@@ -913,3 +913,99 @@ def test_the_curve_is_anchored_to_the_newest_month_ahead_close(session):
     rows = session.query(MarketObservationRecord).filter_by(source_reference="demo:curve").all()
     assert all(row.metadata_json["simulated"] is True and row.source_system.endswith("_Sim")
                for row in rows)
+
+
+def test_the_feed_starts_the_front_month_from_the_stored_close(session):
+    # Acceptance 2026-12-03, finding 2: NBP's stored settlement close for Jan-27 was 99.48
+    # p/th while the board and the feed quoted it at 105.8, so "day change" read +6.36 p/th on
+    # a quiet day. The stored close is now held in the same arbitrage band as the board, so the
+    # board's month-ahead (M+1, the stored close carried to the board day) is that close.
+    seed = _load()
+    now = datetime(2026, 12, 3, 9, tzinfo=UTC)
+    seed.seed(session, now, history_days=40)
+    session.commit()
+    _closes, quotes = seed.demo_market_rows(session, now, 5)
+    for hub in ("TTF", "NBP", "THE", "PEG"):
+        close = (
+            session.query(MarketObservationRecord)
+            .filter(MarketObservationRecord.source_reference == "demo:history")
+            .filter(MarketObservationRecord.product == f"{hub} month-ahead")
+            .order_by(MarketObservationRecord.observed_at_utc.desc())
+            .first()
+        )
+        months = [q for q in quotes if q["hub"] == hub
+                  and q["delivery_start_utc"].month == close.period_start_utc.month
+                  and q["delivery_end_utc"] - q["delivery_start_utc"] < timedelta(days=32)
+                  and q["delivery_end_utc"] - q["delivery_start_utc"] > timedelta(days=27)]
+        assert months, hub
+        mid = (months[0]["bid_price"] + months[0]["ask_price"]) / 2
+        assert mid == pytest.approx(close.price, abs=0.02), (hub, mid, close.price)
+
+
+def test_the_eu_storage_total_is_the_sum_of_its_parts(session):
+    # Acceptance 2026-12-03, finding 5c: the simulated EU total (82.3 %) sat above every
+    # country listed (BE, DE, DK, FR, NL), which put the unlisted ones at about 95 %. The EU
+    # total is now the listed countries' stock plus the rest of the EU a few points fuller.
+    from eurogas_nexus.db.models import StorageObservationRecord
+
+    seed = _load()
+    seed.seed(session, datetime(2026, 12, 3, 9, tzinfo=UTC), history_days=40)
+    session.commit()
+    rows = session.query(StorageObservationRecord).filter(
+        StorageObservationRecord.source_dataset == "AGSI").all()
+    days: dict = {}
+    for row in rows:
+        days.setdefault(row.metadata_json["gasDayStart"], {})[row.country] = row
+    newest = days[max(days)]
+    eu = newest.pop("EU")
+    stock = sum(row.inventory_twh for row in newest.values())
+    capacity = sum(row.working_capacity_twh for row in newest.values())
+    rest_fill = 100 * (eu.inventory_twh - stock) / (eu.working_capacity_twh - capacity)
+    listed_fill = 100 * stock / capacity
+    assert rest_fill == pytest.approx(listed_fill + seed.EU_REST_FILL_PREMIUM_PCT, abs=0.01)
+    assert eu.fill_pct < max(row.fill_pct for row in newest.values()) + 10
+
+
+def test_a_demo_outage_carries_one_exact_figure_in_the_unit_it_is_stated_in():
+    # Acceptance 2026-12-03, finding 5d: the Haldor message read 552 GWh/d in the alert and
+    # 51-52 mcm/d in the drawer: the seed stored mcm/d beside a GWh/d at its own calorific
+    # value. The product converts no message across volume and energy
+    # (``remit_umm.daily_figure``); the demo message is stated in GWh/d, the one figure.
+    seed = _load()
+    rows = seed._demo_outages(datetime(2026, 12, 3, 9, tzinfo=UTC))
+    assert rows
+    for row in rows:
+        assert row.unit == "GWh/d"
+        assert row.unavailable_gwh_d == row.unavailable_capacity
+        assert row.unavailable_mcm_d is None
+    haldor = next(row for row in rows if row.message_id == "demo-umm-1")
+    assert haldor.unavailable_capacity / haldor.technical_capacity == pytest.approx(52 / 70)
+
+
+def test_the_demo_regas_case_is_live_priced_and_marked_simulated(tmp_path, monkeypatch):
+    # Acceptance 2026-12-03, finding 6: the demo had no auction case; the tester's cases were
+    # priced by hand at 30.60 EUR/MWh. The demo now opens one case whose prices come from the
+    # demo market (simulated: an illustration, not a bid level), none typed by hand.
+    from eurogas_nexus.application.caller import firm_caller
+    from eurogas_nexus.application.regas_auction import case_answer
+
+    url = f"sqlite+pysqlite:///{tmp_path / 'desk.sqlite'}"
+    monkeypatch.setenv("RUNTIME_STORE_DATABASE_URL", url)
+    monkeypatch.setenv("EUROGAS_NEXUS_DEMO_MARKS", "true")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    seed = _load()
+    now = datetime.now(UTC)
+    with Session(engine) as db:
+        seed.seed(db, now, history_days=40)
+        db.commit()
+        data = case_answer(db, firm_caller(), seed.DEMO_REGAS_CASE_ID, now=now)
+    answer = data["answer"]
+    assert not any(name.startswith("price:") for name in answer["hand_entered"])
+    assert answer["simulated"] is True and answer["state"] == "illustration"
+    assert answer["hand_price_checks"] == []
+    assert answer["days"] and all(day["class"] == "simulated" for day in answer["days"])
+    # A slot weeks ahead has no gas-day price: each day reads its month's one price, said so.
+    assert all("the month's price for gas day" in day["source"] for day in answer["days"])

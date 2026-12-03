@@ -1,0 +1,579 @@
+/*
+ * Design-system additions (the web client design, revision 2): drawer, countdown, step
+ * sequence, value marks, toast, decision item, board row and the command bar shell. Built from
+ * the design system's tokens only; nothing here adds a colour (scripts/cssTokenLint.mjs).
+ * Imported by design-system.css.
+ */
+
+@layer ds-components {
+  /* ------------------------------------------------------------------ marks on values */
+  /* At most one mark per value; it sits after the number and never moves its alignment. */
+  .nx-mark {
+    display: inline-flex;
+    align-items: center;
+    height: var(--ds-space-4);
+    margin-left: var(--ds-space-1);
+    padding: 0 var(--ds-space-1);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-status-stale-soft);
+    color: var(--ds-status-stale);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-xs);
+    vertical-align: middle;
+    white-space: nowrap;
+    font-style: normal;
+  }
+
+  .nx-mark-ref,
+  .nx-mark-differs {
+    border: 1px solid var(--ds-border-strong);
+    background: transparent;
+    color: var(--ds-text-2);
+  }
+
+  .nx-mark-hand {
+    background: var(--ds-status-info-soft);
+    color: var(--ds-status-info);
+  }
+
+  .nx-mark-estimate {
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+  }
+
+  .nx-mark-pays {
+    background: var(--ds-status-ok-soft);
+    color: var(--ds-status-ok);
+  }
+
+  /* "no source": words, not a pill; it never takes a number's place in colour. */
+  .nx-nosrc {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-style: normal;
+    font-weight: var(--ds-weight-regular);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------ countdown */
+  .nx-cd {
+    display: inline-grid;
+    gap: 0;
+    min-width: 0;
+  }
+
+  .nx-cd > span,
+  .nx-cd > em {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-style: normal;
+    line-height: var(--ds-line-xs);
+    white-space: nowrap;
+  }
+
+  .nx-cd > span {
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .nx-cd > strong {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-1);
+    font-size: var(--ds-text-md);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-md);
+    white-space: nowrap;
+  }
+
+  .nx-cd-sm > strong {
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .nx-cd-watch > strong {
+    color: var(--ds-status-watch);
+  }
+
+  .nx-cd-breach > strong {
+    color: var(--ds-status-breach);
+  }
+
+  .nx-cd-inline {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-2);
+  }
+
+  .nx-cd-inline > strong {
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  /* ------------------------------------------------------------------ step sequence */
+  .nx-steps {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface);
+    list-style: none;
+  }
+
+  .nx-step {
+    min-width: 0;
+    border-right: 1px solid var(--ds-border);
+  }
+
+  .nx-step:last-child {
+    border-right: 0;
+  }
+
+  .nx-step-button {
+    display: grid;
+    grid-template-columns: var(--ds-space-6) minmax(0, 1fr);
+    gap: var(--ds-space-05) var(--ds-space-3);
+    width: 100%;
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border: 0;
+    background: transparent;
+    color: var(--ds-text-1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .nx-step-button:disabled {
+    cursor: default;
+  }
+
+  .nx-step-button:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: inset 0 0 0 2px var(--ds-focus-ring);
+  }
+
+  .nx-step-number {
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: var(--ds-space-6);
+    height: var(--ds-space-6);
+    border: 1px solid var(--ds-border-strong);
+    border-radius: var(--ds-radius-pill);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .nx-step-title,
+  .nx-step-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nx-step-title {
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .nx-step-detail {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+  }
+
+  .nx-step-done .nx-step-number {
+    border-color: transparent;
+    background: var(--ds-status-ok-soft);
+    color: var(--ds-status-ok);
+  }
+
+  .nx-step-now {
+    background: var(--ds-accent-soft);
+  }
+
+  .nx-step-now .nx-step-number {
+    border-color: var(--ds-ink);
+    background: var(--ds-ink);
+    color: var(--ds-on-ink);
+  }
+
+  .nx-step-attn .nx-step-detail {
+    color: var(--ds-status-watch);
+  }
+
+  .nx-step-locked .nx-step-title,
+  .nx-step-locked .nx-step-detail {
+    color: var(--ds-text-disabled);
+  }
+
+  /* ------------------------------------------------------------------ drawer */
+  /* Non-modal, docked to the end under the top bar: what opened it stays readable and live. */
+  .nx-drawer {
+    position: fixed;
+    z-index: 60;
+    top: var(--nx-drawer-top, var(--ds-topbar-height));
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    width: min(var(--ds-drawer-md), 100vw);
+    border-left: 1px solid var(--ds-border);
+    background: var(--ds-surface-overlay);
+    box-shadow: var(--ds-shadow-modal);
+  }
+
+  .nx-drawer-lg {
+    width: min(var(--ds-drawer-lg), 100vw);
+  }
+
+  .nx-drawer-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--ds-space-2);
+    min-height: var(--ds-space-8);
+    padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-2) var(--ds-space-4);
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .nx-drawer-titles {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .nx-drawer-head h2 {
+    margin: 0;
+    font-size: var(--ds-text-md);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-md);
+    white-space: nowrap;
+  }
+
+  .nx-drawer-meta {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nx-drawer-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--ds-space-3);
+    min-height: 0;
+    padding: var(--ds-space-3) var(--ds-space-4);
+    overflow: auto;
+  }
+
+  .nx-drawer-foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-2) var(--ds-space-4);
+    border-top: 1px solid var(--ds-border);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+  }
+
+  .nx-drawer-foot > :last-child {
+    margin-left: auto;
+  }
+
+  /* ------------------------------------------------------------------ toast */
+  .nx-toast-host {
+    position: fixed;
+    z-index: 90;
+    right: var(--ds-space-4);
+    bottom: var(--ds-space-4);
+    max-width: calc(100vw - var(--ds-space-8));
+    pointer-events: none;
+  }
+
+  .nx-toast {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-3);
+    min-height: var(--ds-control);
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface-raised);
+    box-shadow: var(--ds-shadow-pop);
+    color: var(--ds-text-1);
+    font-size: var(--ds-text-sm);
+    pointer-events: auto;
+  }
+
+  /* ------------------------------------------------------------------ decision item */
+  .nx-dec {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-05) var(--ds-space-3);
+    padding: var(--ds-space-2) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .nx-dec-button {
+    width: 100%;
+    border-top: 0;
+    border-right: 0;
+    border-left: 0;
+    background: transparent;
+    color: var(--ds-text-1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .nx-dec-button:hover,
+  .nx-dec-selected {
+    background: var(--ds-surface-2);
+  }
+
+  .nx-dec-button:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: inset 0 0 0 2px var(--ds-focus-ring);
+  }
+
+  .nx-dec-what {
+    min-width: 0;
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-base);
+  }
+
+  .nx-dec-figure {
+    min-width: 0;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+  }
+
+  .nx-dec-side {
+    display: grid;
+    grid-row: span 2;
+    justify-items: end;
+    align-content: start;
+    gap: var(--ds-space-05);
+    text-align: right;
+  }
+
+  /* ------------------------------------------------------------------ board row */
+  .nx-board-row {
+    display: grid;
+    align-items: center;
+    column-gap: var(--ds-space-2);
+    height: var(--ds-row-board);
+    padding: 0 var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-size: var(--ds-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nx-board-row > * {
+    min-width: 0;
+  }
+
+  .nx-board-row[aria-selected="true"],
+  .nx-board-row-selected {
+    background: var(--ds-accent-soft);
+  }
+
+  .nx-board-row-head {
+    height: auto;
+    min-height: var(--ds-row-header);
+    border-bottom: 1px solid var(--ds-border);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  /* ------------------------------------------------------------------ command bar shell */
+  .nx-cmd {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface-overlay);
+    box-shadow: var(--ds-shadow-modal);
+  }
+
+  .nx-cmd-input {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--ds-space-3);
+    min-height: var(--ds-control-touch);
+    padding: 0 var(--ds-space-3);
+    border-bottom: 1px solid var(--ds-border);
+    font-size: var(--ds-text-md);
+  }
+
+  .nx-cmd-input input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ds-text-1);
+    font: inherit;
+  }
+
+  .nx-cmd-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .nx-cmd-section {
+    margin: 0;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    list-style: none;
+  }
+
+  .nx-cmd-section-title {
+    display: block;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .nx-cmd-row {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-3);
+    min-height: var(--ds-control);
+    padding: 0 var(--ds-space-2);
+    border-radius: var(--ds-radius-sm);
+    cursor: pointer;
+  }
+
+  .nx-cmd-row[aria-selected="true"] {
+    background: var(--ds-accent-soft);
+  }
+
+  .nx-cmd-row-where {
+    margin-left: auto;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    white-space: nowrap;
+  }
+
+  .nx-cmd-foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--ds-space-4);
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border-top: 1px solid var(--ds-border);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+  }
+
+  /* ------------------------------------------------------------------ one drop-down look */
+  /* Every native select outside the shared Select takes its look (UX inventory, deviation 3):
+     the same frame, height, padding and token-drawn caret. */
+  select:not(.ds-select):not([multiple]):not([size]) {
+    box-sizing: border-box;
+    appearance: none;
+    min-height: var(--ds-control-sm);
+    padding-right: var(--ds-space-6);
+    padding-left: var(--ds-control-pad-sm);
+    border: 1px solid var(--ds-border-strong);
+    border-radius: var(--ds-radius-sm);
+    background-color: var(--ds-surface);
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--ds-text-2) 50%),
+      linear-gradient(135deg, var(--ds-text-2) 50%, transparent 50%);
+    background-position:
+      calc(100% - var(--ds-space-3) - var(--ds-space-1)) 50%,
+      calc(100% - var(--ds-space-3)) 50%;
+    background-repeat: no-repeat;
+    background-size: var(--ds-space-1) var(--ds-space-1);
+    color: var(--ds-text-1);
+    font-family: var(--ds-font-ui);
+    font-size: var(--ds-text-base);
+  }
+
+  select:not(.ds-select):not([multiple]):not([size]):disabled {
+    background-image: none;
+    color: var(--ds-text-disabled);
+  }
+
+  /* ------------------------------------------------------------------ page head */
+  /* The design's page head: the title and its purpose on one line, no tab row for one screen. */
+  .nx-page-head .workspace-page-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--ds-space-1) var(--ds-space-3);
+    min-width: 0;
+  }
+
+  .nx-page-purpose {
+    min-width: 0;
+    margin: 0;
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  /* "Read-only for your role", once at the page's top (review round 3, B12). */
+  .nx-read-only {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0 var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-sm);
+    white-space: nowrap;
+  }
+
+  /* The way back from a parked screen to its area ("← Opportunities"). */
+  .nx-back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-1);
+    min-height: var(--ds-control-sm);
+    margin-right: var(--ds-space-2);
+    padding: 0 var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface);
+    color: var(--ds-text-2);
+    font: inherit;
+    font-size: var(--ds-text-sm);
+    cursor: pointer;
+  }
+
+  .nx-back:hover {
+    color: var(--ds-text-1);
+    border-color: var(--ds-border-strong);
+  }
+
+  .nx-back:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: var(--ds-focus);
+  }
+}

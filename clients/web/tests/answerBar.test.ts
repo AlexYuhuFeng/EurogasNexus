@@ -179,7 +179,7 @@ test("a front-month price comes from the Today read, simulated and with its chan
   assert.equal(answer.unit, "EUR/MWh");
   assert.equal(answer.simulated, true);
   assert.equal(answer.delta?.text, "−0.166");
-  assert.deepEqual(answer.target, { kind: "task", mode: "desk", task: "prices" });
+  assert.deepEqual(answer.target, { kind: "task", mode: "opportunities", task: "prices" });
 });
 
 test("a curve month for NBP is shown in pence per therm, converted with the authority's factor", async () => {
@@ -264,7 +264,7 @@ test("a spread asked for its number: screen mids of both hubs, in EUR/MWh at the
   assert.deepEqual(answer.lines.map((line) => line.key), ["answer.spread.legs", "answer.spread.fx", "answer.spread.basis_screen", "answer.as_of_source"]);
   assert.deepEqual(answer.lines[1].values, { source: "ECB", pair: "EURGBP", rate: "0.8500", date: "2026-11-13" });
   assert.equal(answer.lines[3].values?.source, "ICE_ENDEX");
-  assert.deepEqual(answer.target, { kind: "task", mode: "research", task: "spreads", params: { describe: "NBP TTF spread" } });
+  assert.deepEqual(answer.target, { kind: "task", mode: "analysis", task: "spreads", params: { describe: "NBP TTF spread" } });
 
   // No screen quotes: the front-month closes; the server's own pair figure when it has one.
   const closes = today();

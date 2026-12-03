@@ -83,8 +83,8 @@ function copyOf(value: number, unit: string, decimals: number): AnswerView["copy
   return { value: number, withUnit: `${number} ${unit}` };
 }
 
-const PRICE_TARGET = { kind: "task", mode: "desk", task: "prices" } as const;
-const FUNDAMENTALS_TARGET = { kind: "task", mode: "desk", task: "today" } as const;
+const PRICE_TARGET = { kind: "task", mode: "opportunities", task: "prices" } as const;
+const FUNDAMENTALS_TARGET = { kind: "task", mode: "analysis", task: "fundamentals" } as const;
 
 function priceDecimals(_unit: string): number {
   return 3;
@@ -318,7 +318,7 @@ async function outagesAnswer(intent: Extract<LookupIntent, { kind: "outages" }>,
     (!facility || `${row.facility_name} ${row.facility_id}`.toLowerCase().includes(facility)));
   const scope = intent.zone ?? intent.facility ?? null;
   const label: AnswerText = scope ? { key: "answer.outages.label_scope", values: { scope } } : { key: "answer.outages.label" };
-  const target = { kind: "task", mode: "desk", task: "events" } as const;
+  const target = { kind: "task", mode: "opportunities", task: "network" } as const;
   if (!rows.length) {
     return { kind: "outages", label, value: "0", sentence: null, lines: [{ key: "answer.outages.none" }], target, copy: { value: "0", withUnit: "0" } };
   }
@@ -442,7 +442,7 @@ async function contractAnswer(name: string, reads: AnswerReads, signal: AbortSig
   const wanted = name.toLowerCase();
   const matches = (await reads.contracts(signal)).filter((row) =>
     `${row.contract_name ?? ""} ${row.contract_id}`.toLowerCase().includes(wanted));
-  const target = { kind: "task", mode: "deals", task: "contracts" } as const;
+  const target = { kind: "task", mode: "contracts", task: "contracts" } as const;
   const row = matches[0];
   if (!row) return { kind: "contract", label: name, value: null, sentence: { key: "answer.contract.none", values: { name } }, lines: [], target };
   const quantity = Number(row.delivery_quantity_mwh_per_day ?? 0);
@@ -539,7 +539,7 @@ function serverSpread(intent: SpreadIntent, today: DeskTodayDTO) {
 }
 
 async function spreadAnswer(intent: SpreadIntent, reads: AnswerReads, signal: AbortSignal): Promise<AnswerView> {
-  const target = { kind: "task", mode: "research", task: "spreads", params: { describe: intent.text } } as const;
+  const target = { kind: "task", mode: "analysis", task: "spreads", params: { describe: intent.text } } as const;
   const pairLabel = `${intent.a}–${intent.b}`;
   const unit = "EUR/MWh";
   const screen = await screenLegs(intent, reads, signal);

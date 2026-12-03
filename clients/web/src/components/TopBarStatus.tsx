@@ -1,5 +1,9 @@
 /**
- * The data-status indicator on the top bar: a dot, and a count when something needs attention.
+ * The data-status pill on the top bar: one labelled chip for the whole data state (review round
+ * 3, A1, `dataPill`): "Simulated" whenever a figure on screen is simulated, then delayed,
+ * reconnecting, incomplete, "Live" or "Data current", never empty and never "Live" over simulated
+ * or delayed figures. It replaces the separate live indicator, the "updating" note and the bare
+ * dot.
  *
  * It replaced the banner that sat above every page ("5 affected endpoints …") and could not be
  * dismissed (docs/product/UX_REFERENCE.md, "Problems are listed, not pinned"). The dot says
@@ -21,6 +25,10 @@ import type { EndpointFailureSurface, EndpointRetrySurface } from "@/app/model/e
 import { StaleFigureList } from "./TodayScreen";
 import { useCloseOnNavigation } from "@/app/shell/navigationKey";
 import { dataProblemCount } from "@/app/model/dataProblems";
+import { useLiveStatus } from "@/app/hooks/useLive";
+import { useRefreshingSince } from "@/app/data/viewFreshness";
+import { dataPill, type PillPart } from "@/components/ui/dataPillModel";
+import { clockSkewLevel, useConnection } from "@/app/data/connection";
 
 export { dataProblemCount };
 
@@ -59,6 +67,7 @@ export function TopBarStatus({
   onRetry,
   onOpenDataSources,
   heldSources = 0,
+  delayedSources = 0,
 }: {
   t: Translate;
   health: DataHealth;
@@ -86,6 +95,8 @@ export function TopBarStatus({
   onOpenDataSources?: () => void;
   /** Public sources the approval gate holds back: one calm line for those who cannot act. */
   heldSources?: number;
+  /** Sources on screen marked delayed (the board's age marks and Today's stale figures, once each). */
+  delayedSources?: number;
 }) {
   // Hover previews the panel; a click or tap pins it until Escape or a click elsewhere.
   const [hovered, setHovered] = useState(false);
@@ -130,16 +141,24 @@ export function TopBarStatus({
   const count = dataProblemCount({ endpointFailures: failures, staleFigures: staleCount, sourceIssues });
   const shown: DataHealth =
     health === "down" || health === "checking" ? health : count > 0 || health === "attention" ? "attention" : "ok";
-  const name =
-    count > 0
-      ? t("status.indicator_count", { count })
-      : t(`status.chip.${shown}`);
+  const live = useLiveStatus();
+  const refreshingSince = useRefreshingSince();
+  const pill = dataPill({ live: live.state, simulated: simulatedPrices, delayed: delayedSources, refreshing: Boolean(refreshingSince), health, problems: count });
+  const say = (part: PillPart) => t(part.key, part.values);
+  const label = pill.parts.map(say).join(" · ");
+  const name = count > 0 ? `${label} (${t("status.indicator_count", { count })})` : label;
+  // 30 s to 2 min of clock skew: a small mark beside the pill, its words on hover (B9).
+  const connection = useConnection();
+  const skewMark = clockSkewLevel(connection) === "marker"
+    ? t((connection.clockSkewMs ?? 0) > 0 ? "connection.clock_ahead" : "connection.clock_behind", { seconds: Math.round(Math.abs(connection.clockSkewMs ?? 0) / 1000) })
+    : null;
 
   return (
     <div
       ref={rootRef}
-      className={`topbar-status is-${shown}`}
+      className={`topbar-status is-${shown} is-pill-${pill.tone}`}
       data-topbar-status={shown}
+      data-pill-state={pill.state}
       data-problem-count={count}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -161,8 +180,11 @@ export function TopBarStatus({
         onClick={() => setPinned((value) => !value)}
       >
         <i aria-hidden="true" />
+        <span className="topbar-status-label" aria-hidden="true">{label}</span>
+        <span className="topbar-status-short" aria-hidden="true">{say(pill.short)}</span>
         {count > 0 ? <span className="topbar-status-count" aria-hidden="true">{count}</span> : null}
       </button>
+      {skewMark ? <span className="topbar-clock-skew" role="img" aria-label={skewMark} title={skewMark} data-clock-skew="marker">◷</span> : null}
       {open && (
         <div id="topbar-status-panel" className="topbar-status-panel" role="dialog" aria-label={t("status.panel_title")}>
           <header className="topbar-status-head">

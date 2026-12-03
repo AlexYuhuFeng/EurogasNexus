@@ -130,8 +130,8 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   // the end-of-day work (step 1); Limits last.
   trader: {
     id: "trader",
-    landing: task("desk", "board"),
-    shortlist: [task("desk", "board"), task("book", "blotter"), task("book", "limits"), task("desk", "network")],
+    landing: task("opportunities", "board"),
+    shortlist: [task("opportunities", "board"), task("book", "close"), task("book", "limits"), task("opportunities", "network")],
     panels: {},
     // A trader reads prices first (owner, 2026-11-24, replacing "My gas day" first of
     // 2026-11-19): "My market" leads, and a slim strip above it carries the next nomination
@@ -145,8 +145,8 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   // scope (see `servesLngBook`); a declared LNG function would be the cleaner selector.
   lng: {
     id: "lng",
-    landing: task("desk", "cargoes"),
-    shortlist: [task("desk", "cargoes"), task("desk", "board"), task("book", "limits"), task("desk", "network")],
+    landing: task("operations", "cargoes"),
+    shortlist: [task("operations", "cargoes"), task("opportunities", "board"), task("book", "limits"), task("opportunities", "network")],
     panels: {},
     todayRows: ["gas_day", "checklist", "market", "book", "needs_me", "fundamentals"],
     stripAudience: "trader",
@@ -155,8 +155,8 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   // the evaluation reads. Evaluate and Routes left with CP-00; their links land there too.
   originator: {
     id: "originator",
-    landing: task("deals", "opportunities"),
-    shortlist: [task("deals", "opportunities"), task("deals", "contracts"), task("deals", "review"), task("desk", "board")],
+    landing: task("opportunities", "all"),
+    shortlist: [task("opportunities", "all"), task("contracts", "contracts"), task("book", "review"), task("opportunities", "board")],
     panels: {},
     todayRows: ["needs_me", "market", "fundamentals"],
     stripAudience: "originator",
@@ -164,8 +164,8 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   analyst: {
     id: "analyst",
     // The analyst starts from the physical picture (owner, 2026-11-19): Research → Fundamentals.
-    landing: task("research", "fundamentals"),
-    shortlist: [task("research", "fundamentals"), task("research", "spreads"), task("research", "reports"), task("desk", "board")],
+    landing: task("analysis", "fundamentals"),
+    shortlist: [task("analysis", "fundamentals"), task("analysis", "spreads"), task("analysis", "reports"), task("opportunities", "board")],
     panels: {},
     todayRows: ["fundamentals", "market", "needs_me", "book"],
     stripAudience: "analyst",
@@ -173,7 +173,7 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   risk: {
     id: "risk",
     landing: task("book", "limits"),
-    shortlist: [task("book", "limits"), task("deals", "review"), task("book", "position"), task("desk", "board")],
+    shortlist: [task("book", "limits"), task("book", "review"), task("book", "position"), task("opportunities", "board")],
     panels: {},
     todayRows: ["book", "needs_me", "market"],
     stripAudience: "risk",
@@ -181,8 +181,8 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   // Scheduling: daily delivery performance, nominations and storage as one task behind a switch.
   operations: {
     id: "operations",
-    landing: task("book", "scheduling"),
-    shortlist: [task("book", "scheduling"), task("desk", "network"), task("deals", "contracts"), task("book", "position")],
+    landing: task("operations", "delivery"),
+    shortlist: [task("operations", "delivery"), task("opportunities", "network"), task("contracts", "contracts"), task("book", "position")],
     panels: {},
     // Operations schedules what the desk clears: the nomination checklist first, then why the
     // trades, confirmations and nominations disagree (SCHED-1), then the gas day it clears, for
@@ -193,15 +193,15 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   finance: {
     id: "finance",
     landing: task("book", "position"),
-    shortlist: [task("book", "position"), task("book", "scheduling"), task("deals", "contracts"), task("book", "limits")],
+    shortlist: [task("book", "position"), task("operations", "delivery"), task("contracts", "contracts"), task("book", "limits")],
     panels: {},
     todayRows: ["book", "needs_me", "market"],
     stripAudience: "finance",
   },
   compliance: {
     id: "compliance",
-    landing: task("deals", "review"),
-    shortlist: [task("deals", "review"), task("deals", "contracts"), task("research", "reports"), page("access")],
+    landing: task("book", "review"),
+    shortlist: [task("book", "review"), task("contracts", "contracts"), task("analysis", "reports"), page("access")],
     panels: {},
     todayRows: ["needs_me", "market"],
     stripAudience: "compliance",
@@ -209,16 +209,16 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
   // A decision reviewer: the review queue first, then the book it decides about.
   reviewer: {
     id: "reviewer",
-    landing: task("deals", "review"),
-    shortlist: [task("deals", "review"), task("book", "limits"), task("book", "position"), task("desk", "board")],
+    landing: task("book", "review"),
+    shortlist: [task("book", "review"), task("book", "limits"), task("book", "position"), task("opportunities", "board")],
     panels: {},
     todayRows: ["book", "needs_me", "market", "fundamentals"],
     stripAudience: "desk_head",
   },
   desk_head: {
     id: "desk_head",
-    landing: task("desk", "board"),
-    shortlist: [task("desk", "board"), task("deals", "review"), task("book", "limits"), task("book", "position")],
+    landing: task("opportunities", "board"),
+    shortlist: [task("opportunities", "board"), task("book", "review"), task("book", "limits"), task("book", "position")],
     panels: {},
     todayRows: ["book", "needs_me", "market", "fundamentals"],
     stripAudience: "desk_head",

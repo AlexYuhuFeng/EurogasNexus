@@ -304,7 +304,8 @@ comparison, and the reason `live_capture_automation` is dropped from the
 summary's `unverified` list when *it* forms the capture. One real browser
 session opens against a deployment the operator names, navigates the minimal
 existing market/curves route (`/?workspace=market&task=curves`, the numeric
-landing task that mounts the hub board,
+task that mounts the hub board; the market area lands on the Opportunities
+board, which does not, so the route names its task,
 `clients/web/src/components/MarketCockpit.tsx`,
 `app/model/marketCockpitModel.ts`), captures the board the surface displayed
 (`collectQuotedBoard`) and the *exact* `GET /api/projections/market-context`

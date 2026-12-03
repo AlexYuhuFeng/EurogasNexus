@@ -23,10 +23,10 @@ test("market cockpit has linked tasks including unified LNG netback; the retired
   assert.equal(marketTaskFromSearch("?task=capacity"), "network");
 });
 
-test("Desk opens on Today; Prices and Network are the views a person may choose instead", () => {
+test("Opportunities opens on its board; Prices and Network are parked views reached from it", () => {
   assert.deepEqual(MARKET_VIEW_TASKS, ["curves", "network"]);
-  // Decision D1: a desk role lands on Today unless they chose otherwise.
-  assert.equal(DEFAULT_MARKET_TASK, "overview");
+  // Web client design: key 1 lands on the board.
+  assert.equal(DEFAULT_MARKET_TASK, "board");
 });
 
 test("legacy technical deep links map to cockpit tasks", () => {
@@ -34,9 +34,9 @@ test("legacy technical deep links map to cockpit tasks", () => {
   assert.equal(marketTaskFromLocation("?workspace=capacity", "capacity"), "network");
   assert.equal(marketTaskFromLocation("?workspace=market&task=capacity", "market"), "network");
   assert.equal(marketTaskFromLocation("?workspace=market&task=curves", "market"), "curves");
-  // Today is the landing task (decision D1); Prices needs `?task=curves`.
-  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "overview");
-  assert.equal(marketTaskFromLocation("", "market"), "overview");
+  // The board is the landing task (web client design); Today needs `?task=overview`.
+  assert.equal(marketTaskFromLocation("?workspace=market", "market"), "board");
+  assert.equal(marketTaskFromLocation("", "market"), "board");
   assert.equal(marketTaskFromLocation("?workspace=market&task=overview", "market"), "overview");
   assert.equal(marketTaskFromSearch("?task=overview"), "overview");
   assert.equal(marketTaskFromSearch("?task=network"), "network");

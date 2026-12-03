@@ -27,14 +27,14 @@ test("four groups, Personal first", () => {
   assert.match(settings, /return \(SETTINGS_GROUPS as readonly string\[\]\)\.includes\(stored \?\? ""\) \? \(stored as SettingsGroup\) : "personal";/);
 });
 
-test("Personal holds appearance, language, time and units; Workspace the landing view, board and strip", () => {
+test("Personal holds appearance, language, time and units; Workspace the board layout and strip (no landing view: the desk opens on the board)", () => {
   const general = list(panels, "GENERAL_KEYS");
   const display = list(panels, "DISPLAY_KEYS");
   const landing = list(panels, "LANDING_KEYS");
   const strip = list(panels, "STRIP_KEYS");
   assert.deepEqual(general, ["language", "theme", "density", "pnl_colors", "time_zone"]);
   assert.deepEqual(display, ["reporting_currency", "energy_unit"]);
-  assert.deepEqual(landing, ["market_view", "market_board_layout"]);
+  assert.deepEqual(landing, ["market_board_layout"]);
   assert.ok(strip.every((key) => key.startsWith("strip_")));
   assert.match(panels, /personal: \[\.\.\.GENERAL_KEYS, \.\.\.DISPLAY_KEYS\],\s*workspace: \[\.\.\.LANDING_KEYS, \.\.\.STRIP_KEYS\],/);
   // Every chosen key belongs to exactly one group (the organisation panel still lists all).
@@ -47,7 +47,7 @@ test("Personal holds appearance, language, time and units; Workspace the landing
 
 test("each of the person's groups resets to the organisation default in one step", () => {
   assert.match(panels, /<Button\s+data-reset-group=\{group\}\s+disabled=\{!anyPersonal\}\s+onClick=\{\(\) => void savePatch\(Object\.fromEntries\(cleared\.map\(\(key\) => \[key, null\]\)\)\)\}/);
-  assert.match(panels, /group === "workspace" \? \[\.\.\.PREFERENCE_GROUP_KEYS\.workspace, "strip_focus_hubs"\]/);
+  assert.match(panels, /group === "workspace" \? \[\.\.\.PREFERENCE_GROUP_KEYS\.workspace, "market_view", "strip_focus_hubs"\]/);
   assert.doesNotMatch(panels, /className="(primary|secondary)-button"/, "the shared Button, not a legacy class");
 });
 

@@ -70,12 +70,12 @@ W1_PLANTED_GAP = 1.50
 S1_DAYS_OF_MONTH = frozenset({18, 19, 20})
 #: LNG-3: the day of each month on which the demo LNG book holds a late cargo (D1).
 D1_DAY_OF_MONTH = 24
-S1_OPEN_MWH = {"uk-offtake": 9_000.0, "nl-storage": 7_000.0}
+S1_OPEN_MWH = {"uk-offtake": 900.0, "nl-storage": 700.0}
 #: R1 (SCHED-1): on these gas days of each month the demo TSO confirms only part of the UK
 #: book's bilateral sale to Aldermoor: Aldermoor nominated less, and the lesser rule applies.
 R1_DAYS_OF_MONTH = frozenset({11, 12})
-R1_ALDERMOOR_MWH = 6_000.0
-R1_COUNTERPARTY_MWH = 4_800.0
+R1_ALDERMOOR_MWH = 600.0
+R1_COUNTERPARTY_MWH = 480.0
 #: The arbitrage band (``DemoMarket.arbitrage_free``): TTF is the reference; the graph hubs are
 #: held in this order; every route nets at least ARBITRAGE_MARGIN below its cost, and a hub's
 #: price below TTF at least REFERENCE_MARGIN below the cost of reaching TTF (so L1's 1.20 at

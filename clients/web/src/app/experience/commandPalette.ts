@@ -25,6 +25,7 @@ import {
 import { workspacePageIds, type WorkspacePageId } from "../../workspaceNavigation.ts";
 import { registeredViews } from "../navigation/viewRegistry.ts";
 import {
+  GO_TO_SHORTCUTS,
   NAVIGATION_SHORTCUT_COMMANDS,
   PRODUCT_MODES,
   isModePage,
@@ -80,6 +81,10 @@ export interface PaletteCommand {
     readonly utility?: "access-identity" | "sign-out" | "brief-morning" | "brief-eod" | "report-problem" | "help";
     /** A cargo to open on Desk · Cargoes (QA-L-05). */
     readonly cargo?: string;
+    /** A board contract to open in Opportunities' contract drawer ("M1:TTF"; hub optional). */
+    readonly contract?: string;
+    /** A counterparty to open in Book · Limits. */
+    readonly counterparty?: string;
   };
   /** Found by a query only, never listed for an empty one (a glossary term, a cargo, a hub). */
   readonly findOnly?: boolean;
@@ -102,19 +107,19 @@ export function cargoCommands(cargoes: readonly PaletteCargo[]): PaletteCommand[
     id: `cargo.${cargo.cargo_id}`,
     group: "navigate" as const,
     kind: "task" as const,
-    labelKey: "nav.mode.desk.cargoes",
+    labelKey: "nav.area.operations.cargoes",
     label: cargo.vessel_name ? `${cargo.cargo_id} · ${cargo.vessel_name}` : cargo.cargo_id,
     keywords: [cargo.cargo_id, cargo.vessel_name, cargo.vessel_imo, cargo.vessel_imo ? `IMO ${cargo.vessel_imo}` : null, cargo.destination_terminal]
       .filter((word): word is string => Boolean(word)),
     consequence: "read" as const,
     placement: actionPlacement("read"),
     findOnly: true,
-    target: { mode: "desk" as ModeId, modeTask: "cargoes", page: "market" as WorkspacePageId, view: "cargoes", cargo: cargo.cargo_id },
+    target: { mode: "operations" as ModeId, modeTask: "cargoes", page: "market" as WorkspacePageId, view: "cargoes", cargo: cargo.cargo_id },
   }));
 }
 
 /**
- * Each hub as a palette result: "NBP" offers "NBP · Prices" (Desk · Prices) beside the NBP
+ * Each hub as a palette result: "NBP" offers "NBP · Prices and curves" (Opportunities) beside the NBP
  * glossary entry, before anything that merely contains the letters. Found by a query only.
  */
 export function hubCommands(hubs: readonly string[]): PaletteCommand[] {
@@ -122,14 +127,65 @@ export function hubCommands(hubs: readonly string[]): PaletteCommand[] {
     id: `hub.${hub}`,
     group: "navigate" as const,
     kind: "task" as const,
-    labelKey: "nav.mode.desk",
+    labelKey: "nav.area.opportunities",
     label: hub,
-    subLabelKey: "nav.mode.desk.prices",
+    subLabelKey: "nav.area.opportunities.prices",
     keywords: [hub],
     consequence: "read" as const,
     placement: actionPlacement("read"),
     findOnly: true,
-    target: { mode: "desk" as ModeId, modeTask: "prices", page: "market" as WorkspacePageId, view: "curves" },
+    target: { mode: "opportunities" as ModeId, modeTask: "prices", page: "market" as WorkspacePageId, view: "curves" },
+  }));
+}
+
+/**
+ * The board's contracts as palette results (review round 3, B10): "Jan-27" opens the contract
+ * on the board, "TTF Jan-27" opens its price drawer at that hub. Found by a query only.
+ */
+export function contractCommands(contracts: ReadonlyArray<{ key: string; label: string }>, hubs: readonly string[]): PaletteCommand[] {
+  const target = (contract: string) => ({ mode: "opportunities" as ModeId, modeTask: "board", page: "market" as WorkspacePageId, view: "board", contract });
+  return contracts.flatMap((contract) => [
+    {
+      id: `contract.${contract.key}`,
+      group: "navigate" as const,
+      kind: "task" as const,
+      labelKey: "nav.area.opportunities",
+      label: contract.label,
+      keywords: [contract.label, contract.label.replace("-", " ")],
+      consequence: "read" as const,
+      placement: actionPlacement("read"),
+      findOnly: true,
+      target: target(`${contract.key}:TTF`),
+    },
+    ...hubs.map((hub) => ({
+      id: `contract.${contract.key}.${hub}`,
+      group: "navigate" as const,
+      kind: "task" as const,
+      labelKey: "nav.area.opportunities",
+      label: `${hub} ${contract.label}`,
+      keywords: [`${hub} ${contract.label}`, `${hub} ${contract.label.replace("-", " ")}`],
+      consequence: "read" as const,
+      placement: actionPlacement("read"),
+      findOnly: true,
+      target: target(`${contract.key}:${hub}`),
+    })),
+  ]);
+}
+
+/** Counterparties as palette results (B10): a name opens Book · Limits at that counterparty. */
+export function counterpartyCommands(names: readonly string[]): PaletteCommand[] {
+  return names.map((name) => ({
+    id: `counterparty.${name}`,
+    group: "navigate" as const,
+    kind: "task" as const,
+    labelKey: "nav.area.book",
+    label: name,
+    subLabelKey: "palette.counterparty",
+    keywords: [name],
+    consequence: "read" as const,
+    placement: actionPlacement("read"),
+    findOnly: true,
+    target: { mode: "book" as ModeId, modeTask: "limits", page: "contracts" as WorkspacePageId, view: "exposure", counterparty: name },
   }));
 }
 
@@ -536,15 +592,19 @@ export function commandById(id: string): PaletteCommand | undefined {
 }
 
 /**
- * Command ids from before the four modes, still sent by desktop shells installed before UX R7
- * (the current menu sends the mode ids): each runs the mode its area became (Market → Desk, Portfolio → Book, Strategy → Research, Decision Center →
- * Deals).
+ * Command ids from before the three areas, still sent by desktop shells whose menu predates them
+ * (and by the menus of the four-mode shell): each runs the area or page it became (Market and
+ * Desk → Opportunities, Decision Center and Deals → Opportunities · All, Strategy and Research →
+ * Analysis, Portfolio → Book).
  */
 export const LEGACY_COMMAND_IDS: Readonly<Record<string, string>> = {
-  "navigate.primary.market": "navigate.mode.desk",
+  "navigate.primary.market": "navigate.mode.opportunities",
   "navigate.primary.portfolio": "navigate.mode.book",
-  "navigate.primary.strategy": "navigate.mode.research",
-  "navigate.primary.decision": "navigate.mode.deals",
+  "navigate.primary.strategy": "navigate.mode.analysis",
+  "navigate.primary.decision": "navigate.mode.opportunities.all",
+  "navigate.mode.desk": "navigate.mode.opportunities",
+  "navigate.mode.deals": "navigate.mode.opportunities.all",
+  "navigate.mode.research": "navigate.mode.analysis",
 };
 
 export function currentCommandId(id: string): string {
@@ -557,4 +617,55 @@ export function workspaceShortcutCommand(event: PaletteKeyEvent, editing: boolea
       !(event.ctrlKey || event.metaKey)) return null;
   const digit = /^(?:Digit)?([1-6])$/.exec(event.code ?? event.key)?.[1];
   return digit ? NAVIGATION_SHORTCUT_COMMANDS[Number(digit) - 1] ?? null : null;
+}
+
+/** Where focus means typing: a field, an editable region, or inside an open layer. */
+export const EDITING_FOCUS_SELECTOR =
+  "input, textarea, select, [contenteditable]:not([contenteditable=false]), dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=combobox]";
+
+/**
+ * An open layer anywhere on the page: a native dialog or sheet (`<dialog open>`), a modal, an open
+ * menu or listbox. While one is open a bare key belongs to it, wherever focus happens to be.
+ */
+export const OPEN_LAYER_SELECTOR =
+  "dialog[open], [aria-modal=true], [role=dialog]:not([hidden]), [role=alertdialog]:not([hidden]), [role=menu]:not([hidden]), [role=listbox]:not([hidden])";
+
+interface ClosestTarget { closest(selector: string): unknown }
+interface LayerRoot { querySelector(selector: string): unknown }
+
+/**
+ * Whether the keyboard is the user's typing rather than a command: focus in a field or inside a
+ * layer (review item 1: the dialogs are native `<dialog>` elements, not `[role=dialog]`), or any
+ * layer open on the page.
+ */
+export function shortcutsSuspended(active: ClosestTarget | null | undefined, root: LayerRoot | null | undefined): boolean {
+  if (active && typeof active.closest === "function" && active.closest(EDITING_FOCUS_SELECTOR)) return true;
+  return Boolean(root?.querySelector(OPEN_LAYER_SELECTOR));
+}
+
+/** How long after G the second key of a two-key move is read. */
+export const GO_TO_WINDOW_MS = 1500;
+
+/**
+ * The design's bare keys: 1, 2 and 3 open Opportunities, Operations and Book; G then C, A, S or
+ * H opens Contracts, Analysis, Settings or Help. Never while editing, never with a modifier, and
+ * never on a repeat. `pendingG` is when G was pressed (null if not), so a test pins the clock.
+ */
+export function bareShortcutCommand(
+  event: PaletteKeyEvent,
+  editing: boolean,
+  pendingG: number | null,
+  nowMs: number,
+): { commandId: string | null; pendingG: number | null } {
+  if (editing || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return { commandId: null, pendingG: null };
+  }
+  const key = event.key.toLowerCase();
+  if (pendingG !== null && nowMs - pendingG <= GO_TO_WINDOW_MS) {
+    const commandId = GO_TO_SHORTCUTS[key] ?? null;
+    if (commandId) return { commandId, pendingG: null };
+  }
+  if (key === "g") return { commandId: null, pendingG: nowMs };
+  const digit = /^(?:Digit)?([1-3])$/.exec(event.code ?? event.key)?.[1];
+  return { commandId: digit ? NAVIGATION_SHORTCUT_COMMANDS[Number(digit) - 1] : null, pendingG: null };
 }

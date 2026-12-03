@@ -96,7 +96,8 @@ test("settings remains the full preferences surface while the header uses one gr
   assert.match(bar, /<HeaderPreferencesMenu/);
   assert.match(bar, /onLanguageChange=\{onLanguageChange\}/);
   assert.match(bar, /onModeChange=\{onModeChange\}/);
-  assert.match(menu, /t\("settings\.language"\)/);
+  // Language and density live in Settings (web client design); the menu keeps the theme.
+  assert.doesNotMatch(menu, /t\("settings\.language"\)/);
   assert.match(menu, /t\("settings\.appearance"\)/);
   assert.match(menu, /role="menuitemradio"/);
 

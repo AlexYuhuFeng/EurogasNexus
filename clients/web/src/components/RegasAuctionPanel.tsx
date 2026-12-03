@@ -17,7 +17,7 @@
  * Rule 8: nothing here bids, orders or nominates. "Prepare hedge orders" is disabled with its
  * note; a trader acts in the execution tool and on the terminal's platform.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "@/api/client";
 import type {
@@ -40,8 +40,9 @@ import {
   REGAS_LIVE_MS,
   REGAS_LIVE_TOPICS,
   bodyFromInputs,
-  countdownText,
+  deadlineBadge,
   deadlineInZone,
+  enteredAt,
   deadlineTone,
   draftFromNotice,
   draftGaps,
@@ -142,7 +143,7 @@ export function RegasAuctionPanel({ t, language, canWrite }: { t: Translate; lan
                       <span className="regas-case-name">{item.title}</span>
                       <span className="trader-meta">{item.terminal_name} · {item.hub} · {item.counterparty_name}</span>
                       {item.state === "open" ? (
-                        <StatusBadge tone={deadlineTone(left)}>{t("regas.closes_in", { time: countdownText(left, t("regas.closed_word")) })}</StatusBadge>
+                        <StatusBadge tone={deadlineTone(left)}>{(() => { const badge = deadlineBadge("close", item.auction_closes_at_utc, item.inputs?.auction?.time_zone, nowMs); return t(badge.key, badge.values); })()}</StatusBadge>
                       ) : (
                         <StatusBadge tone={item.state === "won" ? "ok" : "neutral"}>{t(`regas.outcome.${item.state}`)}</StatusBadge>
                       )}
@@ -189,6 +190,12 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
   useLiveTopics(REGAS_LIVE_TOPICS, read.refresh, { minIntervalMs: REGAS_LIVE_MS });
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Which write is running (review round 3, B2): its button shows the busy ring, a second click
+  // is ignored, and a snapshot being saved shows at once as a pending row.
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [pendingSnapshot, setPendingSnapshot] = useState<RegasSnapshotDTO | null>(null);
+  const inFlight = useRef(false);
+  const snapshotCountAtSave = useRef(0);
   const [level, setLevel] = useState("");
   const [note, setNote] = useState("");
   const [whatIf, setWhatIf] = useState<RegasWhatIfDTO | null>(null);
@@ -208,8 +215,11 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
   const open = item.state === "open";
   const editable = canWrite && open && item.inputs !== undefined;
 
-  const run = (work: () => Promise<unknown>, done?: string) => {
+  const run = (work: () => Promise<unknown>, done?: string, action = "save") => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
+    setPendingAction(action);
     setMessage(null);
     work()
       .then(() => {
@@ -218,13 +228,45 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
         snaps.refresh();
         onChanged();
       })
-      .catch((caught) => setMessage(failText(caught)))
-      .finally(() => setBusy(false));
+      .catch((caught) => {
+        setPendingSnapshot(null);
+        setMessage(failText(caught));
+      })
+      .finally(() => {
+        inFlight.current = false;
+        setBusy(false);
+        setPendingAction(null);
+      });
   };
-  const save = (change: (body: ReturnType<typeof bodyFromInputs>) => ReturnType<typeof bodyFromInputs>) => {
+  const save = (change: (body: ReturnType<typeof bodyFromInputs>) => ReturnType<typeof bodyFromInputs>, action = "save") => {
     if (!item.inputs) return;
-    run(() => api.saveRegasAuction(caseId, change(bodyFromInputs(item.inputs!, item.version))));
+    run(() => api.saveRegasAuction(caseId, change(bodyFromInputs(item.inputs!, item.version))), undefined, action);
   };
+  const saveSnapshot = () => {
+    if (inFlight.current) return;
+    snapshotCountAtSave.current = snaps.data?.length ?? 0;
+    setPendingSnapshot({
+      snapshot_id: "pending",
+      case_id: caseId,
+      case_version: item.version,
+      saved_by: "",
+      saved_at_utc: new Date().toISOString(),
+      note,
+      state: answer.state,
+      max_bid_quoted: answer.max_bid_quoted ?? null,
+      max_bid_total: null,
+      level: item.inputs?.auction.level?.value ?? null,
+      headroom: null,
+      quotation: null,
+      currency: null,
+      simulated: null,
+      hand_entered: [],
+    });
+    run(() => api.saveRegasSnapshot(caseId, note).then(() => setNote("")), t("regas.snapshot.saved"), "snapshot");
+  };
+  // The pending row stays until the re-read lists the saved snapshot.
+  // eslint-disable-next-line react-hooks/refs -- the count is fixed at the click, read to compare
+  const snapshotRows = pendingSnapshot && (snaps.data?.length ?? 0) <= snapshotCountAtSave.current ? [pendingSnapshot, ...(snaps.data ?? [])] : snaps.data ?? [];
 
   const closes = secondsUntil(item.auction_closes_at_utc, nowMs);
   const expires = secondsUntil(item.offer_expires_at_utc, nowMs);
@@ -249,13 +291,13 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
         <div className="regas-deadlines">
           <span data-regas-deadline="close">
             <StatusBadge tone={open ? deadlineTone(closes) : "neutral"}>
-              {open ? t("regas.closes_in", { time: countdownText(closes, t("regas.closed_word")) }) : t(`regas.outcome.${item.state}`)}
+              {open ? (() => { const badge = deadlineBadge("close", item.auction_closes_at_utc, zone, nowMs); return t(badge.key, badge.values); })() : t(`regas.outcome.${item.state}`)}
             </StatusBadge>{" "}
             <span className="trader-meta" data-regas-deadline-zone={zone}>{t("regas.closes_at")} {zoned(item.auction_closes_at_utc)} · {t("regas.window_zone", { zone })}</span>
           </span>
           {item.offer_expires_at_utc && (
             <span data-regas-deadline="offer">
-              <StatusBadge tone={open ? deadlineTone(expires) : "neutral"}>{t("regas.offer_in", { time: countdownText(expires, t("regas.lapsed_word")) })}</StatusBadge>{" "}
+              <StatusBadge tone={open ? deadlineTone(expires) : "neutral"}>{(() => { const badge = deadlineBadge("offer", item.offer_expires_at_utc, zone, nowMs); return t(badge.key, badge.values); })()}</StatusBadge>{" "}
               <span className="trader-meta">{t("regas.offer_at")} {zoned(item.offer_expires_at_utc)}</span>
             </span>
           )}
@@ -265,6 +307,7 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
 
       <section className="trader-panel regas-answer" aria-label={t("regas.answer.title")} data-regas-answer={answer.state}>
         {answer.computed ? (
+          <>
           <div className="regas-figures">
             {stopHeadline(answer) !== null ? (
               <div className="regas-figure regas-figure-main" data-regas-max-bid="" data-regas-stop-headline="">
@@ -303,10 +346,10 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
               {editable && (
                 <span className="regas-inline">
                   <input aria-label={t("regas.answer.level_input")} inputMode="decimal" value={level} onChange={(event) => setLevel(event.target.value)} data-regas-level-input="" />
-                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => save((body) => withLevel(body, level))} data-regas-level-save="">{t("regas.answer.level_save")}</Button>
+                  <Button size="sm" variant="secondary" disabled={busy} loading={pendingAction === "level"} onClick={() => save((body) => withLevel(body, level), "level")} data-regas-level-save="">{t("regas.answer.level_save")}</Button>
                 </span>
               )}
-              {item.inputs?.auction.level && <span className="trader-meta">{t("regas.entered_by", { who: item.inputs.auction.level.by ?? "", at: (item.inputs.auction.level.at ?? "").slice(11, 16) })}</span>}
+              {item.inputs?.auction.level && <span className="trader-meta">{t("regas.entered_by", { who: item.inputs.auction.level.by ?? "", at: enteredAt(item.inputs.auction.level.at, zone, nowMs) })}</span>}
             </div>
             <div className="regas-figure" data-regas-headroom={answer.headroom ?? ""}>
               <span className="regas-figure-label">{t("regas.answer.headroom")}</span>
@@ -321,6 +364,9 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
               <span className="trader-meta">{answer.break_even_note ? t("regas.answer.price_does_not_decide") : t("regas.answer.break_even_note", { hub: item.hub })}</span>
             </div>
           </div>
+          {/* One plain line under the reference figures (review B1, AGENTS rule 8). */}
+          <p className="trader-meta regas-reference-line" data-regas-reference-line="">{t("regas.answer.reference_line")}</p>
+          </>
         ) : (
           <div className="regas-missing" data-regas-missing={answer.missing.length}>
             <p><StatusBadge tone="watch">{t("regas.state.missing_inputs")}</StatusBadge> {t("regas.missing.lead")}</p>
@@ -339,7 +385,7 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
           {canWrite && open && (
             <span className="regas-inline">
               <input aria-label={t("regas.snapshot.note")} placeholder={t("regas.snapshot.note")} value={note} onChange={(event) => setNote(event.target.value)} />
-              <Button size="sm" variant="primary" disabled={busy} data-regas-snapshot="" onClick={() => run(() => api.saveRegasSnapshot(caseId, note).then(() => setNote("")), t("regas.snapshot.saved"))}>{t("regas.snapshot.save")}</Button>
+              <Button size="sm" variant="primary" disabled={busy} loading={pendingAction === "snapshot"} data-regas-snapshot="" onClick={saveSnapshot}>{t("regas.snapshot.save")}</Button>
             </span>
           )}
           <span className="regas-inline" aria-label={t("regas.report.title")} role="group">
@@ -407,7 +453,7 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
               {answer.assumptions.map((line) => <li key={line.key}>{line.text}</li>)}
             </ul>
           </details>
-          <Snapshots rows={snaps.data ?? []} t={t} language={language} />
+          <Snapshots rows={snapshotRows} t={t} language={language} loading={!snaps.data && !snaps.error} failed={Boolean(snaps.error) && !snaps.data} />
           {canWrite && open && (
             <div className="ds-form-grid regas-close" role="group" aria-label={t("regas.close.title")}>
               <Field label={t("regas.close.outcome")}>
@@ -585,9 +631,9 @@ function Days({ rows, t, language }: { rows: RegasDayDTO[]; t: Translate; langua
   return <DataGrid id="regas-days" label={t("regas.inputs.prices", { count: rows.length })} columns={columns} rows={rows} rowKey={(row) => row.day} density="compact" />;
 }
 
-function Snapshots({ rows, t, language }: { rows: RegasSnapshotDTO[]; t: Translate; language: string }) {
+function Snapshots({ rows, t, language, loading = false, failed = false }: { rows: RegasSnapshotDTO[]; t: Translate; language: string; loading?: boolean; failed?: boolean }) {
   const columns = useMemo<DataGridColumn<RegasSnapshotDTO>[]>(() => [
-    { id: "saved", header: t("regas.col.saved"), value: (row) => row.saved_at_utc, render: (row) => <Instant value={row.saved_at_utc} />, rowHeader: true },
+    { id: "saved", header: t("regas.col.saved"), value: (row) => row.saved_at_utc, render: (row) => (row.snapshot_id === "pending" ? <span className="nx-quiet" data-regas-snapshot-pending="">{t("regas.snapshot.saving")}</span> : <Instant value={row.saved_at_utc} />), rowHeader: true },
     { id: "by", header: t("regas.col.by"), value: (row) => row.saved_by },
     { id: "bid", header: t("regas.answer.bid_at_most"), type: "number", value: (row) => Number(row.max_bid_quoted ?? NaN), format: (_v, row) => shownDecimal(row.max_bid_quoted, language, 3) },
     { id: "level", header: t("regas.answer.level"), type: "number", value: (row) => Number(row.level ?? NaN), format: (_v, row) => shownDecimal(row.level, language, 3) },
@@ -597,7 +643,14 @@ function Snapshots({ rows, t, language }: { rows: RegasSnapshotDTO[]; t: Transla
   return (
     <>
       <h3>{t("regas.snapshot.title")}</h3>
-      <DataGrid id="regas-snapshots" label={t("regas.snapshot.title")} columns={columns} rows={rows} rowKey={(row) => row.snapshot_id} density="compact" empty={t("regas.snapshot.none")} />
+      {/* "No snapshot saved yet" only after a read that returned none (review round 3, A3/B2). */}
+      {loading ? (
+        <p className="nx-quiet" data-regas-snapshots-reading="">{t("board.reading")}</p>
+      ) : failed ? (
+        <p className="trader-degraded">{t("regas.snapshot.failed")}</p>
+      ) : (
+        <DataGrid id="regas-snapshots" label={t("regas.snapshot.title")} columns={columns} rows={rows} rowKey={(row) => row.snapshot_id} density="compact" empty={t("regas.snapshot.none")} />
+      )}
     </>
   );
 }
@@ -606,6 +659,13 @@ function Snapshots({ rows, t, language }: { rows: RegasSnapshotDTO[]; t: Transla
 
 function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choices: RegasCasesDTO["choices"]; onOpened: (item: RegasCaseDTO) => void; onCancel: () => void }) {
   const [draft, setDraft] = useState<RegasDraft>(() => emptyDraft(choices));
+  const [pristine] = useState(() => JSON.stringify(emptyDraft(choices)));
+  const dirty = JSON.stringify(draft) !== pristine;
+  // Esc leaves the form, and asks first when something has been entered (B10).
+  const leave = () => {
+    if (dirty && !window.confirm(t("regas.form.discard_confirm"))) return;
+    onCancel();
+  };
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<RegasDraft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -634,7 +694,18 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
     { value: "__hand", label: t("regas.form.owner_by_hand") },
   ];
   return (
-    <section className="trader-panel regas-form" aria-labelledby="regas-form-title" data-regas-form="">
+    <section
+      className="trader-panel regas-form"
+      aria-labelledby="regas-form-title"
+      data-regas-form=""
+      data-dirty={dirty ? "true" : undefined}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
+        leave();
+      }}
+    >
       <div className="trader-panel-head">
         <h2 id="regas-form-title">{t("regas.form.title")}</h2>
         <span className="trader-meta">{t("regas.form.lead")}</span>
@@ -738,7 +809,7 @@ function RegasCaseForm({ t, choices, onOpened, onCancel }: { t: Translate; choic
         {message && <p className="trader-degraded" role="alert">{message}</p>}
         <div className="desk-actions">
           <Button variant="primary" size="sm" disabled={busy || gaps.length > 0} title={gaps.length ? t("regas.form.needs", { items: gaps.map((gap) => t(`regas.gap.${gap}`)).join(", ") }) : undefined} onClick={submit} data-regas-open="">{t("regas.form.open")}</Button>
-          <Button variant="quiet" size="sm" onClick={onCancel}>{t("regas.cancel")}</Button>
+          <Button variant="quiet" size="sm" onClick={leave}>{t("regas.cancel")}</Button>
           {gaps.length > 0 && <span className="trader-muted">{t("regas.form.needs", { items: gaps.map((gap) => t(`regas.gap.${gap}`)).join(", ") })}</span>}
         </div>
       </div>
