@@ -173,12 +173,12 @@ def test_the_nbp_trader_sees_his_mandated_book_only(desk):
     nbp = hubs["NBP"]
     assert nbp["state"] == "long" and nbp["net"]["unit"] == "th/d"
     assert "contract:demo-kestrel-18" not in _refs(hubs["TTF"])  # the NL book's contract
-    # Today's nomination is read where held; the 2,000 MWh/d split is with the TTF desk.
+    # Today's nomination is read where held; the 200 MWh/d split is with the TTF desk.
     assert _refs(nbp)["contract:demo-haldor-24"]["basis"] == "nominated"
     ttf = hubs["TTF"]
     kestrel = _refs(ttf)["contract:demo-kestrel-uk-6"]
     assert [item["trader"] for item in ttf["delegated"]] == ["demo.nl.trader"]
-    assert ttf["delegated"][0]["quantity"]["mwh"] == 2_000
+    assert ttf["delegated"][0]["quantity"]["mwh"] == 200
     assert kestrel["quantity"]["mwh"] == pytest.approx(ttf["in"]["mwh"])
     # Tomorrow is not nominated yet: the contract quantity, said so.
     _, tomorrow = _day(desk, _caller("demo.trader"), "tomorrow")
@@ -190,7 +190,7 @@ def test_the_ttf_trader_holds_his_book_and_the_split_he_was_given(desk):
     assert row["scope"]["books"] == ["demo-nl-ttf"]
     assert set(hubs) == {"TTF"}
     ttf = hubs["TTF"]
-    assert _refs(ttf)["contract:demo-kestrel-uk-6"]["quantity"]["mwh"] == 2_000
+    assert _refs(ttf)["contract:demo-kestrel-uk-6"]["quantity"]["mwh"] == 200
     assert ttf["state"] == "short"
     assert ttf["cost_of_nothing"]["basis"] == "assumption"
     assert ttf["cost_of_nothing"]["side"] == "short_premium"
@@ -201,7 +201,7 @@ def test_the_ttf_trader_holds_his_book_and_the_split_he_was_given(desk):
     assert tomorrow["TTF"]["state"] == "balanced"
     lng = next(line for line in tomorrow["TTF"]["lines"] if line["kind"] == "lng_send_out")
     assert lng["basis"] == "slot" and lng["source_ref"] is None
-    assert lng["quantity"]["mwh"] == 4_800
+    assert lng["quantity"]["mwh"] == 480
 
 
 def test_operations_without_a_mandate_sees_every_book_once(desk):
@@ -270,14 +270,14 @@ def test_today_appends_the_row_without_moving_the_others(desk):
 def test_an_outage_at_the_source_caps_the_supply_line_and_names_the_message(desk):
     _, hubs = _day(desk, _caller("demo.trader"))
     haldor = _refs(hubs["NBP"])["contract:demo-haldor-24"]
-    # The demo Haldor field: 52 of 70 mcm/d out all day. 24,000 MWh/d x (1 - 52/70) is what
+    # The demo Haldor field: 52 of 70 mcm/d out all day. 2,400 MWh/d x (1 - 52/70) is what
     # the field can deliver; the 21,120 nominated is above it, so the line is capped.
-    assert haldor["quantity"]["mwh"] == pytest.approx(24_000 * (1 - 52 / 70), abs=0.1)
+    assert haldor["quantity"]["mwh"] == pytest.approx(2_400 * (1 - 52 / 70), abs=0.1)
     (outage,) = haldor["adjustments"]
     assert outage["kind"] == "outage" and outage["source"] == "REMIT"
     assert outage["id"] == "demo-umm-1" and outage["asset"].startswith("Haldor field")
     assert outage["share_out_pct"] == pytest.approx(74.29) and outage["day_share_pct"] == 100
-    assert outage["quantity"]["mwh"] == pytest.approx(21_120 - 24_000 * (1 - 52 / 70), abs=0.1)
+    assert outage["quantity"]["mwh"] == pytest.approx(2_112 - 2_400 * (1 - 52 / 70), abs=0.1)
     # A contract whose source has no outage is untouched.
     assert _refs(hubs["NBP"])["contract:demo-brae-10"]["adjustments"] == []
 
@@ -294,7 +294,7 @@ def test_an_outage_covering_part_of_the_gas_day_takes_its_share_of_the_day(desk)
     _, tomorrow = _day(desk, _caller("demo.trader"), "tomorrow")
     haldor = _refs(tomorrow["NBP"])["contract:demo-haldor-24"]
     assert haldor["adjustments"][0]["day_share_pct"] == 25.0
-    assert haldor["quantity"]["mwh"] == pytest.approx(24_000 * (1 - 52 / 70 * 0.25), abs=0.1)
+    assert haldor["quantity"]["mwh"] == pytest.approx(2_400 * (1 - 52 / 70 * 0.25), abs=0.1)
 
 
 # ------------------------------------------------------------------ LNG send-out (QA-L-01)
@@ -342,9 +342,9 @@ def test_a_cargo_on_time_sends_out_what_its_plan_says(desk):
     by_day = dict(plan.send_out)
     _, tomorrow = _day(desk, _caller("demo.nl.trader"), "tomorrow")
     lng = _refs(tomorrow["TTF"])[f"lng:{slot_id}"]
-    # Berth at 17:00 UTC: 12 of the gas day's 24 hours at 4,800 MWh/d, not the whole day.
+    # Berth at 17:00 UTC: 12 of the gas day's 24 hours at 480 MWh/d, not the whole day.
     assert lng["quantity"]["mwh"] == pytest.approx(by_day["2026-11-20"], abs=0.1)
-    assert lng["quantity"]["mwh"] == pytest.approx(2_400, abs=0.1)
+    assert lng["quantity"]["mwh"] == pytest.approx(240, abs=0.1)
 
 
 # ------------------------------------------------------------------ one daily balance (QA-T-07)
