@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_PALETTE_LIMIT,
   buildPaletteCommands,
+  paletteCommandHidden,
   filterPaletteCommands,
   cargoCommands,
   contractCommands,
@@ -166,11 +167,12 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
   );
 
   const results = useMemo(() => {
-    const filtered = filterPaletteCommands(commands, query, options.labels, Number.MAX_SAFE_INTEGER, options.aliases);
+    const offered = commands.filter((command) => !paletteCommandHidden(command, availability));
+    const filtered = filterPaletteCommands(offered, query, options.labels, Number.MAX_SAFE_INTEGER, options.aliases);
     // An exact match leads whatever its group ("NBP": NBP · Prices, then the NBP glossary entry).
     return orderPaletteResults(filtered, query, options.labels, GROUP_ORDER, options.aliases)
       .slice(0, DEFAULT_PALETTE_LIMIT * 3);
-  }, [commands, query, options.labels, options.aliases]);
+  }, [commands, query, options.labels, options.aliases, availability]);
 
   const unavailable = useMemo(
     () =>

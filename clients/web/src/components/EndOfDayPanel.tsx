@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import type { DealPnlRowDTO, EodCheckDTO, EodDifferenceDTO, PackScheduleDTO } from "@/api/deals";
 import { readKey, useCachedRead } from "@/app/data/readCache";
-import { Button, DataGrid, Field, PeriodPicker, Select, StatusBadge, type DataGridColumn } from "@/components/ui";
+import { Button, DataGrid, Field, FileDrop, PeriodPicker, Select, StatusBadge, type DataGridColumn } from "@/components/ui";
 
 import { differenceText, shownDecimal, todayIso, unacknowledged } from "@/app/model/dealCaptureModel";
 
@@ -137,7 +137,14 @@ export function EndOfDayPanel({ t, canWrite, canReadLimits }: { t: Translate; ca
           <PeriodPicker label={t("deals.day")} value={day} onChange={(value) => { setDay(value || todayIso()); setCheck(null); }} />
         </Field>
         <Field label={t("eod.etrm_file")} hint={t("eod.etrm_file_hint")}>
-          <input type="file" accept=".csv,text/csv" data-eod-file="true" disabled={busy} onChange={(event) => runCheck(event.target.files?.[0] ?? null)} />
+          <FileDrop
+            prompt={t("eod.etrm_file_drop")}
+            chooseLabel={t("files.choose")}
+            accept=".csv,text/csv"
+            inputData={{ "data-eod-file": "true" }}
+            disabled={busy}
+            onFiles={(files) => runCheck(files[0] ?? null)}
+          />
         </Field>
       </div>
       <p className="desk-status" data-day-status={status?.closed ? "closed" : "estimate"}>
