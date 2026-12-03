@@ -2288,8 +2288,26 @@ def _direct(
                     "sources": [portfolio.supply(supply_id).demurrage_source or "voyage terms"],
                 }
             )
+        bmwh = (a.boil_off_mwh if a else 0.0) - (b.boil_off_mwh if b else 0.0)
+        if abs(boil) <= EPS_EUR and abs(bmwh) > EPS_MWH:
+            # The boil-off of the wait had no hub price to value it (``_land`` takes it as 0):
+            # said, never a silent zero.
+            held = a if a and a.boil_off_mwh else b
+            month = _month(held.berth) if held and held.berth else ""
+            hub = held.hub if held else ""
+            v.lines.append(
+                {
+                    "label": f"boil-off {supply_id}",
+                    "value": 0.0,
+                    "text": f"{_signed(bmwh)} MWh boils off waiting at anchor: no {hub} {month} "
+                    "price held; not valued",
+                    "sources": [
+                        "boil-off rate from the voyage terms",
+                        f"no {hub} {month} price held",
+                    ],
+                }
+            )
         if abs(boil) > EPS_EUR:
-            bmwh = (a.boil_off_mwh if a else 0.0) - (b.boil_off_mwh if b else 0.0)
             v.lines.append(
                 {
                     "label": f"boil-off {supply_id}",
