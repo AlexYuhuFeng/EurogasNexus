@@ -1,5 +1,6 @@
-"""One cargo, one boil-off: the in-transit plan and the disruption engine read the same rate.
+"""The in-transit plan's inputs and their sources (application/lng_in_transit.py), audited.
 
+One cargo, one boil-off: the in-transit plan and the disruption engine read the same rate.
 Before the fix the cargo plan read the Confirmation Notice's boil-off only (then the approved
 assumption, then the desk standard 0.10 %/day) while the disruption engine read the voyage
 terms only, so a cargo whose voyage terms held 0.20 %/day showed 984,041.7 MWh at the ETA on
@@ -51,3 +52,21 @@ def test_plan_and_disruption_use_the_voyage_terms_boil_off(tmp_path, monkeypatch
             plan["plan"]["energy_at_eta_mwh"] * (1 - gik / 100), abs=0.1
         )
         assert supply.boil_off_mwh_per_day == pytest.approx(loaded * 0.0020)
+
+
+def test_the_plan_says_its_laytime_and_demurrage_rate_are_typed(tmp_path, monkeypatch) -> None:
+    """The plan's demurrage ran on the request's laytime (36 h unless given) and rate, with
+    no input line saying either was typed or a default."""
+
+    engine, _who, now = _setup_lng(tmp_path, monkeypatch)
+    with Session(engine) as session:
+        plan = lng_in_transit.cargo_plan(session, "demo-lng-a", now=now)
+        lines = {item["input"]: item["source"] for item in plan["inputs"]}
+        assert lines["laytime"] == "typed: 36 h (the default when none is given)"
+        assert lines["demurrage rate"].startswith("none given")
+        typed = lng_in_transit.cargo_plan(
+            session, "demo-lng-a", now=now, laytime_hours=24.0, demurrage_per_day=80_000.0
+        )
+        lines = {item["input"]: item["source"] for item in typed["inputs"]}
+        assert lines["laytime"] == "typed: 24 h"
+        assert lines["demurrage rate"].startswith("typed: 80,000 per day")

@@ -306,6 +306,24 @@ def _inputs(
     sources.append(
         {"input": "hedges", "source": f"{len(hedges)} leg(s) the desk recorded on the cargo"}
     )
+    # The plan's demurrage runs on typed figures, not the cargo's held terms: say so, and say
+    # when the laytime is the 36 h default rather than a figure the request gave.
+    sources.append(
+        {
+            "input": "laytime",
+            "source": f"typed: {laytime_hours:g} h"
+            + (" (the default when none is given)" if laytime_hours == 36.0 else ""),
+        }
+    )
+    sources.append(
+        {
+            "input": "demurrage rate",
+            "source": "none given: demurrage is stated in hours, not costed"
+            if demurrage_per_day is None
+            else f"typed: {float(demurrage_per_day):,.0f} per day (currency not stated; "
+            "shown as USD)",
+        }
+    )
     try:
         cargo = CargoInTransit(
             cargo_id=state["cargo_id"],
