@@ -95,14 +95,14 @@ test("every job function has a composition, and every composition is well formed
 
 test("§4.2 landings: trader on Today (D1), risk on Limits, operations on Delivery, admin on Connectors", () => {
   const landing = (roles: string[], fn: string) => placeKey(composedLanding(resolveComposition(user(roles, [fn])).composition, user(roles, [fn]))!);
-  // The small desk's trader lands on Desk → Board (SMALL_DESK_PLAN step 4).
-  assert.equal(landing(["ANALYST"], "TRADER"), "desk.board");
-  assert.equal(landing(["ANALYST"], "ORIGINATOR"), "deals.opportunities");
+  // The trader lands on Opportunities' board (web client design).
+  assert.equal(landing(["ANALYST"], "TRADER"), "opportunities.board");
+  assert.equal(landing(["ANALYST"], "ORIGINATOR"), "opportunities.all");
   assert.equal(landing(["REVIEWER"], "RISK_MANAGER"), "book.limits");
-  assert.equal(landing(["VIEWER"], "OPERATIONS"), "book.scheduling");
+  assert.equal(landing(["VIEWER"], "OPERATIONS"), "operations.delivery");
   assert.equal(landing(["VIEWER"], "FINANCE_SETTLEMENT"), "book.position");
-  assert.equal(landing(["REVIEWER"], "LEGAL_COMPLIANCE"), "deals.review");
-  assert.equal(landing(["REVIEWER"], "MANAGEMENT"), "desk.board");
+  assert.equal(landing(["REVIEWER"], "LEGAL_COMPLIANCE"), "book.review");
+  assert.equal(landing(["REVIEWER"], "MANAGEMENT"), "opportunities.board");
   assert.equal(landing(["ADMIN"], "PLATFORM_ADMINISTRATOR"), "page.sources");
 });
 
@@ -219,11 +219,11 @@ test("a trader whose book scope names an LNG book lands on the cargo board (QA-L
   const lng: CurrentUserDTO = { ...trader, experience: { ...trader.experience!, scope_refs: ["PORTFOLIO:EU-LNG-1"] } };
   const resolved = resolveComposition(lng);
   assert.equal(resolved.composition.id, "lng");
-  assert.deepEqual(resolved.composition.landing, { kind: "task", mode: "desk", task: "cargoes" });
+  assert.deepEqual(resolved.composition.landing, { kind: "task", mode: "operations", task: "cargoes" });
   assert.equal(resolved.jobFunction, "TRADER");
   assert.equal(resolved.grantsAuthority, false);
   // The landing is a task the person can open.
-  assert.ok(visibleModes(lng).find((mode) => mode.id === "desk")?.tasks.some((item) => item.id === "cargoes"));
+  assert.ok(visibleModes(lng).find((mode) => mode.id === "operations")?.tasks.some((item) => item.id === "cargoes"));
   // An LNG book scope does not change another function's composition.
   const risk = user(["REVIEWER"], ["RISK_MANAGER"]);
   assert.equal(resolveComposition({ ...risk, experience: { ...risk.experience!, scope_refs: ["PORTFOLIO:EU-LNG-1"] } }).composition.id, "risk");

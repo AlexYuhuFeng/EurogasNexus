@@ -1,0 +1,85 @@
+/**
+ * The desk line (design amendment 4): one compact line under the top bar, in every area, with
+ * three figures a trader keeps an eye on wherever they are:
+ *
+ * - **P&L today**, marked as an estimate (the book's day change before the close of day), summed
+ *   only where the hubs' units agree; otherwise per unit.
+ * - **The largest mandate use**, or a breach when there is one (desk-wide, amendment 5).
+ * - **The selected contract's net position** (the board's choice), else the front month's.
+ *
+ * Pure: takes the Today read and the board's choice; says "no source" rather than a zero.
+ */
+import type { DeskTodayDTO, TodayBookRowDTO, TodayKeyFiguresRowDTO } from "../../api/types/portfolio.ts";
+
+export interface DeskLineFigure {
+  value: number | null;
+  unit: string | null;
+  label?: string;
+  /** Simulated, stale or an estimate: what the mark beside it says. */
+  estimate?: boolean;
+  simulated?: boolean;
+  stale?: boolean;
+}
+
+export interface DeskLine {
+  pnl: DeskLineFigure[];
+  mandate: (DeskLineFigure & { name: string; breach: boolean; breaches: number }) | null;
+  position: (DeskLineFigure & { contract: string; selected: boolean; hubs: { hub: string; value: number | null; unit: string | null }[] }) | null;
+}
+
+function keyFigures(today: DeskTodayDTO | null | undefined): TodayKeyFiguresRowDTO | null {
+  return (today?.rows?.find((row) => row?.key === "key_figures") as TodayKeyFiguresRowDTO | undefined) ?? null;
+}
+
+function bookRow(today: DeskTodayDTO | null | undefined): TodayBookRowDTO | null {
+  return (today?.rows?.find((row) => row?.key === "book") as TodayBookRowDTO | undefined) ?? null;
+}
+
+const STALE = new Set(["stale", "late"]);
+
+export function deskLine(
+  today: DeskTodayDTO | null | undefined,
+  selection: { contract: string | null; nets: { hub: string; net: number | null; unit: string | null }[] } | null,
+): DeskLine {
+  const book = bookRow(today);
+  const byUnit = new Map<string, DeskLineFigure>();
+  for (const hub of book?.hubs ?? []) {
+    const change = hub.day_pnl_change;
+    if (!change || "empty" in change || change.value === null || change.value === undefined) continue;
+    const unit = change.unit || "";
+    const entry = byUnit.get(unit) ?? { value: 0, unit, estimate: true, simulated: false, stale: false };
+    entry.value = (entry.value ?? 0) + Number(change.value);
+    entry.simulated = entry.simulated || Boolean(change.simulated);
+    entry.stale = entry.stale || STALE.has(String(change.state ?? ""));
+    byUnit.set(unit, entry);
+  }
+  const keys = keyFigures(today);
+  const limit = keys?.tightest_limit ?? null;
+  const mandate = limit
+    ? {
+        name: limit.name,
+        value: limit.utilisation_pct,
+        unit: "%",
+        breach: limit.status === "breach" || (limit.counts?.breach ?? 0) > 0,
+        breaches: limit.counts?.breach ?? 0,
+        simulated: Boolean(limit.simulated),
+      }
+    : null;
+  let position: DeskLine["position"] = null;
+  if (selection?.contract) {
+    const hubs = selection.nets.filter((item) => item.net !== null).map((item) => ({ hub: item.hub, value: item.net, unit: item.unit }));
+    position = { contract: selection.contract, value: hubs.length ? hubs[0].value : null, unit: hubs[0]?.unit ?? null, selected: true, hubs };
+  } else if (keys?.position?.front_month) {
+    const front = keys.position.front_month;
+    position = {
+      contract: today?.front_month ?? front.label,
+      hubs: [],
+      value: front.value,
+      unit: front.unit,
+      selected: false,
+      simulated: Boolean(front.simulated),
+      stale: STALE.has(String(front.state ?? "")),
+    };
+  }
+  return { pnl: [...byUnit.values()], mandate, position };
+}

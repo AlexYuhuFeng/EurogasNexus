@@ -112,7 +112,7 @@ const BUILT_IN: Record<ChoiceKey, string> = {
   market_view: "overview",
   market_board_layout: "board",
   pnl_colors: "green_up",
-  density: "comfortable",
+  density: "compact",
   time_zone: "device",
   reporting_currency: "EUR",
   energy_unit: "MWh",

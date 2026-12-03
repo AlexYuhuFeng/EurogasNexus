@@ -1,0 +1,763 @@
+/*
+ * Opportunities (OpportunitiesScreen.tsx, RegasCaseScreen.tsx): the web client design's one
+ * screen. Tokens only (scripts/cssTokenLint.mjs). The grid follows the design's boards:
+ *
+ * - 1920 (`wide`): prices over spreads, the chart and the fundamentals; the ranked list beside
+ *   the prices; Due elsewhere and Deadlines on the side.
+ * - 1440 (`desk`): prices and spreads on top, the list and the side under them.
+ * - 1024 (`tablet`): each hub's day-ahead and front month with the position line, Due
+ *   elsewhere, the list read-only.
+ * - 390 (`phone`): the list in two lines each, Due elsewhere; no prices.
+ *
+ * At 1920 and 1440 the screen fills the window and the page never scrolls; panels scroll inside.
+ */
+
+@layer ds-components {
+  /* ------------------------------------------------------------------ panels (design .pnl) */
+  .nx-pnl {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface);
+  }
+
+  .nx-ph {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--ds-space-2);
+    min-width: 0;
+    min-height: var(--ds-control-sm);
+    margin-bottom: var(--ds-space-1);
+    overflow: hidden;
+  }
+
+  .nx-ph h2 {
+    margin: 0;
+    font-size: var(--ds-text-md);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-md);
+    white-space: nowrap;
+  }
+
+  .nx-ph-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--ds-space-1);
+    margin-left: auto;
+  }
+
+  .nx-meta {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nx-attn {
+    color: var(--ds-status-watch);
+    font-size: var(--ds-text-sm);
+    white-space: nowrap;
+  }
+
+  .nx-pb {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .nx-pb[tabindex]:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: var(--ds-focus);
+  }
+
+  .nx-pf {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ds-space-1) var(--ds-space-3);
+    padding-top: var(--ds-space-1);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+  }
+
+  .nx-quiet {
+    margin: 0;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-sm);
+  }
+
+  .nx-unit {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .nx-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ds-accent);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .nx-link:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: var(--ds-focus);
+  }
+
+  .nx-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--ds-space-2);
+    border-radius: var(--ds-radius-pill);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-sm);
+    white-space: nowrap;
+  }
+
+  .nx-chip[data-tone="info"] {
+    background: var(--ds-status-info-soft);
+    color: var(--ds-status-info);
+  }
+
+  .nx-errline {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    margin: 0;
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border: 1px solid var(--ds-border-strong);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .nx-errline > span {
+    flex: 1 1 auto;
+  }
+
+  /* ------------------------------------------------------------------ the screen's grid */
+  .trader-screen.opp-screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: none;
+    gap: var(--ds-space-3);
+    padding-bottom: var(--ds-space-3);
+  }
+
+  .trader-screen.opp-screen > .nx-errline {
+    grid-column: 1 / -1;
+  }
+
+  .opp-screen[data-layout="wide"] {
+    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 512px) minmax(0, 1fr);
+    grid-template-areas:
+      "prices prices prices opps opps"
+      "spreads chart fund fund side";
+  }
+
+  .opp-screen[data-layout="wide"]:has(> .nx-errline) {
+    grid-template-rows: auto minmax(0, 512px) minmax(0, 1fr);
+  }
+
+  /* 2560: the 1920 screen plus a full-height side column (due and the deadlines, more of
+     each); the list gets the rest. An open drawer sits beside the screen, not over it. */
+  .opp-screen[data-layout="ultra"] {
+    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr) 440px;
+    grid-template-rows: minmax(0, 512px) minmax(0, 1fr);
+    grid-template-areas:
+      "prices prices prices opps opps side"
+      "spreads chart fund fund fund side";
+  }
+
+  .opp-screen[data-layout="ultra"]:has(> .nx-errline) {
+    grid-template-rows: auto minmax(0, 512px) minmax(0, 1fr);
+  }
+
+  .opp-screen[data-layout="ultra"][data-drawer]:not([data-drawer="map"]) {
+    grid-template-columns: 600px 452px 84px 360px minmax(0, 1fr);
+    grid-template-areas:
+      "prices prices prices opps opps"
+      "spreads chart fund fund side";
+  }
+
+  /* With the drawer open the page gives up its centring: the screen takes the 1920 grid in the
+     width left of the drawer, so nothing sits under it. */
+  .workspace-page:has(.opp-screen[data-layout="ultra"][data-drawer]:not([data-drawer="map"])) {
+    max-width: none;
+    margin-inline: 0 var(--ds-drawer-md);
+  }
+
+  /* Beside, not over: no overlay shadow. The map's large drawer still overlays. */
+  .opp-screen[data-layout="ultra"] .nx-drawer:not(.nx-drawer-lg) {
+    box-shadow: none;
+  }
+
+  .opp-screen[data-layout="desk"] {
+    grid-template-columns: 454px 454px 164px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 432px) minmax(0, 1fr);
+    grid-template-areas:
+      "prices prices spreads spreads"
+      "opps opps opps side";
+  }
+
+  .opp-screen[data-layout="tablet"] {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    grid-template-areas:
+      "prices side"
+      "opps opps";
+  }
+
+  .opp-screen[data-layout="phone"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .opp-screen .opp-prices {
+    grid-area: prices;
+  }
+
+  .opp-screen .opp-list {
+    grid-area: opps;
+  }
+
+  .opp-screen .opp-spreads {
+    grid-area: spreads;
+  }
+
+  .opp-screen .opp-chart {
+    grid-area: chart;
+  }
+
+  .opp-screen .opp-fund {
+    grid-area: fund;
+  }
+
+  .opp-screen .opp-side {
+    display: grid;
+    grid-area: side;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ds-space-3);
+    min-height: 0;
+  }
+
+  .opp-screen[data-layout="tablet"] .opp-due {
+    grid-area: side;
+  }
+
+  .opp-screen[data-layout="phone"] .opp-due,
+  .opp-screen[data-layout="phone"] .opp-list,
+  .opp-screen[data-layout="phone"] .opp-phone-note {
+    grid-area: auto;
+  }
+
+  /* ------------------------------------------------------------------ prices */
+  .opp-screen .trader-board-grid tbody tr {
+    height: var(--ds-row-board);
+  }
+
+  .opp-screen .trader-row-chosen > * {
+    background: var(--ds-accent-soft);
+  }
+
+  /* 1440: the board keeps bid, offer and change (PriceBoard withLast=false); Last is in the
+     contract drawer. */
+
+  /* Stale: the last known prices, muted; nothing turns red. */
+  .opp-screen[data-state="stale"] .trader-board-grid td,
+  .opp-screen[data-state="stale"] .opp-glance td {
+    color: var(--ds-text-3);
+  }
+
+  .opp-position-line {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-1) var(--ds-space-3);
+    margin-top: var(--ds-space-1);
+    padding: var(--ds-space-1) var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface-2);
+    font-size: var(--ds-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .opp-position-figures {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .opp-position-actions {
+    display: inline-flex;
+    gap: var(--ds-space-1);
+    margin-left: auto;
+  }
+
+  .opp-glance {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ds-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .opp-glance th,
+  .opp-glance td {
+    height: var(--ds-row);
+    padding: 0 var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border-subtle);
+    text-align: right;
+  }
+
+  .opp-glance thead th {
+    height: var(--ds-row-header);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .opp-glance th:first-child {
+    text-align: left;
+  }
+
+  .opp-glance tbody th {
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .opp-glance-cell {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  /* ------------------------------------------------------------------ the ranked list */
+  .opp-rows {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  /* A line keeps its height; the list scrolls inside a fitted panel. */
+  .opp-rows > .opp-row {
+    flex: none;
+  }
+
+  .opp-what strong,
+  .opp-line {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .opp-what strong {
+    -webkit-line-clamp: 1;
+  }
+
+  .opp-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px 104px 112px;
+    align-items: start;
+    gap: var(--ds-space-3);
+    width: 100%;
+    padding: var(--ds-space-2) var(--ds-space-2);
+    border: 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+    background: transparent;
+    color: var(--ds-text-1);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .opp-screen[data-layout="desk"] .opp-row {
+    grid-template-columns: minmax(0, 1fr) 180px 112px 116px;
+  }
+
+  .opp-row:hover {
+    background: var(--ds-surface-2);
+  }
+
+  .opp-row:focus-visible {
+    outline: var(--ds-focus-outline);
+    box-shadow: inset 0 0 0 2px var(--ds-focus-ring);
+  }
+
+  .opp-row-head {
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+    min-height: var(--ds-row-header);
+    border-bottom: 1px solid var(--ds-border);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    cursor: default;
+  }
+
+  .opp-row-head:hover {
+    background: var(--ds-surface-2);
+  }
+
+  .opp-row-head > :nth-child(2) {
+    text-align: right;
+  }
+
+  .opp-what {
+    display: grid;
+    gap: var(--ds-space-05);
+    min-width: 0;
+  }
+
+  .opp-what strong {
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-base);
+  }
+
+  .opp-line {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+  }
+
+  .opp-worth {
+    display: grid;
+    justify-items: end;
+    gap: var(--ds-space-05);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .opp-worth strong {
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .opp-worth em,
+  .opp-deadline em {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-style: normal;
+    line-height: var(--ds-line-xs);
+  }
+
+  .opp-deadline {
+    display: grid;
+    gap: var(--ds-space-05);
+  }
+
+  .opp-deadline strong {
+    font-size: var(--ds-text-md);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-md);
+  }
+
+  .opp-deadline.nx-cd-watch strong {
+    color: var(--ds-status-watch);
+  }
+
+  .opp-deadline.nx-cd-breach strong {
+    color: var(--ds-status-breach);
+  }
+
+  /* 390: each line in two rows, the figure and the deadline on the right. */
+  .opp-rows-phone .opp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    grid-template-areas:
+      "what worth"
+      "status deadline";
+  }
+
+  .opp-rows-phone .opp-what {
+    grid-area: what;
+  }
+
+  .opp-rows-phone .opp-worth {
+    grid-area: worth;
+  }
+
+  .opp-rows-phone .opp-deadline em {
+    max-width: 24ch;
+  }
+
+  .opp-rows-phone .opp-deadline {
+    grid-area: deadline;
+    justify-items: end;
+    text-align: right;
+  }
+
+  .opp-rows-phone .opp-status {
+    grid-area: status;
+  }
+
+  .opp-empty {
+    display: grid;
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-2) 0;
+  }
+
+  .opp-empty-title {
+    margin: 0;
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .opp-empty-lead {
+    margin: var(--ds-space-2) 0 0;
+    font-size: var(--ds-text-sm);
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .opp-empty ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .opp-start-step {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-05) var(--ds-space-3);
+    padding: var(--ds-space-2) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .opp-start-title {
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .opp-start-detail {
+    grid-column: 1 / -1;
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+  }
+
+  /* ------------------------------------------------------------------ the side */
+  .opp-due-list,
+  .opp-deadline-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .opp-due-list li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-size: var(--ds-text-sm);
+  }
+
+  .opp-due-at,
+  .opp-deadline-at {
+    color: var(--ds-text-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .opp-deadline-list li {
+    display: grid;
+    grid-template-columns: 80px minmax(0, 1fr);
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-05) 0;
+    font-size: var(--ds-text-sm);
+  }
+
+  .opp-deadline-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------ drawers */
+  .opp-figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ds-space-2);
+  }
+
+  .opp-figures h3,
+  .opp-contract-book h3 {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .opp-figure {
+    display: grid;
+    gap: var(--ds-space-05);
+  }
+
+  .opp-figure span {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+  }
+
+  .opp-figure strong {
+    font-size: var(--ds-text-xl);
+    font-weight: var(--ds-weight-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--ds-line-xl);
+  }
+
+  .opp-figures-source {
+    grid-column: 1 / -1;
+  }
+
+  .opp-spread-blocks {
+    display: grid;
+    gap: var(--ds-space-3);
+  }
+
+  .opp-contract-book dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-1) var(--ds-space-3);
+    margin: var(--ds-space-1) 0 0;
+    font-size: var(--ds-text-sm);
+  }
+
+  .opp-contract-book dd {
+    margin: 0;
+    font-weight: var(--ds-weight-semibold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .opp-map-slot {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .opp-map-slot > * {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  /* ------------------------------------------------------------------ the case */
+  .opp-case {
+    display: grid;
+    gap: var(--ds-space-3);
+  }
+
+  /* The break-even slot price is a reference: the answer's state badge is neutral whatever its
+     sign (a negative room is "not viable at this level", never an alarm). */
+  .opp-case [data-regas-state-badge] .ds-status-badge,
+  .opp-case [data-regas-state-badge] [class*="status"] {
+    border-color: var(--ds-border-strong);
+    background: transparent;
+    color: var(--ds-text-2);
+  }
+
+  .opp-case-foot {
+    font-size: var(--ds-text-xs);
+  }
+}
+
+@layer ds-components {
+  /* Table numerals (design amendment 6): 13 px in Compact, 14 px in Comfortable; nothing under 12. */
+  .trader-screen.opp-screen .trader-board-grid td,
+  .trader-screen.opp-screen .trader-board-grid tbody th,
+  .trader-screen.opp-screen [data-grid="trader-spreads"] td,
+  .trader-screen.opp-screen .opp-glance td,
+  .trader-screen.opp-screen .opp-worth strong {
+    font-size: var(--ds-text-table);
+  }
+}
+
+@layer ds-components {
+  .opp-case-refs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-2) var(--ds-space-6);
+    margin: 0 0 var(--ds-space-3);
+    font-size: var(--ds-text-sm);
+  }
+  .opp-case-refs > div { display: flex; gap: var(--ds-space-2); align-items: baseline; }
+  .opp-case-refs dt { color: var(--ds-text-muted); }
+  .opp-case-refs dd { margin: 0; }
+}
+
+@layer ds-components {
+  /* A delayed quote's age, beside its change: words, not colour alone (amendment 3). */
+  .trader-age {
+    margin-left: var(--ds-space-1);
+    color: var(--ds-status-watch);
+    font-size: var(--ds-text-xs);
+  }
+  .trader-age::before {
+    content: "◷ ";
+  }
+}
+
+@layer ds-components {
+  /* The board's five hubs fit at 1440 and up in either density. As in the design, the tick's
+     ▲/▼ is on Last and Chg only; Bid and Offer tick by their flash, and a delayed quote keeps
+     its stale mark (a glyph and words, not colour alone). */
+  .opp-screen .opp-prices .trader-board-grid td:is([data-col$="-bid"], [data-col$="-offer"], [data-col$="-chg"]) .ds-direction:not(.ds-stale-mark) {
+    display: none;
+  }
+
+  /* The board's cells keep the board's 2 px inset here, so a 14 px figure fills its column. */
+  .opp-screen .opp-prices .trader-board-grid :is(th, td)[data-col*="-"] {
+    padding-inline: var(--ds-space-05);
+  }
+
+  /* Comfortable (14 px numerals): Last's glyph too would run into Chg, so the tick shows by
+     the flash and Chg's sign alone. */
+  :root:not([data-density="compact"]) .opp-screen:not([data-density="compact"]) .opp-prices .trader-board-grid td[data-col$="-last"] .ds-direction:not(.ds-stale-mark) {
+    display: none;
+  }
+
+  /* "no source" reads from the hub's first column rightwards, over its empty cells, never back
+     over the previous hub's change. */
+  .opp-screen .opp-prices .trader-no-source {
+    right: auto;
+    left: var(--ds-space-1);
+  }
+
+  /* Spreads: two tenors and their nets fit the 600 px column. */
+  .opp-screen .opp-spreads th,
+  .opp-screen .opp-spreads td {
+    padding-inline: var(--ds-space-05);
+  }
+
+  .opp-screen .opp-spreads .trader-pair .ds-grid-unit {
+    margin-left: var(--ds-space-05);
+  }
+
+  /* Due elsewhere: the time with its zone has its own column. */
+  .opp-screen .opp-due-list li {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+  }
+}

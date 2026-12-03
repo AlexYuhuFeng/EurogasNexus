@@ -2,12 +2,8 @@ import { personFunction } from "@/app/experience/roleComposition";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { CurrentUserDTO } from "@/api/client";
 import type { ThemeMode } from "@/stores/theme";
-import { LOCALES } from "@/i18n/locales";
 import { isShortcutHelpKey, KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog";
 import { showsKeyboardHints, useShellLayout } from "@/app/shell/useShellLayout";
-import { DENSITIES } from "@/app/model/density";
-import { useDensityStore } from "@/stores/density";
-import { saveRemotePreference } from "@/app/preferences/remotePreferences";
 
 /** "Jane Smith" → "JS"; a single name gives its first two letters. */
 export function accountInitials(name: string): string {
@@ -28,8 +24,11 @@ interface HeaderPreferencesMenuProps {
   onModeChange: (mode: ThemeMode) => void;
   onOpenSettings: () => void;
   onOpenAccess: () => void;
-  /** The manual and glossary (Help & Settings), out of the primary row since WF-05. */
+  /** The manual and glossary (Help), out of the primary row since WF-05. */
   onOpenHelp?: () => void;
+  /** Contracts and Analysis: secondary pages, offered when the role can open them. */
+  onOpenContracts?: () => void;
+  onOpenAnalysis?: () => void;
   /** Administration (sources, runtime, access), offered only to whoever administers. */
   onOpenAdministration?: () => void;
   /** "Report a problem": the help desk form (it left the top bar; the answer bar finds it too). */
@@ -41,14 +40,14 @@ interface HeaderPreferencesMenuProps {
 
 export function HeaderPreferencesMenu({
   currentUser,
-  language,
   mode,
   t,
-  onLanguageChange,
   onModeChange,
   onOpenSettings,
   onOpenAccess,
   onOpenHelp,
+  onOpenContracts,
+  onOpenAnalysis,
   onOpenAdministration,
   onReportProblem,
   onSendFeedback,
@@ -57,7 +56,6 @@ export function HeaderPreferencesMenu({
   const [open, setOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const keyboardHints = showsKeyboardHints(useShellLayout());
-  const density = useDensityStore((state) => state.density);
   const displayName = currentUser.display_name ?? currentUser.name;
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
@@ -183,28 +181,52 @@ export function HeaderPreferencesMenu({
             </span>
           </div>
 
-          <div className="topbar-menu-group is-segmented" role="group" aria-label={t("settings.language")}>
-            <span className="topbar-menu-group-label">{t("settings.language")}</span>
-            <div className="topbar-menu-pill-track">
-              {LOCALES.map((locale) => (
-                <button
-                  key={locale.code}
-                  type="button"
-                  role="menuitemradio"
-                  lang={locale.code}
-                  aria-checked={language.toLowerCase() === locale.code.toLowerCase()}
-                  onClick={() => select(() => onLanguageChange(locale.code))}
-                >
-                  {locale.nativeName}
-                </button>
-              ))}
-            </div>
+          {/* The door to the five secondary pages (web client design): they never take a place in
+              the top bar's row. Language and row density live in Settings; the menu keeps the theme. */}
+          <div className="topbar-menu-group lifecycle" role="group" aria-label={t("topbar.secondary_pages")}>
+            {onOpenContracts && (
+              <button type="button" role="menuitem" data-utility="contracts" onClick={() => select(onOpenContracts)}>
+                <span>{t("nav.area.contracts")}</span>
+                {keyboardHints && <kbd>G C</kbd>}
+              </button>
+            )}
+            {onOpenAnalysis && (
+              <button type="button" role="menuitem" data-utility="analysis" onClick={() => select(onOpenAnalysis)}>
+                <span>{t("nav.area.analysis")}</span>
+                {keyboardHints && <kbd>G A</kbd>}
+              </button>
+            )}
+            <button type="button" role="menuitem" data-utility="settings" onClick={() => select(onOpenSettings)}>
+              <span>{t("topbar.open_settings")}</span>
+              {keyboardHints && <kbd>G S</kbd>}
+            </button>
+            {onOpenHelp && (
+              <button type="button" role="menuitem" data-utility="help" onClick={() => select(onOpenHelp)}>
+                <span>{t("topbar.open_help")}</span>
+              </button>
+            )}
+            {/* Shortcuts are offered only where a keyboard is the primary input. */}
+            {keyboardHints && (
+              <button type="button" role="menuitem" onClick={() => select(() => setShortcutsOpen(true))}>
+                <span>{t("topbar.keyboard_shortcuts")}</span> <kbd>?</kbd>
+              </button>
+            )}
+            {onReportProblem && (
+              <button type="button" role="menuitem" data-utility="report-problem" onClick={() => select(onReportProblem)}>
+                <span>{t("topbar.report_problem")}</span>
+              </button>
+            )}
+            {onSendFeedback && (
+              <button type="button" role="menuitem" data-utility="send-feedback" onClick={() => select(onSendFeedback)}>
+                <span>{t("topbar.send_feedback")}</span>
+              </button>
+            )}
           </div>
 
           <div className="topbar-menu-group is-segmented" role="group" aria-label={t("settings.appearance")}>
-            <span className="topbar-menu-group-label">{t("settings.appearance")}</span>
+            <span className="topbar-menu-group-label">{t("topbar.theme")}</span>
             <div className="topbar-menu-pill-track">
-              {(["system", "light", "dark"] as ThemeMode[]).map((themeMode) => (
+              {(["light", "dark", "system"] as ThemeMode[]).map((themeMode) => (
                 <button
                   key={themeMode}
                   type="button"
@@ -212,69 +234,22 @@ export function HeaderPreferencesMenu({
                   aria-checked={mode === themeMode}
                   onClick={() => select(() => onModeChange(themeMode))}
                 >
-                  {t(`theme.${themeMode}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="topbar-menu-group is-segmented" role="group" aria-label={t("preferences.density")}>
-            <span className="topbar-menu-group-label">{t("preferences.density")}</span>
-            <div className="topbar-menu-pill-track">
-              {DENSITIES.map((choice) => (
-                <button
-                  key={choice}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={density === choice}
-                  data-density-choice={choice}
-                  onClick={() =>
-                    select(() => {
-                      useDensityStore.getState().setDensity(choice);
-                      saveRemotePreference("density", choice);
-                    })
-                  }
-                >
-                  {t(`preferences.density.${choice}`)}
+                  {t(themeMode === "system" ? "topbar.theme.device" : `theme.${themeMode}`)}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="topbar-menu-group lifecycle" role="group" aria-label={t("topbar.account_actions")}>
-            <span className="topbar-menu-group-label">{t("topbar.account_actions")}</span>
-            <button type="button" role="menuitem" onClick={() => select(onOpenSettings)}>
-              {t("topbar.open_settings")}
-            </button>
-            {onOpenHelp && (
-              <button type="button" role="menuitem" data-utility="help" onClick={() => select(onOpenHelp)}>
-                {t("topbar.open_help")}
-              </button>
-            )}
             {onOpenAdministration && (
               <button type="button" role="menuitem" data-utility="administration" onClick={() => select(onOpenAdministration)}>
-                {t("nav.primary.administration")}
+                <span>{t("nav.primary.administration")}</span>
+                <small>{t("topbar.admins_only")}</small>
               </button>
             )}
-            {/* Shortcuts are offered only where a keyboard is the primary input. */}
-            {keyboardHints && (
-              <button type="button" role="menuitem" onClick={() => select(() => setShortcutsOpen(true))}>
-                {t("topbar.keyboard_shortcuts")} <kbd>?</kbd>
-              </button>
-            )}
-            {onReportProblem && (
-              <button type="button" role="menuitem" data-utility="report-problem" onClick={() => select(onReportProblem)}>
-                {t("topbar.report_problem")}
-              </button>
-            )}
-            {onSendFeedback && (
-              <button type="button" role="menuitem" data-utility="send-feedback" onClick={() => select(onSendFeedback)}>
-                {t("topbar.send_feedback")}
-              </button>
-            )}
-            {currentUser.permissions.includes("identity.manage") && (
+            {currentUser.permissions.includes("identity.manage") && !onOpenAdministration && (
               <button type="button" role="menuitem" onClick={() => select(onOpenAccess)}>
-                {t("topbar.access_identity")}
+                <span>{t("topbar.access_identity")}</span>
               </button>
             )}
             <button type="button" role="menuitem" onClick={() => {
@@ -282,7 +257,7 @@ export function HeaderPreferencesMenu({
               setOpen(false);
               onSignOut();
             }}>
-              {t("topbar.sign_out")}
+              <span>{t("topbar.sign_out")}</span>
             </button>
           </div>
         </div>

@@ -49,6 +49,8 @@ import { requestProblemReport } from "@/app/model/supportReport";
 import { useCompactWidth } from "@/app/shell/useShellLayout";
 import { useWideContent } from "@/app/shell/useWideContent";
 import { FirstRunSetupGate } from "@/components/FirstRunSetup";
+import { ToastHost } from "@/components/ui/Toast";
+import { DeskLine } from "@/components/DeskLine";
 import { useTimePreferenceStore } from "@/stores/timePreference";
 import { invalidateReads, setReadCacheScope, useCachedRead } from "@/app/data/readCache";
 import { CARGO_BOARD_KEY, readCargoBoard } from "@/app/hooks/useCargoBoard";
@@ -424,10 +426,10 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
     }
   };
   const openAskedReport = (question: string) => {
-    const command = commandById("navigate.mode.research.reports");
+    const command = commandById("navigate.mode.analysis.reports");
     if (!command) return;
     palette.run(command);
-    // Research → Reports reads the question and proposes its plan (its existing Ask flow).
+    // Analysis → Reports reads the question and proposes its plan (its existing Ask flow).
     const url = new URL(window.location.href);
     url.searchParams.set("ask", question);
     window.history.replaceState(window.history.state, "", url);
@@ -465,6 +467,12 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
         onOpenCommandPalette={() => palette.setOpen(true)}
         onLanguageChange={chooseLanguage}
         onModeChange={chooseTheme}
+      />
+      {/* The desk line (amendment 4): P&L today, the largest mandate use, the selected net. */}
+      <DeskLine
+        t={t}
+        enabled={Boolean(api.currentUser) && needsCommercialWorkspaceReads(api.currentUser) && (api.currentUser?.permissions ?? []).includes("portfolio.read")}
+        onOpenBook={(task) => { const command = commandById(`navigate.mode.book.${task}`); if (command) palette.run(command); }}
       />
       {/* The situational strip under the menu: what needs this person now, by role (§5). */}
       <ShellTicker language={i18n.language} t={t} openWorkspace={navigation.openWorkspace} />
@@ -546,6 +554,7 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
         onAnswerOpen={openAnswerTarget}
         onOpenReport={openAskedReport}
       />
+      <ToastHost />
     </div>
   );
 }

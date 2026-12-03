@@ -601,8 +601,11 @@ function qualifyLimits(inputs: SituationInputs, context: SituationContext): Situ
     const touchesBook = books === null ? true : itemBooks.some((book) => books.has(book.toUpperCase()));
     let rule: AudienceRule | null = null;
     if (audience === "trader") {
+      // Breaches are desk-wide, not per person (design amendment 5): a two-person desk sees
+      // each other's mandate breach. A credit line still needs to touch the book.
       if (breach && ownMandate) rule = "own_mandate";
-      else if (breach && alert.alert_type === "credit" && touchesBook) rule = "credit_line";
+      else if (breach && alert.alert_type === "credit") rule = touchesBook ? "credit_line" : null;
+      else if (breach) rule = "limit_breach";
     } else if (audience === "risk") {
       if (breach) rule = "limit_breach";
       else if (alert.alert_type === "credit" && status === "watch") rule = "credit_watch";
@@ -788,7 +791,9 @@ function minutesUntil(ms: number): number {
 }
 
 function qualifyWindows(inputs: SituationInputs, context: SituationContext): SituationItem[] {
-  if (context.audience !== "operations") return [];
+  // Hard deadlines are desk-wide (design amendment 5): the trader and the desk head see a
+  // closing window as operations does.
+  if (!["operations", "trader", "desk_head"].includes(context.audience)) return [];
   const items: SituationItem[] = [];
   for (const window of inputs.windows ?? []) {
     const close = windowClose(window, context.nowMs);
@@ -1268,4 +1273,22 @@ export function canAcknowledgeAlerts(user: CurrentUserDTO | null | undefined): b
   if (!commercial) return false;
   const roles = user.roles?.length ? user.roles : [user.role];
   return roles.some((role) => (ROLE_RANK[String(role).toUpperCase()] ?? -1) >= ROLE_RANK.RESEARCHER);
+}
+
+/** Two hard deadlines inside this many minutes are both shown on the strip's one line. */
+export const STRIP_PAIR_MINUTES = 90;
+
+/**
+ * What the strip's line shows (design amendment 4): the top item, and a second one too when the
+ * top two are both hard deadlines falling within 90 minutes of now.
+ */
+export function stripLineItems(items: readonly SituationItem[], nowMs: number): SituationItem[] {
+  const [first, second] = items;
+  if (!first) return [];
+  const soon = (item: SituationItem | undefined) => {
+    if (!item || item.kind !== "deadline") return false;
+    const close = Date.parse(item.urgentUntil);
+    return Number.isFinite(close) && close >= nowMs && close - nowMs <= STRIP_PAIR_MINUTES * 60_000;
+  };
+  return soon(first) && soon(second) ? [first, second!] : [first];
 }

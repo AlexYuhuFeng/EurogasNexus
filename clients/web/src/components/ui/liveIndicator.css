@@ -36,6 +36,21 @@
     background: var(--ds-status-watch);
   }
 
+  /* Live, but a source on screen is delayed: never the green of "Live" (amendment 3); the
+     mark and the words carry it without colour. */
+  .ds-live-indicator[data-live-state="live_delayed"] {
+    background: var(--ds-status-watch-soft);
+    color: var(--ds-status-watch);
+  }
+
+  .ds-live-indicator[data-live-state="live_delayed"] .ds-live-dot {
+    background: var(--ds-status-watch);
+  }
+
+  .ds-live-mark {
+    font-weight: var(--ds-weight-semibold);
+  }
+
   .ds-live-indicator[data-live-state="offline"] {
     background: var(--ds-status-breach-soft);
     color: var(--ds-status-breach);
@@ -47,6 +62,19 @@
 
   .ds-live-label {
     font-weight: var(--ds-weight-medium);
+  }
+
+  /* On a phone the top bar keeps the dot and the "!" mark; the words stay for screen readers
+     and in the title (the long "16 sources delayed" pushed the alerts under the search). */
+  @media (max-width: 719px) {
+    .ds-live-indicator .ds-live-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
   }
 }
 

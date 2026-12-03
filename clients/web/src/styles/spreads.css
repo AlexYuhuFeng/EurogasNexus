@@ -18,12 +18,14 @@
 }
 
 .board-net-pos {
-  color: var(--ds-pnl-pos);
+  /* A net spread that pays is read by its sign and weight (and the "pays" mark on the
+     Opportunities board): only profit and loss take colour. */
+  color: var(--ds-text-1);
   font-weight: var(--ds-weight-semibold);
 }
 
 .board-net-neg {
-  color: var(--ds-pnl-neg);
+  color: var(--ds-text-2);
 }
 
 .spreads-board-head {

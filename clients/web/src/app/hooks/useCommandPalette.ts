@@ -26,6 +26,7 @@ import {
   inspectionCommands,
   isPaletteDismissKey,
   isPaletteShortcut,
+  bareShortcutCommand,
   workspaceShortcutCommand,
   currentCommandId,
   paletteCommandAvailable,
@@ -217,9 +218,12 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
         "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=dialog]",
       ));
     }
+    let pendingG: number | null = null;
     function onKeyDown(event: KeyboardEvent) {
       if (open || event.defaultPrevented) return;
-      const id = workspaceShortcutCommand(event, editing());
+      const bare = bareShortcutCommand(event, editing(), pendingG, Date.now());
+      pendingG = bare.pendingG;
+      const id = bare.commandId ?? workspaceShortcutCommand(event, editing());
       const command = commands.find((item) => item.id === id);
       if (command && paletteCommandAvailable(command, availability)) {
         event.preventDefault();

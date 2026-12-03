@@ -94,7 +94,7 @@ const HUBS: readonly string[] = BOARD_HUBS;
 /* ------------------------------------------------------------------ the screen */
 
 /** Fill the viewport below the screen's top edge, so the page itself never scrolls. */
-function useFitHeight(enabled: boolean) {
+export function useFitHeight(enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;

@@ -425,13 +425,14 @@ export function buildDeepLink(
 /** Canonical workstation shortcuts. One binding, one scope, one command. */
 export const WORKSTATION_SHORTCUTS = [
   { id: "command-palette", binding: "Ctrl+K", scope: "shell", commandId: "palette.toggle" },
-  // The four working modes (WF-05), then the two utilities.
-  { id: "workspace-desk", binding: "Ctrl+Shift+1", scope: "shell", commandId: "navigate.mode.desk" },
-  { id: "workspace-deals", binding: "Ctrl+Shift+2", scope: "shell", commandId: "navigate.mode.deals" },
+  // The three areas, then the two secondary pages and Settings (web client design). The bare
+  // keys 1, 2, 3 and G then C, A, S, H do the same in the browser (`bareShortcutCommand`).
+  { id: "workspace-opportunities", binding: "Ctrl+Shift+1", scope: "shell", commandId: "navigate.mode.opportunities" },
+  { id: "workspace-operations", binding: "Ctrl+Shift+2", scope: "shell", commandId: "navigate.mode.operations" },
   { id: "workspace-book", binding: "Ctrl+Shift+3", scope: "shell", commandId: "navigate.mode.book" },
-  { id: "workspace-research", binding: "Ctrl+Shift+4", scope: "shell", commandId: "navigate.mode.research" },
-  { id: "workspace-system", binding: "Ctrl+Shift+5", scope: "shell", commandId: "navigate.primary.system" },
-  { id: "workspace-administration", binding: "Ctrl+Shift+6", scope: "shell", commandId: "navigate.primary.administration" },
+  { id: "workspace-contracts", binding: "Ctrl+Shift+4", scope: "shell", commandId: "navigate.mode.contracts" },
+  { id: "workspace-analysis", binding: "Ctrl+Shift+5", scope: "shell", commandId: "navigate.mode.analysis" },
+  { id: "workspace-settings", binding: "Ctrl+Shift+6", scope: "shell", commandId: "navigate.page.settings" },
   { id: "inspector-close", binding: "Escape", scope: "inspector", commandId: "inspector.close" },
   { id: "inspector-back", binding: "Alt+ArrowLeft", scope: "inspector", commandId: "inspector.back" },
   { id: "profile-next-window", binding: "Ctrl+Alt+ArrowRight", scope: "shell", commandId: "window.focus-next" },

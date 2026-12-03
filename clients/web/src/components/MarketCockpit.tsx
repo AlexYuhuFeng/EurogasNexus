@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { openDeskBrief } from "@/components/DeskBriefDialog";
 import { useNow } from "@/app/data/connection";
-import { Segmented, Skeleton, WorkspaceHeader } from "@/components/ui";
+import { Skeleton, WorkspaceHeader } from "@/components/ui";
 import { DESK_NETWORK_KEPT } from "@/components/DeskNetworkTask";
 import { KeptSlot } from "@/app/data/keepAlive";
 import { warmMapAssets } from "@/app/mapAssetWarmup";
@@ -11,19 +11,20 @@ import { FirstUseHints } from "@/components/ui/FirstUseHints";
 import { FIRST_USE_HINTS } from "@/app/experience/firstUseHints";
 import { SourceApprovalNotice } from "@/components/PublicSourceApprovals";
 import { TodayFreshness, TodayHeadActions, TodayHeadline, TodayScreen } from "@/components/TodayScreen";
-import { TraderScreen } from "@/components/TraderScreen";
+import { OpportunitiesScreen, type OppTarget } from "@/components/opportunities/OpportunitiesScreen";
 import { readStoredDensity } from "@/app/model/density";
 
 const PriceCharts = lazy(() => import("@/components/PriceCharts").then((m) => ({ default: m.PriceCharts })));
 const MarketTerminal = lazy(() => import("@/components/MarketTerminal").then((m) => ({ default: m.MarketTerminal })));
 const CargoBoard = lazy(() => import("@/components/CargoBoard").then((m) => ({ default: m.CargoBoard })));
-const RegasAuctionPanel = lazy(() => import("@/components/RegasAuctionPanel").then((m) => ({ default: m.RegasAuctionPanel })));
+const RegasCaseScreen = lazy(() => import("@/components/opportunities/RegasCaseScreen").then((m) => ({ default: m.RegasCaseScreen })));
 const CargoStudy = lazy(() => import("@/components/research/CargoStudy").then((m) => ({ default: m.CargoStudy })));
 const NewsPanel = lazy(() => import("@/components/NewsPanel").then((m) => ({ default: m.NewsPanel })));
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { useModeHeader } from "@/app/navigation/useModeHeader";
-import { PRODUCT_MODES } from "@/app/navigation/modeNavigation";
+import { modeTaskAddress } from "@/app/navigation/modeNavigation";
+import { compositionFromProfile, compositionSeesAdministration } from "@/app/experience/experienceProfile";
 import { resolveComposition } from "@/app/experience/roleComposition";
 import { marketObservationSubject } from "@/app/model/inspectorDetail";
 import { useInspectorStore } from "@/stores/inspector";
@@ -98,52 +99,64 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
   const canSeeBook = !Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("portfolio.read");
   const effectiveLngTask: MarketTask =
     (task === "cargoes" || task === "auctions") && !canSeeBook ? "netback" : task;
-  const subnav =
-    task === "board" || task === "overview" || task === "curves" ? (
-      <Segmented
-        label={t("nav.mode.desk.board")}
-        className="desk-board-switch"
-        options={[
-          { value: "board", label: t("nav.mode.desk.board") },
-          { value: "overview", label: t("nav.mode.desk.today") },
-          { value: "curves", label: t("nav.mode.desk.prices") },
-        ]}
-        value={task}
-        onChange={(next) => openTask(next as MarketTask)}
-      />
-    ) : task === "cargoes" || task === "netback" || task === "auctions" ? (
-      <Segmented
-        label={t("nav.mode.desk.cargoes")}
-        className="lng-switch"
-        options={[
-          ...(canSeeBook ? [{ value: "cargoes", label: t("lng.view.cargoes") }] : []),
-          { value: "netback", label: t("lng.view.netback") },
-          ...(canSeeBook ? [{ value: "auctions", label: t("lng.view.auctions") }] : []),
-        ]}
-        value={effectiveLngTask}
-        onChange={(next) => openTask(next as MarketTask)}
-      />
-    ) : undefined;
+  // A line of the Opportunities screen opens where it is acted on or read (the shell moves).
+  const openFromScreen = (target: OppTarget) => {
+    const setParam = (name: string, value: string) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set(name, value);
+      window.history.replaceState(window.history.state, "", url);
+    };
+    switch (target.kind) {
+      case "case":
+        navigation.openWorkspace("market", "auctions");
+        setParam("auction", target.caseId);
+        window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+        return;
+      case "opportunity":
+        navigation.openWorkspace("scenario", "opportunities");
+        setParam("opportunity", target.opportunityId);
+        window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+        return;
+      case "all":
+        navigation.openWorkspace("scenario", "opportunities");
+        return;
+      case "operations":
+        navigation.openMode("operations");
+        return;
+      case "book":
+        navigation.openWorkspace("contracts", target.task === "limits" ? "exposure" : target.task === "close" ? "deals" : "overview");
+        return;
+      case "analysis":
+        navigation.openWorkspace("research", target.task ?? "fundamentals");
+        return;
+      case "prices":
+        openTask("curves");
+        return;
+      case "contracts":
+        navigation.openWorkspace("contracts", "resources");
+        return;
+      case "sources":
+        navigation.openWorkspace("sources");
+        return;
+    }
+  };
+  const administers = compositionSeesAdministration(compositionFromProfile(api.currentUser?.experience));
 
   return (
     <div className="market-cockpit">
       <WorkspaceHeader
-        title={mode.title ?? t("nav.mode.desk")}
+        title={mode.parked?.title ?? mode.title ?? t("nav.area.opportunities")}
         taskLabel={t(`market.task.${task}`)}
+        back={mode.parked ? { label: mode.parked.backLabel, onBack: mode.parked.onBack } : null}
+        inlinePurpose
         idPrefix="market-cockpit-task"
         tabs={mode.tabs}
         activeId={mode.activeId}
         panelId="market-cockpit-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
-        subnav={subnav}
         tabsClassName="market-cockpit-tabs"
-        onActivate={(id) => {
-          // A Desk task on this page also becomes the remembered market view.
-          const target = PRODUCT_MODES.find((item) => item.id === "desk")?.tasks.find((item) => item.id === id);
-          if (target?.page === "market" && target.pageTask) openTask(target.pageTask as MarketTask);
-          else mode.onActivate(id);
-        }}
+        onActivate={(id) => mode.onActivate(id)}
       />
       {/* The panel owns the task views. It carries its own class because the map task's layout
           (app.css `.workspace-network`) expects the viewport height to arrive through the page,
@@ -152,7 +165,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
         {task === "overview" && <FirstUseHints hints={FIRST_USE_HINTS["desk.today"]} />}
         {/* Desk → Board has no context strip: it shows the desk's five hubs for today, on one
             screen, and every figure carries its own time (SMALL_DESK_PLAN step 4). */}
-        {task !== "board" && task !== "netback" && <MarketContextStrip
+        {task !== "board" && task !== "netback" && task !== "auctions" && <MarketContextStrip
           projection={api.marketContext}
           t={t}
           // No filter strip on Today: it is about today, my hubs and my book (design basis 2, E.1).
@@ -160,7 +173,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           controls={
             task === "overview"
               ? <TodayHeadline today={desk.today} language={controller.i18n.language} t={t} />
-              : task === "cargoes" || task === "auctions"
+              : task === "cargoes"
                 ? // The cargo board and the auction cases are the book's own: no hub or tenor filter.
                   undefined
                 : task === "network"
@@ -202,7 +215,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           onOpen={() => navigation.openWorkspace("sources", "attention")}
         />}
         {task === "board" && (
-          <TraderScreen
+          <OpportunitiesScreen
             quotes={api.marketQuotes}
             markets={api.normalizedMarkets}
             // Until the first workspace read has answered, an empty board is "reading", not "no source".
@@ -211,6 +224,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             t={t}
             canSeeBook={canSeeBook}
             compact={readStoredDensity() === "compact"}
+            administers={administers}
+            onOpen={openFromScreen}
           />
         )}
         {task === "overview" && (
@@ -257,8 +272,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
                 openTask("curves");
                 return;
               }
-              const entry = PRODUCT_MODES.find((mode) => mode.id === target.mode)?.tasks.find((item) => item.id === target.task);
-              if (entry?.page) navigation.openWorkspace(entry.page, entry.pageTask);
+              const entry = modeTaskAddress(target.mode, target.task);
+              if (entry) navigation.openWorkspace(entry.page, entry.task);
               else if (target.mode === "book" && target.task === "delivery") navigation.openWorkspace("contracts", "delivery");
               else if (target.mode === "book" && target.task === "planning") navigation.openWorkspace("scenario", "nomination");
             }}
@@ -270,8 +285,8 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
                 navigation.openWorkspace("contracts", "exposure");
               } else if (item.kind === "nomination") {
                 // The checklist step: where it is evidenced (Book → Scheduling).
-                const entry = PRODUCT_MODES.find((mode) => mode.id === item.target?.mode)?.tasks.find((task) => task.id === item.target?.task);
-                if (entry?.page) navigation.openWorkspace(entry.page, entry.pageTask);
+                const entry = item.target ? modeTaskAddress(item.target.mode, item.target.task) : null;
+                if (entry) navigation.openWorkspace(entry.page, entry.task);
                 else if (item.target?.mode === "book" && item.target?.task === "delivery") navigation.openWorkspace("contracts", "delivery");
                 else if (item.target?.mode === "book" && item.target?.task === "planning") navigation.openWorkspace("scenario", "nomination");
               } else if (item.kind === "reconciliation") {
@@ -299,15 +314,14 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
               } else {
                 // Deals → Opportunities (CP-14) with the opportunity selected (`opportunity=`, the
                 // item's target); until the page exists, Deals → Contracts.
-                const task = PRODUCT_MODES.find((mode) => mode.id === "deals")?.tasks.find((entry) => entry.id === "opportunities");
+                // Opportunities → All opportunities with the opportunity selected (`opportunity=`).
                 const opportunityId = item.target?.params?.opportunity;
-                if (task?.page && opportunityId) {
+                navigation.openWorkspace("scenario", "opportunities");
+                if (opportunityId) {
                   const params = new URLSearchParams(window.location.search);
                   params.set("opportunity", opportunityId);
                   window.history.replaceState(window.history.state, "", `?${params.toString()}`);
                 }
-                if (task?.page) navigation.openWorkspace(task.page, task.pageTask);
-                else navigation.openWorkspace("contracts", "resources");
               }
             }}
             onInspectPrice={(price) => {
@@ -344,7 +358,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           </>
         )}
         {effectiveLngTask === "auctions" && (
-          <RegasAuctionPanel
+          <RegasCaseScreen
             t={t}
             language={controller.i18n.language}
             canWrite={Array.isArray(api.currentUser?.permissions) && api.currentUser.permissions.includes("portfolio.write")}

@@ -165,10 +165,10 @@ export function AskRow({ question, aiAllowed, active, onHover, onChoose }: AskRo
 }
 
 const TOPIC_TARGET: Record<string, AnswerTarget> = {
-  prices: { kind: "task", mode: "desk", task: "prices" },
-  outages: { kind: "task", mode: "desk", task: "events" },
-  supply: { kind: "task", mode: "desk", task: "today" },
-  alerts: { kind: "task", mode: "desk", task: "today" },
+  prices: { kind: "task", mode: "opportunities", task: "prices" },
+  outages: { kind: "task", mode: "opportunities", task: "network" },
+  supply: { kind: "task", mode: "operations", task: "gasday" },
+  alerts: { kind: "task", mode: "operations", task: "gasday" },
   book: { kind: "task", mode: "book", task: "position" },
 };
 

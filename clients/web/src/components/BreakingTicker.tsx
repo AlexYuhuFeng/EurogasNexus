@@ -19,6 +19,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import type { Phrase, Situation, SituationItem, SituationTarget } from "@/app/model/tickerItems";
+import { stripLineItems } from "@/app/model/tickerItems";
 import { Popover } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Dialog";
 import { WhyButton } from "@/components/WhyButton";
@@ -206,7 +207,10 @@ export function SituationStrip(props: SituationStripProps) {
 
   const top = situation.items[0];
   if (!top) return null;
-  const others = situation.items.length - 1 + situation.more;
+  // Two hard deadlines inside 90 minutes are both on the line (design amendment 4).
+  const line = stripLineItems(situation.items, nowMs);
+  const pair = line[1] ?? null;
+  const others = situation.items.length - line.length + situation.more;
   const expandLabel = others > 0 ? t("strip.more", { count: others }) : t("strip.details");
   const expandName = t("strip.expand_label");
 
@@ -224,6 +228,12 @@ export function SituationStrip(props: SituationStripProps) {
       </button>
       {/* Outside the line that truncates, so a narrow screen never cuts the simulated mark off. */}
       {top.simulated && <SimMark t={t} />}
+      {pair ? (
+        <button type="button" className="strip-top strip-second" data-strip-open data-strip-second onClick={() => onOpen(pair.target)}>
+          <span className="visually-hidden">{t(`strip.severity.${pair.severity}`)}: </span>
+          <ItemLine item={pair} t={t} language={language} nowMs={nowMs} sim={false} />
+        </button>
+      ) : null}
       {compact ? (
         <>
           <button

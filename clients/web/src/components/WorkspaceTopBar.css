@@ -156,16 +156,24 @@
   letter-spacing: 0.02em;
 }
 
+/* The signed-in name never shrinks away (amendment 5). */
+.topbar-preferences-trigger {
+  flex: none;
+}
+
 .topbar-account-name {
+  flex: none;
+  min-width: 4ch;
   max-width: 14ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* The signed-in name is always visible (amendment 5): shorter on a phone, never hidden. */
 @media (max-width: 719px) {
   .topbar-account-name {
-    display: none;
+    max-width: 8ch;
   }
 }
 
@@ -246,8 +254,16 @@
 }
 
 .topbar-menu-group.is-segmented {
-  grid-template-columns: 1fr;
-  gap: var(--ds-space-05);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--ds-space-2) var(--ds-space-1) 0;
+  border-top: 1px solid var(--ds-border);
+}
+
+.topbar-menu-group.is-segmented .topbar-menu-group-label {
+  grid-column: auto;
+  font-weight: var(--ds-weight-regular);
 }
 
 .topbar-menu-pill-track {
@@ -283,6 +299,20 @@
   grid-template-columns: 1fr;
   border-top: 1px solid var(--ds-border);
   padding-top: var(--ds-space-2);
+}
+
+.topbar-menu-group.lifecycle button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+  font-size: var(--ds-text-sm);
+}
+
+.topbar-menu-group.lifecycle button kbd,
+.topbar-menu-group.lifecycle button small {
+  color: var(--ds-text-3);
+  font-size: var(--ds-text-xs);
 }
 
 .topbar-menu-group-label {
@@ -380,12 +410,12 @@
 .alert-drawer {
   position: fixed;
   z-index: 80;
-  top: calc(var(--ds-topbar-height, 44px) + var(--ds-space-2));
+  top: calc(var(--ds-topbar-height) + var(--ds-space-2));
   right: var(--ds-space-4);
   display: flex;
   flex-direction: column;
   width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - var(--ds-topbar-height, 44px) - var(--ds-space-4));
+  max-height: calc(100vh - var(--ds-topbar-height) - var(--ds-space-4));
   overflow: hidden;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-md);
@@ -775,10 +805,10 @@
 
 @media (max-width: 719px) {
   .alert-drawer {
-    top: calc(var(--ds-topbar-height, 44px) + var(--ds-space-2));
+    top: calc(var(--ds-topbar-height) + var(--ds-space-2));
     right: var(--ds-space-3);
     width: calc(100vw - 24px);
-    max-height: calc(100vh - var(--ds-topbar-height, 44px) - var(--ds-space-4));
+    max-height: calc(100vh - var(--ds-topbar-height) - var(--ds-space-4));
   }
 
 }
@@ -879,4 +909,71 @@
   justify-content: flex-end;
   flex-wrap: nowrap;
 }
+}
+
+/* The gas day the screen reads, beside Live (web client design: "Gas day Thu 3 Dec"). */
+.topbar-gas-day {
+  flex: 0 0 auto;
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-sm);
+  white-space: nowrap;
+}
+
+/* Both desk clocks (UK time and CET/CEST), quiet, tabular. */
+.topbar-clocks {
+  display: inline-flex;
+  gap: var(--ds-space-2);
+  color: var(--ds-text-2);
+  font-size: var(--ds-text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The desk line under the top bar (amendment 4): three figures, one line, every area. */
+.desk-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-4);
+  min-height: var(--ds-strip-height);
+  padding: 0 var(--ds-space-4);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-2);
+  font-size: var(--ds-text-sm);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.desk-line-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ds-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.desk-line-item:focus-visible {
+  outline: var(--ds-focus-outline);
+  box-shadow: var(--ds-focus);
+}
+
+.desk-line-name {
+  color: var(--ds-text-2);
+}
+
+.desk-line-value {
+  font-weight: var(--ds-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-line-item[data-breach="true"] .desk-line-name {
+  color: var(--ds-status-breach);
+  font-weight: var(--ds-weight-semibold);
+}
+
+.desk-line-item[data-breach="true"] .desk-line-name::before {
+  content: "▲ ";
 }

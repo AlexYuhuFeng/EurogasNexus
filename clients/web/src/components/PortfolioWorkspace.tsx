@@ -3,7 +3,7 @@ import { PRODUCT_MODES } from "@/app/navigation/modeNavigation";
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUrlObject } from "@/app/navigation/useUrlView";
-import { DataGrid, Fold, PanelHeader, Segmented, WorkspaceHeader } from "@/components/ui";
+import { DataGrid, Fold, PanelHeader, WorkspaceHeader } from "@/components/ui";
 import { buttonClass } from "@/components/ui/Button";
 import { SimulatedScope } from "@/components/ui/SimulatedScope";
 import { FirstUseHints } from "@/components/ui/FirstUseHints";
@@ -242,33 +242,11 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
       </button>
     ) : undefined;
 
-  const schedulingSubnav =
-    task === "delivery" ? (
-      <Segmented
-        label={t("nav.mode.book.scheduling")}
-        className="planning-switch"
-        options={[
-          { value: "delivery", label: t("nav.mode.book.delivery") },
-          ...(!Array.isArray(api.currentUser?.permissions) || api.currentUser.permissions.includes("scenario.create")
-            ? [
-                { value: "nomination", label: t("nav.mode.book.nominations") },
-                { value: "dispatch", label: t("nav.mode.book.storage") },
-              ]
-            : []),
-        ]}
-        value="delivery"
-        onChange={(next) => {
-          if (next === "nomination" || next === "dispatch") {
-            navigation.openWorkspace("scenario", next);
-          }
-        }}
-      />
-    ) : undefined;
-
   return (
     <div className="commercial-workspace">
       <WorkspaceHeader
-        title={mode.title ?? t("nav.mode.book")}
+        title={mode.parked?.title ?? mode.title ?? t("nav.area.book")}
+        back={mode.parked ? { label: mode.parked.backLabel, onBack: mode.parked.onBack } : null}
         taskLabel={t(`portfolio.task.${task}`)}
         idPrefix={`${mode.modeId ?? "book"}-task`}
         tabs={mode.tabs}
@@ -276,11 +254,10 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
         panelId="portfolio-task-panel"
         tabLabel={mode.tabLabel}
         purpose={mode.purpose}
-        subnav={schedulingSubnav}
         tabsClassName="commercial-task-tabs"
         onActivate={(id) => {
           // A task on this page switches in place; one on another page opens it.
-          const target = PRODUCT_MODES.flatMap((item) => item.tasks).find((item) => item.id === id && item.page === "contracts");
+          const target = PRODUCT_MODES.find((item) => item.id === mode.modeId)?.tasks.find((item) => item.id === id && item.page === "contracts");
           if (target?.pageTask) openTask(target.pageTask as PortfolioTask);
           else mode.onActivate(id);
         }}

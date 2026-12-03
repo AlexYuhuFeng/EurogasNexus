@@ -118,7 +118,7 @@ test("answer bar: a spread study opens Research → Spreads with the text, EN an
     const route = routeQuery(text, context);
     assert.equal(route.kind, "spreads", text);
     const answer = instantAnswer(route);
-    assert.deepEqual(answer?.target, { kind: "task", mode: "research", task: "spreads", params: { describe: text } });
+    assert.deepEqual(answer?.target, { kind: "task", mode: "analysis", task: "spreads", params: { describe: text } });
   }
   // Asked for its number, a spread is read live; Enter on it still opens the study with the text.
   for (const text of ["NBP vs TTF front month", "英国和荷兰之间的价差", "current NBP–TTF spread"]) {

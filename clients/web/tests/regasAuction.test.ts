@@ -160,14 +160,15 @@ test("the answer re-reads on price, FX, mark and limit notices, a burst once", a
   assert.match(panel, /useNow\(1_000\)/, "the countdowns tick every second");
 });
 
-test("the tool is a view of the one LNG workspace, not a page, and never orders", () => {
+test("the tool is a case opened from the Opportunities list, not a tab, and never orders", () => {
   assert.ok(MARKET_TASKS.includes("auctions"));
-  const desk = PRODUCT_MODES.find((mode) => mode.id === "desk")!;
-  const cargoes = desk.tasks.find((task) => task.id === "cargoes")!;
-  assert.deepEqual(cargoes.alsoPageTasks, ["netback", "auctions"]);
-  assert.equal(desk.tasks.some((task) => task.pageTask === "auctions"), false, "no separate auctions task");
-  assert.equal(modeLocationFor("market", "auctions")?.task.id, "cargoes");
-  assert.equal(modeLocationFor("market", "netback")?.task.id, "cargoes");
+  // Web client design: the case (Quote, Netback, Outcome) is a parked task of Opportunities.
+  const opportunities = PRODUCT_MODES.find((mode) => mode.id === "opportunities")!;
+  const auctions = opportunities.tasks.find((task) => task.id === "auctions")!;
+  assert.equal(auctions.pageTask, "auctions");
+  assert.equal(auctions.parked, true, "not a tab of its own");
+  assert.equal(modeLocationFor("market", "auctions")?.task.id, "auctions");
+  assert.equal(modeLocationFor("market", "netback")?.task.id, "netback");
   const panel = read("../src/components/RegasAuctionPanel.tsx");
   assert.match(panel, /<Button size="sm" disabled title=\{answer\.prepare_hedge_orders\.note\} data-regas-prepare-orders="">/);
   assert.doesNotMatch(panel, /submit(Bid|Order)|placeOrder|sendOrder/);

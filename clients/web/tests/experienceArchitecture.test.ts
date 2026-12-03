@@ -458,7 +458,7 @@ test("the command palette is derived from the navigation, AI and utility registr
   assert.equal(new Set(ids).size, ids.length, "command ids must be unique");
 
   const navigation = navigationCommands();
-  // The four modes and each of their tasks (WF-05), then the utilities and their pages; every page
+  // The three areas and the two secondary pages, each with its tasks (web client design), then the utilities and their pages; every page
   // is reachable, either as a mode task or as a utility page.
   assert.deepEqual(
     navigation.filter((command) => /^navigate\.mode\.[a-z]+$/.test(command.id)).map((command) => command.target.mode),
@@ -510,7 +510,7 @@ test("the command palette is derived from the navigation, AI and utility registr
   const labelFor = (command: { labelKey: string }) => command.labelKey;
   assert.equal(filterPaletteCommands(commands, "zzzz", labelFor).length, 0);
   assert.equal(filterPaletteCommands(commands, "", labelFor).length, DEFAULT_PALETTE_LIMIT);
-  assert.equal(commands.filter((c) => c.id.includes("desk")).length > 0, true);
+  assert.equal(commands.filter((c) => c.id.includes("opportunities")).length > 0, true);
 
   assert.equal(isPaletteShortcut({ key: "k", ctrlKey: true }), true);
   assert.equal(isPaletteShortcut({ key: "K", metaKey: true }), true);

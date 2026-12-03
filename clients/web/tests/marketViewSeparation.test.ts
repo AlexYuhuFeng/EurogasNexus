@@ -52,8 +52,9 @@ test("the task switcher stays the shared primitive and remembers the chosen view
   const controller = readWebSource("app/hooks/useAppController.ts");
 
   assert.match(market, /<WorkspaceHeader/);
-  // The Desk's task row: a task on this page goes through openTask, which remembers it.
-  assert.match(market, /openTask\(target\.pageTask as MarketTask\)/);
+  // The area's task row goes through the shared mode header (Opportunities has one tab, so the
+  // row is hidden; Operations' My gas day uses the same header).
+  assert.match(market, /onActivate=\{\(id\) => mode\.onActivate\(id\)\}/);
   assert.match(market, /rememberTask\(next\)/);
   // One resolution, owned above the shell: the cockpit renders the task it returns and the shell
   // keys its layout class on the same value, so neither may resolve the preference again.

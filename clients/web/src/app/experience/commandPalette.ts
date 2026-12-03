@@ -25,6 +25,7 @@ import {
 import { workspacePageIds, type WorkspacePageId } from "../../workspaceNavigation.ts";
 import { registeredViews } from "../navigation/viewRegistry.ts";
 import {
+  GO_TO_SHORTCUTS,
   NAVIGATION_SHORTCUT_COMMANDS,
   PRODUCT_MODES,
   isModePage,
@@ -102,19 +103,19 @@ export function cargoCommands(cargoes: readonly PaletteCargo[]): PaletteCommand[
     id: `cargo.${cargo.cargo_id}`,
     group: "navigate" as const,
     kind: "task" as const,
-    labelKey: "nav.mode.desk.cargoes",
+    labelKey: "nav.area.operations.cargoes",
     label: cargo.vessel_name ? `${cargo.cargo_id} · ${cargo.vessel_name}` : cargo.cargo_id,
     keywords: [cargo.cargo_id, cargo.vessel_name, cargo.vessel_imo, cargo.vessel_imo ? `IMO ${cargo.vessel_imo}` : null, cargo.destination_terminal]
       .filter((word): word is string => Boolean(word)),
     consequence: "read" as const,
     placement: actionPlacement("read"),
     findOnly: true,
-    target: { mode: "desk" as ModeId, modeTask: "cargoes", page: "market" as WorkspacePageId, view: "cargoes", cargo: cargo.cargo_id },
+    target: { mode: "operations" as ModeId, modeTask: "cargoes", page: "market" as WorkspacePageId, view: "cargoes", cargo: cargo.cargo_id },
   }));
 }
 
 /**
- * Each hub as a palette result: "NBP" offers "NBP · Prices" (Desk · Prices) beside the NBP
+ * Each hub as a palette result: "NBP" offers "NBP · Prices and curves" (Opportunities) beside the NBP
  * glossary entry, before anything that merely contains the letters. Found by a query only.
  */
 export function hubCommands(hubs: readonly string[]): PaletteCommand[] {
@@ -122,14 +123,14 @@ export function hubCommands(hubs: readonly string[]): PaletteCommand[] {
     id: `hub.${hub}`,
     group: "navigate" as const,
     kind: "task" as const,
-    labelKey: "nav.mode.desk",
+    labelKey: "nav.area.opportunities",
     label: hub,
-    subLabelKey: "nav.mode.desk.prices",
+    subLabelKey: "nav.area.opportunities.prices",
     keywords: [hub],
     consequence: "read" as const,
     placement: actionPlacement("read"),
     findOnly: true,
-    target: { mode: "desk" as ModeId, modeTask: "prices", page: "market" as WorkspacePageId, view: "curves" },
+    target: { mode: "opportunities" as ModeId, modeTask: "prices", page: "market" as WorkspacePageId, view: "curves" },
   }));
 }
 
@@ -536,15 +537,19 @@ export function commandById(id: string): PaletteCommand | undefined {
 }
 
 /**
- * Command ids from before the four modes, still sent by desktop shells installed before UX R7
- * (the current menu sends the mode ids): each runs the mode its area became (Market → Desk, Portfolio → Book, Strategy → Research, Decision Center →
- * Deals).
+ * Command ids from before the three areas, still sent by desktop shells whose menu predates them
+ * (and by the menus of the four-mode shell): each runs the area or page it became (Market and
+ * Desk → Opportunities, Decision Center and Deals → Opportunities · All, Strategy and Research →
+ * Analysis, Portfolio → Book).
  */
 export const LEGACY_COMMAND_IDS: Readonly<Record<string, string>> = {
-  "navigate.primary.market": "navigate.mode.desk",
+  "navigate.primary.market": "navigate.mode.opportunities",
   "navigate.primary.portfolio": "navigate.mode.book",
-  "navigate.primary.strategy": "navigate.mode.research",
-  "navigate.primary.decision": "navigate.mode.deals",
+  "navigate.primary.strategy": "navigate.mode.analysis",
+  "navigate.primary.decision": "navigate.mode.opportunities.all",
+  "navigate.mode.desk": "navigate.mode.opportunities",
+  "navigate.mode.deals": "navigate.mode.opportunities.all",
+  "navigate.mode.research": "navigate.mode.analysis",
 };
 
 export function currentCommandId(id: string): string {
@@ -557,4 +562,31 @@ export function workspaceShortcutCommand(event: PaletteKeyEvent, editing: boolea
       !(event.ctrlKey || event.metaKey)) return null;
   const digit = /^(?:Digit)?([1-6])$/.exec(event.code ?? event.key)?.[1];
   return digit ? NAVIGATION_SHORTCUT_COMMANDS[Number(digit) - 1] ?? null : null;
+}
+
+/** How long after G the second key of a two-key move is read. */
+export const GO_TO_WINDOW_MS = 1500;
+
+/**
+ * The design's bare keys: 1, 2 and 3 open Opportunities, Operations and Book; G then C, A, S or
+ * H opens Contracts, Analysis, Settings or Help. Never while editing, never with a modifier, and
+ * never on a repeat. `pendingG` is when G was pressed (null if not), so a test pins the clock.
+ */
+export function bareShortcutCommand(
+  event: PaletteKeyEvent,
+  editing: boolean,
+  pendingG: number | null,
+  nowMs: number,
+): { commandId: string | null; pendingG: number | null } {
+  if (editing || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return { commandId: null, pendingG: null };
+  }
+  const key = event.key.toLowerCase();
+  if (pendingG !== null && nowMs - pendingG <= GO_TO_WINDOW_MS) {
+    const commandId = GO_TO_SHORTCUTS[key] ?? null;
+    if (commandId) return { commandId, pendingG: null };
+  }
+  if (key === "g") return { commandId: null, pendingG: nowMs };
+  const digit = /^(?:Digit)?([1-3])$/.exec(event.code ?? event.key)?.[1];
+  return { commandId: digit ? NAVIGATION_SHORTCUT_COMMANDS[Number(digit) - 1] : null, pendingG: null };
 }

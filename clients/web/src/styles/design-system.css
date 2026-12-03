@@ -33,6 +33,7 @@
 @import url("../components/ui/instrumentPicker.css");
 /* The live connection's state on the top bar (LiveIndicator). */
 @import url("../components/ui/liveIndicator.css");
+@import url("../components/ui/nx.css");
 /* Today (UX-05): the first screen, tokens only. */
 @import url("../components/today.css");
 @import url("../components/today/gasDay.css");
@@ -40,6 +41,7 @@
 @import url("../components/network-desk.css");
 /* Deals → Opportunities (CP-14): lanes, folded groups, the detail beside the list. */
 @import url("../components/opportunities/opportunities.css");
+@import url("../components/opportunities/opportunities-screen.css");
 /* Desk → Cargoes (LNG-2): who a cargo change is for, and what its ETA rests on. */
 @import url("../components/cargo-roles.css");
 /* Desk → Cargoes (LNG-3): a disrupted cargo's options, the frontier and the recorded choice. */
@@ -353,6 +355,13 @@
     text-overflow: ellipsis;
   }
 
+  /* The signed-in name stays visible on a phone (amendment 5), shortened. */
+  @media (max-width: 719px) {
+    .topbar-account-name {
+      max-width: 8ch;
+    }
+  }
+
   .topbar-preferences-trigger {
     height: var(--ds-control);
     border: 1px solid transparent;
@@ -366,7 +375,7 @@
   }
 
   @media (max-width: 1599px) {
-    .topbar-account-name,
+    /* The signed-in name stays on the bar at every desktop width (amendment 5). */
     .context-freshness small,
     .topbar-data-status {
       display: none;
@@ -1907,7 +1916,7 @@
   /* The search gives width up first, down to its icon; it hides its own words by the room
      it actually has (a container query on itself), not by the window's width. */
   .cockpit-app .app-header .topbar-command {
-    flex: 0 1 220px;
+    flex: 0 1 260px;
     min-width: calc(var(--ds-control) + 4px);
     overflow: hidden;
     white-space: nowrap;
@@ -2061,12 +2070,16 @@
     background: var(--ds-surface);
   }
 
+  /* The avatar and the signed-in name, always both (amendment 5): a pill, not a circle. */
   .cockpit-app .app-header .topbar-preferences-trigger {
-    width: var(--ds-control);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    width: auto;
     min-width: var(--ds-control);
     height: var(--ds-control);
     min-height: var(--ds-control);
-    padding: 0;
+    padding: 0 var(--ds-space-3) 0 0;
     border-radius: var(--ds-radius-pill);
   }
 
@@ -2080,7 +2093,6 @@
     }
 
     .cockpit-app .app-header .topbar-preferences-trigger {
-      width: 44px;
       min-width: 44px;
     }
   }
@@ -3327,10 +3339,11 @@
     font-size: var(--ds-text-sm);
   }
 
-  /* On a phone the top bar has no room for the sentence (the Chinese one pushed the controls
-     off a 390 px screen). It stays in the page for screen readers; the figures keep their
-     own times. */
-  @media (max-width: 719px) {
+  /* Below 1600 px the top bar has no room for the sentence beside the two clocks and the
+     signed-in name (the Chinese one pushed the controls off a 390 px screen). It stays in the
+     page for screen readers; the figures keep their own times and the data status says
+     "updating". */
+  @media (max-width: 1599px) {
     .view-refreshing-note {
       position: absolute;
       width: 1px;

@@ -10,22 +10,32 @@ import { Instant } from "./Instant";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-export function LiveIndicator({ t }: { t: Translate }) {
+/**
+ * The state shown: a connection that is live while a source on screen is delayed is not "Live"
+ * in green (design amendment 3), it is "Live · 2 delayed", in the watch tone with a mark.
+ */
+export function liveIndicatorState(state: string, delayedSources: number): string {
+  return state === "live" && delayedSources > 0 ? "live_delayed" : state;
+}
+
+export function LiveIndicator({ t, delayedSources = 0 }: { t: Translate; delayedSources?: number }) {
   const status = useLiveStatus();
   if (status.state === "idle") return null;
   // What is on screen is current as of the last time the server was heard from.
   const last = status.lastEventAt ?? status.lastChangeAt;
+  const shown = liveIndicatorState(status.state, delayedSources);
   const degraded = status.state === "stale" || status.state === "offline" || status.state === "paused";
   return (
     <span
       className="ds-live-indicator"
-      data-live-state={status.state}
+      data-live-state={shown}
       role="status"
-      aria-live={degraded ? "polite" : "off"}
-      title={t(`live.title.${status.state}`)}
+      aria-live={degraded || shown === "live_delayed" ? "polite" : "off"}
+      title={shown === "live_delayed" ? t("live.title.live_delayed", { count: delayedSources }) : t(`live.title.${status.state}`)}
     >
       <span className="ds-live-dot" aria-hidden="true" />
-      <span className="ds-live-label">{t(`live.state.${status.state}`)}</span>
+      {shown === "live_delayed" ? <span className="ds-live-mark" aria-hidden="true">!</span> : null}
+      <span className="ds-live-label">{shown === "live_delayed" ? t("live.state.live_delayed", { count: delayedSources }) : t(`live.state.${status.state}`)}</span>
       {degraded && last !== null ? (
         <Instant className="ds-live-time" value={last} seconds date="auto" prefix={t("live.last_update")} />
       ) : null}

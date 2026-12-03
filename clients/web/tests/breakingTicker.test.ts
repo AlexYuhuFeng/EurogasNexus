@@ -182,13 +182,14 @@ test("WP-06: changing a threshold changes which fixture outage qualifies", () =>
   assert.equal(stripThresholdsFrom({ strip_quiet_line: "off" }).showQuietLine, false);
 });
 
-test("trader: pipeline state never reaches the strip; the trader's own mandate and lines they trade against do", () => {
+test("trader: pipeline state never reaches the strip; mandate breaches are desk-wide, lines they trade against reach it", () => {
   const situation = buildSituation(
     inputs({ alerts: [ingestion, mandateBreach("demo.trader"), mandateBreach("someone.else"), creditBreach(["UK"])] }),
     context("trader", {}, { dataScopes: ["BOOKS:UK"] }),
   );
   assert.ok(!situation.items.some((item) => item.kind === "source"));
-  assert.deepEqual(situation.items.map((item) => item.audience).sort(), ["credit_line", "own_mandate"]);
+  // A breach of the other trader's mandate reaches the strip too (design amendment 5: desk-wide).
+  assert.deepEqual(situation.items.map((item) => item.audience).sort(), ["credit_line", "limit_breach", "own_mandate"]);
   // A line behind books the trader does not hold is not theirs.
   const other = buildSituation(inputs({ alerts: [creditBreach(["NL"])] }), context("trader", {}, { dataScopes: ["BOOKS:UK"] }));
   assert.deepEqual(ids(other), []);
@@ -554,4 +555,15 @@ test("a mandate breached by a rule says the rule, not a utilisation inside the l
   const [item] = buildSituation(inputs({ alerts: [rule] }), context("trader")).items;
   assert.deepEqual(item.headline, { key: "strip.headline.mandate.breach_rule", values: { name: "NBP desk", reason: "TTF is outside the mandate" } });
   assert.equal(item.comparison, null);
+});
+
+test("two hard deadlines inside 90 minutes are both on the strip's line; otherwise one", async () => {
+  const { stripLineItems } = await import("../src/app/model/tickerItems.ts");
+  const now = Date.parse("2026-12-03T11:22:00Z");
+  const deadline = (id: string, minutes: number) => ({ id, kind: "deadline", urgentUntil: new Date(now + minutes * 60_000).toISOString() }) as never;
+  const other = { id: "x", kind: "limit", urgentUntil: new Date(now + 10 * 60_000).toISOString() } as never;
+  assert.deepEqual(stripLineItems([deadline("a", 20), deadline("b", 85)], now).map((item: { id: string }) => item.id), ["a", "b"]);
+  assert.deepEqual(stripLineItems([deadline("a", 20), deadline("b", 95)], now).map((item: { id: string }) => item.id), ["a"]);
+  assert.deepEqual(stripLineItems([deadline("a", 20), other], now).map((item: { id: string }) => item.id), ["a"]);
+  assert.deepEqual(stripLineItems([], now), []);
 });

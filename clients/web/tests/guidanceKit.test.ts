@@ -22,7 +22,8 @@ function modeTasks(): string[] {
 
 test("every commercial task has a purpose line in both languages, at most 110 characters", () => {
   const tasks = modeTasks().filter((task) => !BEING_REMOVED.has(task));
-  assert.ok(tasks.includes("desk.board") && tasks.includes("deals.review") && tasks.includes("book.scheduling"), tasks.join(","));
+  // The three areas and the two secondary pages (web client design).
+  assert.ok(tasks.includes("opportunities.board") && tasks.includes("book.review") && tasks.includes("operations.nominations"), tasks.join(","));
   for (const task of tasks) {
     for (const [name, table] of [["en", en], ["zh", zh]] as const) {
       const line = table[`purpose.${task}`];

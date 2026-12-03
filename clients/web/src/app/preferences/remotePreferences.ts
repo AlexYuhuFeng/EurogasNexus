@@ -80,7 +80,7 @@ export async function applyEffectivePreferences(
   writeMarketViewPreference(principalId, normalizeMarketViewPreference(effective.market_view));
   writeBoardLayout(effective.market_board_layout);
   writeLocalPnlColors(effective.pnl_colors);
-  useDensityStore.getState().setDensity(effective.density ?? "comfortable");
+  useDensityStore.getState().setDensity(effective.density ?? "compact");
   if (isTimeZonePreference(effective.time_zone)) useTimePreferenceStore.getState().setPreference(effective.time_zone);
   useDisplayPreferenceStore.getState().setDisplayPreference({
     reportingCurrency: effective.reporting_currency,

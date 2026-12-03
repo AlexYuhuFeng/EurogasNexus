@@ -167,12 +167,8 @@ export function useWorkspaceNavigation() {
     openWorkspace(defaultWorkspacePageForPrimary(primary));
   }
 
-  /** Open a mode at its first task the caller can use; the Desk keeps the remembered market view. */
+  /** Open a mode at its first tab the caller can use (Opportunities always opens on its one screen). */
   function openMode(mode: ModeId) {
-    if (mode === "desk") {
-      openPrimaryWorkspace("market");
-      return;
-    }
     const landing = modeLanding(mode, useApiStore.getState().currentUser);
     if (landing) openWorkspace(landing.page, landing.pageTask);
   }

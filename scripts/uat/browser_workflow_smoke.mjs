@@ -442,11 +442,18 @@ async function traderBoardCheck(page, failures) {
     await target.click();
     await page.waitForTimeout(1_000);
     if ((await target.getAttribute("aria-pressed")) !== "true") recordFailure(failures, scope, "choosing NBP DA did not select it");
-    const detail = await page.locator("[data-trader-panel=detail] [data-detail]").getAttribute("data-detail");
-    if (detail !== "price") recordFailure(failures, scope, `the chart panel shows ${detail}, expected the price`);
-    // The panel draws the contract's chart, or says "no source" and what would supply it.
-    const drawn = page.locator('[data-trader-panel=detail] [data-detail="price"] :is([data-chart], [data-detail-state="no-source"])');
-    await drawn.first().waitFor({ state: "visible", timeout: 20_000 }).catch(() => recordFailure(failures, scope, "the chart panel shows neither a chart nor its no-source state"));
+    // Opportunities (web client design): a price opens the contract drawer beside the board.
+    const drawer = page.locator('[data-testid="opp-drawer-contract"]');
+    await drawer.waitFor({ state: "visible", timeout: 10_000 }).catch(() => recordFailure(failures, scope, "choosing NBP DA did not open the contract drawer"));
+    const detail = await drawer.locator("[data-detail]").first().getAttribute("data-detail").catch(() => null);
+    if (detail !== "price") recordFailure(failures, scope, `the contract drawer shows ${detail}, expected the price`);
+    // The drawer draws the contract's chart, or says "no source" and what would supply it.
+    const drawn = drawer.locator('[data-detail="price"] :is([data-chart], [data-detail-state="no-source"])');
+    await drawn.first().waitFor({ state: "visible", timeout: 20_000 }).catch(() => recordFailure(failures, scope, "the contract drawer shows neither a chart nor its no-source state"));
+    // The product never sends an order: the drawer's "Prepare order" stays disabled (rule 8).
+    const prepare = drawer.locator("footer button, .nx-drawer-foot button").first();
+    if ((await prepare.count()) > 0 && !(await prepare.isDisabled())) recordFailure(failures, scope, "the drawer's Prepare order is enabled");
+    await page.keyboard.press("Escape");
   } catch (error) {
     recordFailure(failures, scope, error);
   } finally {
@@ -502,10 +509,11 @@ async function openRegasCase(page, body) {
 }
 
 /**
- * Desk → Cargoes → Regas auctions ("bid at most X for this slot"): a case opens with the most to
- * bid, the level and the headroom in words; "Prepare hedge orders" is disabled (rule 8); a new
- * level entered on the screen moves the state to Stop; axe finds nothing on the case; at 1920 and
- * at 390 the page does not scroll sideways.
+ * Opportunities → a slot auction case (web client design): the case opens under its steps (Quote,
+ * Netback, Outcome) with the price at target margin and the break-even slot price ("not held"),
+ * the level and the room in words, never "maximum" or "limit"; "Prepare hedge orders" is disabled
+ * (rule 8); a level above the price at target margin moves the state to not viable (state name
+ * "stop"); axe finds nothing on the case; at 1920 and at 390 the page does not scroll sideways.
  */
 async function regasAuctionCheck(page, failures) {
   const scope = "interaction/regas-auction";
@@ -527,7 +535,13 @@ async function regasAuctionCheck(page, failures) {
     const state = await answer.getAttribute("data-regas-answer");
     if (state !== "room") recordFailure(failures, scope, `the case reads ${state}, expected room`);
     const badge = (await page.locator("[data-regas-state-badge]").first().textContent())?.trim();
-    if (badge !== "Room to bid") recordFailure(failures, scope, `the state reads "${badge}", expected "Room to bid"`);
+    if (badge !== "room at this bid") recordFailure(failures, scope, `the state reads "${badge}", expected "room at this bid"`);
+    const steps = await page.locator(".opp-case-steps li, .opp-case-steps [data-step]").count();
+    if (steps < 3) recordFailure(failures, scope, `the case shows ${steps} steps, expected Quote, Netback and Outcome`);
+    const refs = (await page.locator(".opp-case-refs").textContent().catch(() => "")) ?? "";
+    if (!refs.includes("Price at target margin") || !refs.includes("Break-even slot price")) recordFailure(failures, scope, `the case's reference figures read "${refs.slice(0, 120)}"`);
+    const words = (await page.locator(".opp-case").innerText().catch(() => "")) ?? "";
+    if (/\bmaximum\b|bid at most|above the maximum/i.test(words)) recordFailure(failures, scope, "the case says maximum or bid at most");
     if (!(await page.locator("[data-regas-prepare-orders]").isDisabled())) recordFailure(failures, scope, "Prepare hedge orders is enabled");
     if ((await page.locator('[data-record="regas-hedge"]').count()) < 1) recordFailure(failures, scope, "no hedge row");
     if ((await page.locator("[data-regas-hand]").count()) !== 1) recordFailure(failures, scope, "the hand-entered inputs are not stated");
@@ -538,7 +552,7 @@ async function regasAuctionCheck(page, failures) {
     await page.locator("[data-regas-level-input]").fill("5");
     await page.locator("[data-regas-level-save]").click();
     await page.waitForFunction((id) => document.querySelector(`[data-regas-case="${id}"]`)?.getAttribute("data-regas-state") === "stop", caseId, { timeout: 20_000 })
-      .catch(() => recordFailure(failures, scope, "a level above the maximum bid did not read Stop"));
+      .catch(() => recordFailure(failures, scope, "a level above the price at target margin did not read not viable"));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(800);
     const { problems } = await page.evaluate(measurePhoneOverflow);

@@ -1,7 +1,9 @@
 /**
- * Four-mode navigation (WF-05): Desk, Deals, Book, Research. Every address that worked before keeps
- * working and lands in its new place; old area addresses redirect; a task the role cannot use is
- * absent; Decision Center is gone as an area and each of its tasks has a home.
+ * Three-area navigation (web client design): Opportunities, Operations and Book on keys 1, 2, 3,
+ * with Contracts and Analysis as secondary pages. Every address that worked before keeps working
+ * and lands in its new place; a screen that is no longer a tab is "parked" (found with Ctrl K and
+ * from the screens that link to it, with a back crumb); old area addresses redirect; a task the
+ * role cannot use is absent.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,31 +35,35 @@ function lands(search: string): string {
   return location ? `${location.mode.id}/${location.task.id}` : `utility/${page}`;
 }
 
-test("the primary row is four modes in the plan's order, each with its tasks", () => {
-  assert.deepEqual(PRODUCT_MODES.map((mode) => mode.id), ["desk", "deals", "book", "research"]);
+test("the primary row is three areas, then the two secondary pages, each with its tasks", () => {
+  assert.deepEqual(PRODUCT_MODES.map((mode) => mode.id), ["opportunities", "operations", "book", "contracts", "analysis"]);
+  assert.deepEqual(PRODUCT_MODES.filter((mode) => mode.secondary).map((mode) => mode.id), ["contracts", "analysis"]);
   assert.deepEqual(PRODUCT_MODES.map((mode) => mode.tasks.map((task) => task.id)), [
-    // Board unifies Board / Today / Prices behind a level-2 switch; Cargoes unifies In transit / Netback / Regas auctions.
-    ["board", "network", "cargoes"],
-    // Opportunities first (CP-14); Evaluate, Optimise and Routes & netback left with CP-00.
-    ["opportunities", "contracts", "review"],
-    // Scheduling unifies Delivery, Nominations and Storage behind one level-2 switch.
-    ["position", "blotter", "limits", "scheduling"],
+    ["board", "auctions", "netback", "prices", "network", "all"],
+    ["gasday", "delivery", "nominations", "storage", "cargoes"],
+    ["position", "limits", "close", "review"],
+    ["contracts"],
     ["fundamentals", "spreads", "reports"],
   ]);
+  // Parked: not a tab, reached from the screens that link to it and from Ctrl K.
+  assert.deepEqual(
+    PRODUCT_MODES.flatMap((mode) => mode.tasks.filter((task) => task.parked).map((task) => `${mode.id}.${task.id}`)),
+    ["opportunities.auctions", "opportunities.netback", "opportunities.prices", "opportunities.network", "opportunities.all", "operations.storage", "operations.cargoes", "book.review"],
+  );
 });
 
-test("every page address keeps working and lands in its mode (no page id redirects)", () => {
+test("every page address keeps working and lands in its area (no page id redirects)", () => {
   const expected: Record<WorkspacePageId, string> = {
-    market: "desk/board",
-    network: "desk/network",
+    market: "opportunities/board",
+    network: "opportunities/network",
     // "Outages & capacity" is the Network page's panel now; its page address lands there.
-    capacity: "desk/network",
+    capacity: "opportunities/network",
     // The scenario page with no task opens Review (Evaluate is gone).
-    scenario: "deals/review",
-    review: "deals/review",
+    scenario: "book/review",
+    review: "book/review",
     contracts: "book/position",
     orders: "book/limits",
-    research: "research/fundamentals",
+    research: "analysis/fundamentals",
     sources: "utility/sources",
     runtime: "utility/runtime",
     access: "utility/access",
@@ -72,29 +78,28 @@ test("every page address keeps working and lands in its mode (no page id redirec
   }
 });
 
-test("every old task address lands on its new task; Decision Center's tasks each have a home", () => {
+test("every old task address lands on its new task; nothing reachable became unreachable", () => {
   const expected: Record<string, string> = {
-    "market.board": "desk/board",
-    "market.overview": "desk/board",
-    "market.curves": "desk/board",
-    "market.network": "desk/network",
-    "market.cargoes": "desk/cargoes",
-    // FOB/DES cargo netback & regas auctions are views of Desk → Cargoes behind its switch.
-    "market.netback": "desk/cargoes",
-    "market.auctions": "desk/cargoes",
+    "market.board": "opportunities/board",
+    // Today is My gas day in Operations.
+    "market.overview": "operations/gasday",
+    "market.curves": "opportunities/prices",
+    "market.network": "opportunities/network",
+    "market.cargoes": "operations/cargoes",
+    // The regas case and the netback open from the Opportunities list.
+    "market.netback": "opportunities/netback",
+    "market.auctions": "opportunities/auctions",
     // The retired task lands on Network (its Capacity tab, networkPanelModel).
-    "market.capacity": "desk/network",
+    "market.capacity": "opportunities/network",
     "contracts.overview": "book/position",
     "contracts.exposure": "book/limits",
-    "contracts.delivery": "book/scheduling",
-    "contracts.deals": "book/blotter",
-    "contracts.resources": "deals/contracts",
-    // Decision Center dissolved: review sits with the deals it approves; delivery, nomination and
-    // storage planning are unified under Book → Scheduling; Opportunities is the first Deals task.
-    "scenario.opportunities": "deals/opportunities",
-    "scenario.review": "deals/review",
-    "scenario.nomination": "book/scheduling",
-    "scenario.dispatch": "book/scheduling",
+    "contracts.delivery": "operations/delivery",
+    "contracts.deals": "book/close",
+    "contracts.resources": "contracts/contracts",
+    "scenario.opportunities": "opportunities/all",
+    "scenario.review": "book/review",
+    "scenario.nomination": "operations/nominations",
+    "scenario.dispatch": "operations/storage",
   };
   for (const [key, where] of Object.entries(expected)) {
     const [page, task] = key.split(".");
@@ -108,17 +113,17 @@ test("every old task address lands on its new task; Decision Center's tasks each
 });
 
 test("a task removed by CP-00 redirects to the nearest surviving task, keeping the context", () => {
-  // Design basis 2, I.1 and B.8: Evaluate, Optimise and Routes & netback land on Deals →
-  // Opportunities; Research → Cargo & netback lands on Desk → Cargoes (Netback); Data on Reports.
+  // Evaluate, Optimise and Routes & netback land on Opportunities · All; Research → Cargo &
+  // netback on Opportunities · Netback; Data on Analysis · Reports.
   const expected: Record<string, string> = {
-    "scenario:scenario": "deals/opportunities",
-    "scenario:optimize": "deals/opportunities",
-    "contracts:routes": "deals/opportunities",
-    "research:cargo": "desk/cargoes",
-    "research:datasets": "research/reports",
-    "research:products": "research/reports",
-    "research:features": "research/reports",
-    "research:targets": "research/reports",
+    "scenario:scenario": "opportunities/all",
+    "scenario:optimize": "opportunities/all",
+    "contracts:routes": "opportunities/all",
+    "research:cargo": "opportunities/netback",
+    "research:datasets": "analysis/reports",
+    "research:products": "analysis/reports",
+    "research:features": "analysis/reports",
+    "research:targets": "analysis/reports",
   };
   assert.deepEqual(retiredTaskAddresses().sort(), Object.keys(expected).sort());
   for (const [key, where] of Object.entries(expected)) {
@@ -146,8 +151,11 @@ test("old area addresses and mode addresses redirect to a page address, keeping 
     "?workspace=nomination": "workspace=scenario&task=nomination",
     "?workspace=dispatch": "workspace=scenario&task=dispatch",
     "?workspace=exposure": "workspace=contracts&task=exposure",
-    // The Desk opens on Board, the small desk's one screen (SMALL_DESK_PLAN step 4).
+    // The retired Desk opens Opportunities' board; the area ids are addresses too.
     "?workspace=desk": "workspace=market&task=board",
+    "?workspace=opportunities": "workspace=market&task=board",
+    "?workspace=operations": "workspace=market&task=overview",
+    "?workspace=analysis": "workspace=research&task=fundamentals",
     "?workspace=deals": "workspace=scenario&task=opportunities",
     "?workspace=book": "workspace=contracts&task=overview",
     "?workspace=research": null as unknown as string,
@@ -195,19 +203,20 @@ test("a mode or task the role cannot use is absent; a mode never grants anything
 
   // An administrator without a commercial role sees no mode (separation of duties).
   assert.deepEqual(ids(user(["ADMIN"], ["identity.manage", "source.read"], false)), []);
-  // A reviewer reads Delivery under Scheduling (without nomination/storage write segments inside).
+  // A reviewer sees the three areas and the two secondary pages, with every task they can read.
   assert.deepEqual(ids(user(["REVIEWER"], reviewer)), [
-    "desk:board,network,cargoes",
-    "deals:opportunities,contracts,review",
-    "book:position,blotter,limits,scheduling",
-    "research:fundamentals,spreads,reports",
+    "opportunities:board,auctions,netback,prices,network,all",
+    "operations:gasday,delivery,nominations,storage,cargoes",
+    "book:position,limits,close,review",
+    "contracts:contracts",
+    "analysis:fundamentals,spreads,reports",
   ]);
   assert.equal(modeLanding("book", user(["REVIEWER"], reviewer))?.id, "position");
-  // An analyst has all 13 consolidated level-1 tasks.
-  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 13);
+  // An analyst has all 19 tasks (11 on tabs, 8 parked).
+  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 19);
   // No identity, or an older server without a permission list: what it had before.
-  assert.equal(visibleModes(null).length, 4);
-  assert.equal(visibleModes(user(["TRADER"], undefined)).length, 4);
+  assert.equal(visibleModes(null).length, 5);
+  assert.equal(visibleModes(user(["TRADER"], undefined)).length, 5);
   // The module makes no access decision of its own.
   const source = readFileSync(new URL("../src/app/navigation/modeNavigation.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /fetch\(|api\.|localStorage/);
@@ -233,19 +242,19 @@ test("Reports is a task of the Research page, held in the URL (task=reports)", (
   assert.equal(pageTaskFromLocation("research", "?workspace=research"), "fundamentals");
   assert.equal(pageTaskFromLocation("research", "?workspace=research&task=spreads"), "spreads");
   assert.equal(pageTaskFromLocation("research", "?workspace=research&task=fundamentals"), "fundamentals");
-  // Old Research cargo URL redirects cleanly to Desk → Cargoes → Netback.
+  // Old Research cargo URL redirects cleanly to Opportunities · Netback.
   assert.equal(redirectSearch("?workspace=research&task=cargo&hub=TTF"), "workspace=market&task=netback&hub=TTF");
   assert.equal(modeLocationFor("research", "fundamentals")?.task.id, "fundamentals");
   assert.equal(modeLocationFor("research", "reports")?.task.id, "reports");
   assert.equal(modeLocationFor("research", undefined)?.task.id, "fundamentals");
 });
 
-test("a link from Today opens one opportunity on Deals → Opportunities (CP-14)", () => {
+test("a link from Today opens one opportunity on Opportunities · All (CP-14)", () => {
   // CP-19's "What needs me" targets ?mode=deals&task=opportunities&opportunity=<id>.
   const target = redirectSearch("?mode=deals&task=opportunities&opportunity=opp_1&gasDay=2026-11-18");
   assert.equal(target, "workspace=scenario&task=opportunities&opportunity=opp_1&gasDay=2026-11-18");
   assert.equal(redirectSearch(`?${target}`), null);
-  assert.equal(lands(`?${target}`), "deals/opportunities");
+  assert.equal(lands(`?${target}`), "opportunities/all");
   // The opportunity belongs to the Deals page: leaving for another page drops it.
   assert.doesNotMatch(workspaceTaskSearch(target!, "market", "overview"), /opportunity=/);
   assert.match(workspaceTaskSearch(target!, "scenario", "review"), /opportunity=opp_1/);
