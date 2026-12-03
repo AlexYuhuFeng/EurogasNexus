@@ -120,7 +120,7 @@ def test_mandate_size_hub_tenor_and_kind():
         financial_allowed=True,
     )
     ok = mandate_usage(mandate, [mleg("O1", q=900.0)], today=TODAY)
-    assert ok.status == "ok" and ok.largest_net_mwh == 27_000 and ok.largest_at == "TTF 2026-11"
+    assert ok.status == "ok" and ok.largest_net_mwh == 27_000 and ok.largest_at == "TTF Nov-26"
     watch = mandate_usage(mandate, [mleg("O1")], today=TODAY)
     assert watch.status == "watch" and watch.as_row()["utilisation_pct"] == 75.0
     big = mandate_usage(mandate, [mleg("O1"), mleg("O2", q=500.0)], today=TODAY)
