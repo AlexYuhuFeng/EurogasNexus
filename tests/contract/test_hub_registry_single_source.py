@@ -36,16 +36,10 @@ _IN_FLIGHT = "owned by in-flight work (out of scope of this change)"
 ALLOWED: dict[tuple[str, str], str] = {
     ("application/spreads_board.py", "MAJOR_HUBS"):
         "display subset: the majors the spreads board always shows",
-    ("application/reports/derive.py", "derive_prices"):
-        "the hubs whose spread to TTF the daily report states, in its order",
-    ("application/reports/sections.py", "ZONE_HUBS"):
-        "the markets Norwegian pipeline gas lands into (Norway has no hub)",
     ("application/reports/sections.py", "ZONE_EIC_HUBS"):
         "REMIT EIC codes to hubs; the registry holds no EIC codes",
-    ("application/surveillance.py", "_NORWAY_HUBS"):
+    ("application/surveillance.py", "NORWAY_LANDING_HUBS"):
         "the markets Norwegian pipeline gas lands into (Norway has no hub)",
-    ("domain/opportunities/market_scan.py", "SCAN_HUBS"):
-        "the hubs the opportunity scan prices, in its order (ETF is not scanned)",
     ("domain/publications/registry.py", "HUBS"):
         "the hubs the watched publishers' documents cover",
     ("domain/publications/registry.py", "WATCHED_PUBLICATIONS"):
