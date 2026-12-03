@@ -1785,6 +1785,134 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
             ))
         counts["cash_out_sets"] += 1
     session.flush()
+    counts.update(seed_demo_operations(session, now))
+    return counts
+
+
+#: Operations (web client stage 2) on a first run: a cargo sending out over several gas days at
+#: the Rotterdam terminal (the desk's cargo), an agency slot sending out an owner's cargo (the
+#: owner keeps the gas), and the capacity they and the Easington beach contract run on. Every
+#: figure is illustrative and labelled simulated; ids carry the gas day so a roll adds the
+#: day's rows and never rewrites an old one.
+DEMO_OPS_TERMINAL = ("demo-gate", "Rotterdam terminal")
+DEMO_AGENCY_OWNER = "Rhinmark Handel GmbH"
+
+
+def seed_demo_operations(session, now: datetime) -> dict[str, int]:
+    import hashlib
+
+    from eurogas_nexus.db.models import CapacityBookingRecord
+    from eurogas_nexus.db.models.lng_positions import RegasSlotRecord
+    from eurogas_nexus.db.models.regas_auction import RegasAuctionCaseRecord
+    from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
+
+    counts = {"ops_cargoes": 0, "ops_slots": 0, "ops_bookings": 0, "ops_agency_cases": 0}
+    if session.get(TradingBookRecord, "demo-nl-ttf") is None:
+        return counts
+    today = date.fromisoformat(gas_day_label(now))
+    tag = f"{today:%Y%m%d}"
+    terminal_id, terminal = DEMO_OPS_TERMINAL
+    cargo_id, slot_id = f"demo-ops-cargo-{tag}", f"demo-ops-slot-{tag}"
+    start = gas_day_start_for_date(today)
+    # One of each at a time: a roll adds the next only once the last has run out.
+    cargo_running = session.query(RegasSlotRecord).filter(
+        RegasSlotRecord.source_reference == "demo:operations-slot",
+        RegasSlotRecord.window_end_utc > start).first() is not None
+    agency_running = session.query(RegasSlotRecord).filter(
+        RegasSlotRecord.slot_id.like("demo-ops-agency-slot-%"),
+        RegasSlotRecord.window_end_utc > start).first() is not None
+    capacity_running = session.query(CapacityBookingRecord).filter(
+        CapacityBookingRecord.booking_id.like("DEMO:entry-easington-%"),
+        CapacityBookingRecord.last_gas_day >= today + timedelta(days=3)).first() is not None
+    if not cargo_running and session.get(LngCargoRecord, cargo_id) is None:
+        session.add(LngCargoRecord(
+            cargo_id=cargo_id, vessel_name="Northwind", status="discharging",
+            load_port="Load port", departed_at_utc=now - timedelta(days=14),
+            destination_terminal=terminal, destination_country="NL",
+            eta_utc=gas_day_start_for_date(today) - timedelta(hours=4), volume_m3=1_550.0,
+            energy_gwh=9.6, book_id="demo-nl-ttf", source_system="DEMO_Sim",
+            source_reference="demo:operations-cargo", updated_at_utc=now,
+        ))
+        counts["ops_cargoes"] += 1
+    if not cargo_running and session.get(RegasSlotRecord, slot_id) is None:
+        session.add(RegasSlotRecord(
+            slot_id=slot_id, terminal_name=terminal, terminal_country="NL",
+            window_start_utc=gas_day_start_for_date(today),
+            window_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            send_out_gwh_d=2.4, energy_gwh=9.6, cargo_id=cargo_id, book_id="demo-nl-ttf",
+            source_system="DEMO_Sim", source_reference="demo:operations-slot",
+            updated_at_utc=now,
+        ))
+        counts["ops_slots"] += 1
+    # The cargo is sold ex-terminal as it sends out, so the desk's TTF balance is unchanged.
+    from eurogas_nexus.db.models import GasDayScheduleLineRecord
+
+    for offset in range(4):
+        day = today + timedelta(days=offset)
+        line_id = f"demo-ops-sale-{tag}-{offset}"
+        if not cargo_running and session.get(GasDayScheduleLineRecord, line_id) is None:
+            session.add(GasDayScheduleLineRecord(
+                line_id=line_id, gas_day=day, hub="TTF", book_id="demo-nl-ttf", direction="out",
+                kind="sale", label="Northwind cargo sold ex-terminal", point=terminal,
+                counterparty="Ex-terminal buyer", contract_id=None, quantity_mwh=2_400.0,
+                source_system="DEMO", source_reference="demo:operations-cargo-sale",
+                simulated=True, updated_at_utc=now,
+            ))
+    # The agency slot: won at a regas auction under a contract where the desk does not buy the
+    # cargo (``regas_auction.position_seam``: no cargo purchase), so the gas is the owner's.
+    case_id = f"demo-ops-agency-{tag}"
+    if not agency_running and session.get(RegasAuctionCaseRecord, case_id) is None:
+        session.add(RegasAuctionCaseRecord(
+            case_id=case_id, book_id="demo-nl-ttf", title=f"Agency slot for {DEMO_AGENCY_OWNER}",
+            terminal_id=terminal_id, terminal_name=terminal, hub="TTF", counterparty_id="RHM",
+            counterparty_name=DEMO_AGENCY_OWNER, state="won",
+            auction_closes_at_utc=now - timedelta(days=3), inputs={"demo": True},
+            version=1, created_by="demo-seed", created_at_utc=now, updated_by="demo-seed",
+            updated_at_utc=now, closed_by="demo-seed", closed_at_utc=now - timedelta(days=3),
+            close_note="Won (simulated demo case).",
+            position_seam={
+                "booked": True, "hedges": [], "cargo_purchase": None,
+                "hedges_note": "The owner keeps the gas and its price: the desk books no hedge "
+                               "for it.",
+                "regas_slot": {"terminal_name": terminal, "hub": "TTF", "book_id": "demo-nl-ttf",
+                               "source_system": "REGAS_AUCTION", "source_reference": case_id},
+            },
+        ))
+        counts["ops_agency_cases"] += 1
+    agency_slot = f"demo-ops-agency-slot-{tag}"
+    if not agency_running and session.get(RegasSlotRecord, agency_slot) is None:
+        session.add(RegasSlotRecord(
+            slot_id=agency_slot, terminal_name=terminal, terminal_country="NL",
+            window_start_utc=gas_day_start_for_date(today + timedelta(days=1)),
+            window_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            send_out_gwh_d=6.0, energy_gwh=18.0, cargo_id=None, book_id="demo-nl-ttf",
+            source_system="REGAS_AUCTION", source_reference=case_id, updated_at_utc=now,
+        ))
+        counts["ops_slots"] += 1
+    # Capacity: Easington entry for the Haldor beach contract (GB entry capacity is held in
+    # kWh/d; 2,000 MWh/d covers the contract while the field is out, not once it is back) and
+    # the Rotterdam send-out the cargo runs on.
+    for booking_id, kind, facility_kind, facility_id, name, direction, book, quantity, unit in (
+        (f"DEMO:entry-easington-{tag}", "entry", "point", "GB-EASINGTON", "Easington",
+         "ENTRY", "demo-uk-nbp", 2_000_000.0, "kWh/d"),
+        (f"DEMO:sendout-gate-{tag}", "send_out", "terminal", terminal_id, terminal, None,
+         "demo-nl-ttf", 2_400.0, "MWh/d"),
+    ):
+        if capacity_running or session.get(CapacityBookingRecord, booking_id) is not None:
+            continue
+        session.add(CapacityBookingRecord(
+            booking_id=booking_id, source_system="DEMO", external_id=booking_id.split(":")[1],
+            book_id=book, kind=kind, facility_kind=facility_kind, facility_id=facility_id,
+            facility_name=name, operator="Transmission operator", direction=direction,
+            product="DAILY", firmness="firm", acquired_via="auction", first_gas_day=today,
+            last_gas_day=today + timedelta(days=6), quantity=quantity, quantity_unit=unit,
+            quantity_basis="per_day", price=None, price_unit=None, currency=None,
+            counterparty=None, source_reference="demo:operations-capacity",
+            content_hash=hashlib.sha256(booking_id.encode()).hexdigest(), recorded_at_utc=now,
+            updated_at_utc=now, released_at_utc=None,
+        ))
+        counts["ops_bookings"] += 1
+    session.flush()
     return counts
 
 
