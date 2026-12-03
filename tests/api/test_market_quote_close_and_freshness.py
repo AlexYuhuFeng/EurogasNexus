@@ -99,6 +99,25 @@ def test_month_ahead_close_must_be_the_same_delivery_month() -> None:
     assert row["close_price"] == 42.0 and row["close_day"] == "2026-11-20"
 
 
+def test_a_month_stated_at_its_gas_day_start_is_the_same_contract_as_at_midnight() -> None:
+    # The feed states Jan-27 from the first gas day's start (05:00 UTC), the settlement file
+    # from midnight UTC, a CET file from 23:00 UTC the day before: one contract, so the day
+    # change is against the stored settlement close and names its day (not the feed's own
+    # prior settlement with no day).
+    quote = _quote(product="month-ahead", delivery_start_utc=datetime(2027, 1, 1, 5, tzinfo=UTC),
+                   prior_settlement_price=36.12)
+    for start in (datetime(2027, 1, 1, tzinfo=UTC), datetime(2026, 12, 31, 23, tzinfo=UTC)):
+        closes = [_close(date(2026, 11, 23), 33.94, tenor="month-ahead", period_start_utc=start)]
+        [row] = annotate_quotes([quote], closes, now=NOW)
+        assert row["close_price"] == 33.94 and row["close_day"] == "2026-11-23"
+        assert row["close_kind"] == "close"
+    # The month before stays another contract.
+    closes = [_close(date(2026, 11, 23), 33.0, tenor="month-ahead",
+                     period_start_utc=datetime(2026, 12, 1, 5, tzinfo=UTC))]
+    [row] = annotate_quotes([quote], closes, now=NOW)
+    assert row["close_kind"] == "prior_settlement"
+
+
 def test_a_month_roll_does_not_use_the_previous_front_contract_s_close() -> None:
     # The new front month is Dec-26; only the November front month's close is held.
     quote = _quote(product="month-ahead", delivery_start_utc=DEC)
