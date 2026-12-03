@@ -322,9 +322,9 @@ def hand_price_unit(hub: str, raw: Any, held: dict | None = None) -> str:
 
     A trader types an index as the market quotes it (Henry Hub in USD/MMBtu, NBP in GBp/th,
     TTF in EUR/MWh); the unit authority (``domain.market.units``) brings it to per MWh. A unit
-    it does not know, or one in another currency than the hub's, is refused. ``GBP/th`` is
-    refused too: the authority reads it as pence per therm, a hundredfold away from pounds per
-    therm, so a trader states ``GBp/th`` (pence) or a per-MWh unit. A price stored before
+    it does not know, or one in another currency than the hub's, is refused. ``GBp/th`` is
+    pence and ``GBP/th`` pounds per therm, a hundredfold apart: the authority tells them apart
+    by case, and the unit is stored as it spells it. A price stored before
     prices carried a unit (``held`` without one) stays per MWh in the hub's currency, so a
     saved case gives the same answer.
 
@@ -347,9 +347,6 @@ def hand_price_unit(hub: str, raw: Any, held: dict | None = None) -> str:
     native = HUB_NATIVE_PRICE_UNIT.get(hub) or f"{currency}/MWh"
     accepted = sorted({native, f"{currency}/MWh"})
     refusal = (f"{hub} prices are entered in {' or '.join(accepted)}")
-    if text.upper() == "GBP/TH" and text != "GBp/th":
-        raise RegasAuctionCaseError("price_unit_invalid", f"{refusal}; {text} is ambiguous "
-                                    "(pence or pounds per therm): use GBp/th for pence")
     try:
         canonical = canonical_price_unit(text)
     except UnitConversionError as exc:

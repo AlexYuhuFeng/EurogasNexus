@@ -56,6 +56,8 @@ LICENSED_QUOTE_SOURCES = {
 #: before this check, so every intake path accepts the same hubs and stores them one way.
 SUPPORTED_HUBS = frozenset(european_gas_hubs())
 MAX_IMPORT_ROWS = 20_000
+#: Quotations per therm (pence or pounds): stored per MWh in pounds, sized in therms a day.
+_PER_THERM = frozenset({"GBp/th", "GBP/th"})
 _PRODUCT_ALIASES = {
     "WITHIN DAY": "WD",
     "WITHIN-DAY": "WD",
@@ -221,7 +223,8 @@ def parse_quote_export(
             native_unit_text = f"{currency_text}/{native_unit_text}"
         try:
             native_unit = canonical_price_unit(native_unit_text)
-            per_mwh_unit = "GBP/MWh" if native_unit == "GBp/th" else native_unit
+            # Pence or pounds per therm (GBp/th, GBP/th) are stored per MWh in pounds.
+            per_mwh_unit = "GBP/MWh" if native_unit in _PER_THERM else native_unit
             if not per_mwh_unit.endswith("/MWh"):
                 raise UnitConversionError(f"unsupported quote unit {native_unit}")
             refuse_if_invalid(
@@ -237,7 +240,7 @@ def parse_quote_export(
             raise QuoteImportError(f"line {line}: {exc}") from exc
         # Volume convention: per-import override, else the screen's convention for the
         # price unit (p/th screens show therms/day, MWh-priced screens show MW).
-        quantity_unit = quantity_unit_override or ("th/d" if native_unit == "GBp/th" else "MW")
+        quantity_unit = quantity_unit_override or ("th/d" if native_unit in _PER_THERM else "MW")
         hours_per_day = period.hours / period.gas_days
         bid_qty = _number(cell(record, "bid_qty"), line, "bid_qty", required=False)
         ask_qty = _number(cell(record, "ask_qty"), line, "ask_qty", required=False)

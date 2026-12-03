@@ -35,6 +35,11 @@
    "divisor": 100.0,
    "unit": "th"
   },
+  "GBP/th": {
+   "currency": "GBP",
+   "divisor": 1.0,
+   "unit": "th"
+  },
   "USD/MMBtu": {
    "currency": "USD",
    "divisor": 1.0,
@@ -60,6 +65,7 @@
   "P/TH": "GBp/th",
   "PENCE/THERM": "GBp/th",
   "GBX/TH": "GBp/th",
+  "£/TH": "GBP/th",
   "$/MMBTU": "USD/MMBtu",
   "€/MWH": "EUR/MWh"
  },

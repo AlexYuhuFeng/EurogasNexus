@@ -124,7 +124,9 @@ def test_price_conversion_between_hub_quotations():
     )
     assert round_trip == pytest.approx(80)
     assert convert_price(10, "EUR/MWh", "EUR/GJ") == pytest.approx(10 / 3.6)
-    assert canonical_price_unit("gbp/th") == "GBp/th"
+    # GBp/th is pence; any other case of GBP is pounds (one unit authority, the ontology's).
+    assert canonical_price_unit("GBp/th") == "GBp/th"
+    assert canonical_price_unit("gbp/th") == "GBP/th"
 
 
 def test_price_conversion_requires_explicit_fx():

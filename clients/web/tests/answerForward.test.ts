@@ -125,3 +125,12 @@ test("a refusal says why and converts nothing", () => {
   });
   assert.deepEqual(missing.sentence, { key: "answer.convert.forward_refused", values: { reason: "not convertible: no EURGBP rate held" } });
 });
+
+test("pounds per therm and pence per therm are told apart by case", async () => {
+  const { priceConversionParts } = await import("../src/app/answer/units.ts");
+  const pounds = priceConversionParts("1.05 GBP/th in EUR/MWh", UNITS);
+  const pence = priceConversionParts("1.05 GBp/therm in EUR/MWh", UNITS);
+  assert.equal(pounds?.from.label, "GBP/th");
+  assert.equal(pence?.from.label, "GBp/th");
+  assert.equal(priceConversionParts("1.05 £/th in EUR/MWh", UNITS)?.from.label, "GBP/th");
+});
