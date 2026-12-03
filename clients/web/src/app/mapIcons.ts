@@ -7,6 +7,7 @@
  * power (circle). Drawn locally so no icon font or sprite service is needed, which keeps
  * the map working offline and in mainland China.
  */
+import { iconFamilyColours } from "./mapPalette.ts";
 
 export type IconShape = "triangle" | "ring" | "hexagon" | "rounded-square" | "square" | "diamond" | "circle";
 
@@ -22,10 +23,8 @@ export const FACILITY_ICON: Record<string, { shape: IconShape; family: "producti
   power_plant: { shape: "circle", family: "power" },
 };
 
-export const ICON_FAMILY_COLOURS = {
-  light: { production: "#b45309", lng: "#7c3aed", storage: "#0f766e", network: "#52525b", power: "#be123c", halo: "#ffffff" },
-  dark: { production: "#fbbf24", lng: "#a78bfa", storage: "#2dd4bf", network: "#a1a1aa", power: "#fb7185", halo: "#0a0a0a" },
-} as const;
+/** Each family's colour by token role (app/mapPalette.ts). */
+export const ICON_FAMILY_COLOURS = { light: iconFamilyColours("light"), dark: iconFamilyColours("dark") } as const;
 
 /** MapLibre image id for a facility type in a theme. */
 export function facilityIconId(facilityType: string, theme: "light" | "dark"): string {

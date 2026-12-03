@@ -4,6 +4,7 @@ import type { CorridorLine } from "@/app/mapCorridors";
 import { chevronAt } from "@/app/mapScene";
 import { SITUATION_COLOURS } from "@/app/mapSituation";
 import { upsertSource } from "./mapGeoJsonSource";
+import { labelColours } from "@/app/mapPalette";
 
 interface SupplyCorridorLayersOptions {
   mapRef: RefObject<MapLibreMap | null>;
@@ -53,7 +54,7 @@ export function useSupplyCorridorLayers({
       ];
     });
     const flowColour = SITUATION_COLOURS[effectiveTheme].flow;
-    const grey = effectiveTheme === "dark" ? "#71717a" : "#a1a1aa";
+    const grey = labelColours(effectiveTheme).context;
     const colour = ["case", ["get", "in_service"], flowColour, grey];
     const before = map.getLayer("node-clusters") ? "node-clusters" : undefined;
     if (upsertSource(map, "supply-corridors", { type: "FeatureCollection", features })) {

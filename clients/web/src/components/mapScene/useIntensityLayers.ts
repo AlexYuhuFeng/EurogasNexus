@@ -14,6 +14,7 @@ import {
   type IntensityMetric,
 } from "@/app/mapIntensity";
 import { upsertSource } from "./mapGeoJsonSource";
+import { intensityColours } from "@/app/mapPalette";
 
 export interface IntensityLayerData {
   points: IntensityDatum[];
@@ -64,13 +65,7 @@ export function useIntensityLayers({
     };
   }, [compact, edges, flowDay, intensity, nodes, situation]);
 
-  const intensityPalette = useMemo(
-    () =>
-      effectiveTheme === "dark"
-        ? { into: "#60a5fa", out: "#fbbf24", outage: "#f87171", ramp: ["#134e4a", "#0f766e", "#14b8a6", "#99f6e4"] }
-        : { into: "#1d4ed8", out: "#b45309", outage: "#b91c1c", ramp: ["#ccfbf1", "#5eead4", "#0d9488", "#134e4a"] },
-    [effectiveTheme],
-  );
+  const intensityPalette = useMemo(() => intensityColours(effectiveTheme), [effectiveTheme]);
 
   const intensityMax = useMemo(() => {
     if (!intensityData) return 0;

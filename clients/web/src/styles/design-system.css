@@ -1254,7 +1254,7 @@
   /* Generic network points are neutral on the map; the chip's swatch matches. */
   .map-layer-chip.layer-network::before,
   .node-swatch.network {
-    background: var(--ds-text-3);
+    background: var(--ds-map-node);
   }
 
   /* The line key: one quiet line in the map's bottom-right corner. */

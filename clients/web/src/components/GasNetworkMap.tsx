@@ -76,6 +76,7 @@ import {
 } from "@/app/mapIntensity";
 import { MapSceneControls } from "@/components/mapScene/MapSceneControls";
 import { flowDayOptions } from "@/app/mapScene";
+import { labelColours, networkColours } from "@/app/mapPalette";
 
 // Let Vite resolve and bundle the module worker and its shared imports in both dev and build.
 // MapLibre's default relative URL otherwise points inside Vite's optimized dependency cache.
@@ -555,37 +556,10 @@ export function GasNetworkMap({
   const showingOfflineOutline = mapTileProvider.id === "outline" && deploymentMapDefault !== "outline";
   const toMapCoordinates = (lon: number, lat: number): [number, number] =>
     transformCoordinate(mapTileProvider.id, lon, lat);
-  const mapColors = useMemo(
-    () => effectiveTheme === "dark"
-      ? {
-          background: "#0b1220",
-          edge: "#737373",
-          // Connections between market areas: legible on the dark land, still under markers.
-          link: "#b4bcc8",
-          route: "#50e3c2",
-          // Generic points are neutral: blue on this map means the firm's own positions.
-          node: "#94a3b8",
-          zone: "#71717a",
-          hub: "#50e3c2",
-          lng: "#b978ff",
-          interconnection: "#f5a623",
-          stroke: "#0a0a0a",
-        }
-      : {
-          // Water: a quiet blue, so land (white) and sea read apart at a glance.
-          background: "#e3ebf3",
-          edge: "#6b7280",
-          link: "#4b5563",
-          route: "#00b871",
-          node: "#64748b",
-          zone: "#a1a1aa",
-          hub: "#50e3c2",
-          lng: "#7928ca",
-          interconnection: "#f5a623",
-          stroke: "#ffffff",
-        },
-    [effectiveTheme],
-  );
+  // The map's colours are the design tokens its legend swatches use (app/mapPalette.ts): water
+  // under the outline, neutral generic points (blue on this map means the firm's own positions),
+  // context lines under everything.
+  const mapColors = useMemo(() => networkColours(effectiveTheme), [effectiveTheme]);
   const nodeLookup = useMemo(() => new globalThis.Map(nodes.map((node) => [node.id, node])), [nodes]);
   const filteredNodes = useMemo(
     () => buildVisibleNetworkNodes({ nodes, edges, activeLayers, searchTerm, highlightedRoute }),
@@ -1131,8 +1105,7 @@ export function GasNetworkMap({
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const palette = SITUATION_COLOURS[effectiveTheme];
-    const strong = effectiveTheme === "dark" ? "#f4f4f5" : "#18181b";
-    const muted = effectiveTheme === "dark" ? "#a1a1aa" : "#52525b";
+    const { strong, muted } = labelColours(effectiveTheme);
     const labels = mapLabels({
       nodes: filteredNodes,
       activeLayers,

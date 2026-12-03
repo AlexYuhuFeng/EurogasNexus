@@ -193,6 +193,20 @@
   --ds-badge-allocated-bg: #0f766e;
   --ds-badge-candidate-bg: #0369a1;
   --ds-badge-blocked-bg: #92400e;
+  /* The live map's own grounds and marks (MapLibre paints literal colours, so app/mapPalette.ts
+     repeats these values by name and tests/mapPalette.test.ts holds it to this file). A generic
+     network point is neutral because blue on the map means the firm's own positions; context
+     (market areas, a corridor out of service) sits under everything; the intensity ramp runs
+     from quiet to busy. */
+  --ds-map-water: #e3ebf3;
+  --ds-map-land: #ffffff;
+  --ds-map-node: #64748b;
+  --ds-map-context: #a1a1aa;
+  --ds-map-power: #be123c;
+  --ds-map-intensity-1: #ccfbf1;
+  --ds-map-intensity-2: #5eead4;
+  --ds-map-intensity-3: #0d9488;
+  --ds-map-intensity-4: #134e4a;
 
   /* ---------------------------------------------------------------- elevation: two only */
   /* Panels use a border, not a shadow. */
@@ -352,6 +366,15 @@
   --ds-badge-allocated-bg: #115e59;
   --ds-badge-candidate-bg: #075985;
   --ds-badge-blocked-bg: #b45309;
+  --ds-map-water: #0b1220;
+  --ds-map-land: #18181b;
+  --ds-map-node: #94a3b8;
+  --ds-map-context: #71717a;
+  --ds-map-power: #fb7185;
+  --ds-map-intensity-1: #134e4a;
+  --ds-map-intensity-2: #0f766e;
+  --ds-map-intensity-3: #14b8a6;
+  --ds-map-intensity-4: #99f6e4;
   /* A 1 px top highlight marks the lit edge of an elevated surface where a shadow cannot. */
   --ds-shadow-pop: inset 0 1px 0 color-mix(in oklab, white 6%, transparent), 0 1px 2px rgb(0 0 0 / 40%), 0 6px 16px -4px rgb(0 0 0 / 55%);
   --ds-scroll-shadow: rgb(0 0 0 / 60%);
