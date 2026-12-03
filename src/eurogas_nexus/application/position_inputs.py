@@ -800,8 +800,13 @@ def tenor_close_series(rows) -> dict[tuple[str, str], HubCloseSeries]:
     from collections import defaultdict
 
     grouped: dict[tuple[str, str, str], HubCloseSeries] = {}
+    # One contract's closes share one delivery window: classify each window once.
+    months: dict[tuple, str | None] = {}
     for row in rows:
-        month = delivery_month(row.get("period_start_utc"), row.get("period_end_utc"))
+        window = (row.get("period_start_utc"), row.get("period_end_utc"))
+        month = months.get(window, "")
+        if month == "":
+            month = months[window] = delivery_month(*window)
         if month is None:
             continue
         key = (row["hub"], month, row["source_system"])
