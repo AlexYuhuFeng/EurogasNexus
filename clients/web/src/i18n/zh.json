@@ -8815,7 +8815,7 @@
   "excel.units": "单位",
   "palette.counterparty": "交易对手,信用额度",
   "ops.more_links": "运营中的更多内容",
-  "regas.form.discard_confirm": "放弃您已开始的新案例吗？",
+  "regas.form.discard_confirm": "新案例尚未保存。确定将放弃它；取消则保持打开。",
   "hints.never": "不再显示提示",
   "opp.list.more": "还有 {{count}} 项",
   "opp.spreads.tenor": "期限"

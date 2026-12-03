@@ -8815,7 +8815,7 @@
   "excel.units": "Units",
   "palette.counterparty": "Counterparty, credit line",
   "ops.more_links": "More in Operations",
-  "regas.form.discard_confirm": "Discard the new case you have started?",
+  "regas.form.discard_confirm": "The new case is not saved. OK discards it; Cancel keeps it open.",
   "hints.never": "Don't show tips again",
   "opp.list.more": "{{count}} more",
   "opp.spreads.tenor": "Tenor"

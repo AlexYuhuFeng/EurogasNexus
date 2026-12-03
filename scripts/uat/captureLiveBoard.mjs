@@ -79,8 +79,10 @@ const MARKET_CONTEXT_PATH = "/api/projections/market-context";
  * The minimal existing route that mounts the numeric market task and its hub board: the shell
  * reads `?workspace=` (`clients/web/src/app/hooks/useWorkspaceNavigation.ts`) and the market
  * cockpit mounts `MarketTerminal` - the `[data-market-board="hub-prices"]` board - for
- * `?task=curves`, the declared numeric landing task
- * (`clients/web/src/components/MarketCockpit.tsx`, `app/model/marketCockpitModel.ts`).
+ * `?task=curves`, the declared numeric task. The market area itself lands on the Opportunities
+ * board (`DEFAULT_MARKET_TASK = "board"`), which does not render that hub board, so the route
+ * names its task explicitly (`clients/web/src/components/MarketCockpit.tsx`,
+ * `app/model/marketCockpitModel.ts`).
  */
 const MARKET_ROUTE = "/?workspace=market&task=curves";
 
