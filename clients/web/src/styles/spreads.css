@@ -18,12 +18,12 @@
 }
 
 .board-net-pos {
-  color: var(--ds-pnl-pos);
+  color: var(--pnl-profit);
   font-weight: var(--ds-weight-semibold);
 }
 
 .board-net-neg {
-  color: var(--ds-pnl-neg);
+  color: var(--pnl-loss);
 }
 
 .spreads-board-head {

@@ -1,10 +1,10 @@
 /**
  * The token foundation (UX-01): one token file, src/styles/tokens.css, defines the scales; the
- * legacy variable families the older stylesheets use are re-pointed there at steps of those
- * scales, and the shell's ownership points use the tokens directly.
+ * legacy variable families are gone now that every stylesheet uses the roles, and the shell's
+ * ownership points use the tokens directly.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { readAppCss } from "./support/readAppCss.ts";
 
@@ -71,27 +71,17 @@ test("the token file defines the approved scales", () => {
   );
 });
 
-test("legacy variable families resolve to steps of the scale", () => {
-  const legacy = {
-    "--text-meta": "11px",
-    "--text-body": "13px",
-    "--text-control": "13px",
-    "--text-panel-title": "15px",
-    "--text-page-title": "18px",
-    "--space-5": "24px",
-    "--control-compact": "28px",
-    "--control-standard": "32px",
-    "--control-prominent": "32px",
-    "--radius-control": "4px",
-    "--radius-panel": "8px",
-    "--eg-radius-sm": "4px",
-    "--eg-pill": "999px",
-    "--ds-text-2xl": "18px",
-    "--ds-radius-lg": "8px",
-  };
-  for (const [name, value] of Object.entries(legacy)) {
-    assert.equal(resolveToken(`var(${name})`), value, name);
-  }
+test("the legacy variable families are no longer declared", () => {
+  // Every stylesheet uses the ds-* roles (the token lint's baseline is empty), so the older
+  // names are not kept as aliases; the lint fails on any stylesheet that uses one.
+  const declared = [...tokens.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map(([, name]) => name);
+  const legacy = declared.filter(
+    (name) =>
+      /^--(eg|space|text|radius|control|motion)-/.test(name) ||
+      ["--bg", "--surface", "--surface-strong", "--text", "--muted", "--border", "--accent", "--warning", "--danger", "--shadow"].includes(name) ||
+      ["--ds-text-lg", "--ds-text-2xl", "--ds-text-3xl", "--ds-space-5", "--ds-radius-lg", "--ds-control-lg", "--ds-duration", "--ds-shadow-sm", "--ds-shadow-md", "--ds-shadow-lg", "--ds-positive-soft", "--ds-negative-soft", "--ds-warning", "--ds-warning-soft"].includes(name),
+  );
+  assert.deepEqual(legacy, []);
 });
 
 test("shared shell surfaces use the tokens at their ownership points", () => {
@@ -113,4 +103,27 @@ test("scoped shell declarations resolve to canonical active values", () => {
   assert.equal(resolveToken(activeDeclaration(".cockpit-app .workspace-primary-tabs", "border-radius")), "4px");
   assert.equal(activeDeclaration(".cockpit-app .panel", "padding"), "16px");
   assert.equal(activeDeclaration(".section-heading", "gap"), "12px");
+});
+
+test("every variable a stylesheet reads is declared somewhere", () => {
+  // A var() with no declaration and no fallback draws nothing (the spreads board's net figure
+  // once read --ds-pnl-pos, which never existed, so it lost its P&L colour without a sign).
+  const srcRoot = new URL("../src/", import.meta.url);
+  const files = readdirSync(srcRoot, { recursive: true, encoding: "utf8" }).filter((file) =>
+    /\.(css|ts|tsx)$/.test(file),
+  );
+  const sources = files.map((file) => ({ file, text: readFileSync(new URL(file, srcRoot), "utf8") }));
+  const declared = new Set<string>();
+  for (const { text } of sources) {
+    for (const [, name] of text.matchAll(/(--[a-zA-Z0-9-]*[a-zA-Z0-9])\s*:/g)) declared.add(name);
+    // Variables set from script (style={{ "--x": … }}, setProperty("--x", …)).
+    for (const [, name] of text.matchAll(/["'`](--[a-zA-Z0-9-]*[a-zA-Z0-9])["'`]/g)) declared.add(name);
+  }
+  const undeclared: string[] = [];
+  for (const { file, text } of sources.filter(({ file }) => file.endsWith(".css"))) {
+    for (const [, name, rest] of text.matchAll(/var\(\s*(--[a-zA-Z0-9-]*[a-zA-Z0-9])\s*([,)])/g)) {
+      if (rest === ")" && !declared.has(name)) undeclared.push(`${file}: ${name}`);
+    }
+  }
+  assert.deepEqual([...new Set(undeclared)], []);
 });
