@@ -16,7 +16,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from eurogas_nexus.api.manual_inputs import states_manual_inputs
 from eurogas_nexus.domain.market.gas_day import (
@@ -594,6 +594,22 @@ class StorageExtrinsicRequest(BaseModel):
     inventory_grid_points: int = Field(default=15, ge=5, le=51)
     seed: int = Field(default=42, ge=0, le=2_147_483_647)
     decision_context: DecisionContext = "SANDBOX_SCENARIO"
+
+    @model_validator(mode="after")
+    def _bound_rolling_intrinsic_work(self) -> StorageExtrinsicRequest:
+        from eurogas_nexus.optimization.storage_extrinsic import (
+            MAX_ROLLING_INTRINSIC_SOLVES,
+            rolling_intrinsic_solves,
+        )
+
+        solves = rolling_intrinsic_solves(len(self.periods), self.rolling_intrinsic_paths)
+        if solves > MAX_ROLLING_INTRINSIC_SOLVES:
+            raise ValueError(
+                f"rolling_intrinsic_paths x (periods - 1) is {solves} dispatch solves; at most "
+                f"{MAX_ROLLING_INTRINSIC_SOLVES} are run in one request. Use fewer paths or "
+                "fewer periods"
+            )
+        return self
 
 
 @router.post("/storage-extrinsic")
