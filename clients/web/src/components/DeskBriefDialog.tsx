@@ -78,8 +78,6 @@ export function DeskBriefDialog({ language, t }: { language: string; t: Translat
     URL.revokeObjectURL(link.href);
   };
 
-  const mail = `mailto:?subject=${encodeURIComponent(brief?.title ?? "")}&body=${encodeURIComponent(text)}`;
-
   return (
     <Dialog
       open={kind !== null}
@@ -102,7 +100,6 @@ export function DeskBriefDialog({ language, t }: { language: string; t: Translat
           <>
             <Button onClick={copy}>{t(copied ? "brief.copied" : "brief.copy")}</Button>
             <Button onClick={download}>{t("brief.download")}</Button>
-            <a className="ds-button secondary-button ds-size-sm" href={mail}>{t("brief.email")}</a>
           </>
         ) : undefined
       }

@@ -487,6 +487,16 @@ export function paletteUnavailableReasonKey(
   return "experience.palette.unavailable_capability";
 }
 
+/**
+ * A command the person's role can never run is left out of the palette rather than listed
+ * greyed out: a trader has no use for an administrator's page or an AI action the
+ * organisation has not granted. A command that is only waiting on context (nothing selected
+ * yet) stays, with its reason, because the person can make it available.
+ */
+export function paletteCommandHidden(command: PaletteCommand, availability: PaletteAvailability): boolean {
+  return paletteUnavailableReasonKey(command, availability) === "experience.palette.unavailable_capability";
+}
+
 export const DEFAULT_PALETTE_LIMIT = 8;
 
 /**
