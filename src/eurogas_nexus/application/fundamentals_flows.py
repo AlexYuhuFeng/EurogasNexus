@@ -204,14 +204,24 @@ def flows_read(session, principal, *, season: Iterable[str] = (), now: datetime 
                                 simulated=is_sim, scope=scope_of[code]))
     ]
     landings.sort(key=lambda view: -(view["flow_7d_gwh_d"] or 0.0))
+    # Each series names the source systems it was read from (acceptance 2026-12-03: the flow
+    # drawer said "Source: ENTSOG" over simulated rows while no ENTSOG read was approved).
+    held = sorted(sources)
+    label = "Simulated (demo), not ENTSOG data" if is_sim else "ENTSOG Transparency Platform"
+    for view in (*totals, *landings):
+        view["sources"] = held
+        view["source_label"] = label
     return {
         "totals": totals,
         "landings": landings,
         "simulated": is_sim,
+        "sources": held,
+        "source_label": label,
         "unit": "GWh/d",
         "incomplete_days": [d.isoformat() for d in supply.incomplete_days[-10:]],
         "method": (
-            "ENTSOG physical flow at the landing registry's points (one operator per point and "
+            ("Simulated landing flows, shaped like " if is_sim else "")
+            + "ENTSOG physical flow at the landing registry's points (one operator per point and "
             "gas day; closed days only; a day counted only when the usual number of points "
             "reported), shown as the trailing 7-day mean. The UK terminals land Norwegian and UK "
             "shelf gas together. History as for storage: complete prior gas years held, the "

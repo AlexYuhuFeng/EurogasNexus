@@ -72,7 +72,7 @@ def test_statuses_as_recorded_agent_and_mismatch(desk):
     haldor = items[("contract:demo-haldor-24", "nomination")]
     assert haldor["status"]["status"] == "confirmed" and haldor["status"]["origin"] == "import"
     assert haldor["agent"] == "North Sea nominations agent"
-    assert haldor["expected"]["mwh"] == 24_000 and haldor["nominated"]["mwh"] == 21_120
+    assert haldor["expected"]["mwh"] == 2_400 and haldor["nominated"]["mwh"] == 2_112
     assert haldor["mismatch"]["over_tolerance"] is True and haldor["mismatch"]["pct"] == -12.0
     brae = items[("contract:demo-brae-10", "nomination")]
     assert brae["status"] == {**brae["status"], "status": "sent", "origin": "delivery_record"}
@@ -102,7 +102,7 @@ def test_lng_steps_of_the_send_out_day(desk):
     steps = {step for ref, step in items if ref.startswith("lng:")}
     assert steps == {"lng_unloading", "lng_send_out", "lng_inventory"}
     send_out = next(item for (ref, step), item in items.items() if step == "lng_send_out")
-    assert send_out["expected"]["mwh"] == 4_800 and send_out["status"]["status"] == "to_send"
+    assert send_out["expected"]["mwh"] == 480 and send_out["status"]["status"] == "to_send"
     inventory = next(item for (ref, step), item in items.items() if step == "lng_inventory")
     assert inventory["status"]["status"] == "not_held"  # never invented
 
@@ -188,7 +188,7 @@ def test_an_unsent_lng_send_out_is_due_at_the_nomination_cut_off_not_the_last_re
     with Session(desk) as session:
         record_status(session, _caller("demo.nl.trader"), gas_day=TOMORROW,
                       line_ref=send_out["ref"], step="lng_send_out", status="sent",
-                      quantity_mwh=4_800, note=None, now=TODAY_AT(14))
+                      quantity_mwh=480, note=None, now=TODAY_AT(14))
         session.commit()
     _, items = _items(desk, "demo.nl.trader", "tomorrow", now=TODAY_AT(14))
     send_out = next(item for (ref, step), item in items.items() if step == "lng_send_out")

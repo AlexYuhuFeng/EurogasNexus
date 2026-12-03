@@ -1,7 +1,7 @@
 """``GET /api/desk/gas-day/{gas_day}/reconciliation`` (SCHED-1): JSON, CSV and refusals.
 
-The demo desk with the Aldermoor sale's nominations taken away: the deal (6,000 MWh a day
-out at NBP) is not nominated, 0 - (-6,000) = +6,000 MWh long, on any day the request runs.
+The demo desk with the Aldermoor sale's nominations taken away: the deal (600 MWh a day
+out at NBP) is not nominated, 0 - (-600) = +600 MWh long, on any day the request runs.
 """
 
 from __future__ import annotations
@@ -79,8 +79,8 @@ def test_json_csv_and_refusals(tmp_path, monkeypatch):
     aldermoor = [item for item in data["breaks"]
                  if item["counterparty"] == "Aldermoor Energy plc"]
     (item,) = aldermoor
-    assert item["kind"] == "not_nominated" and item["mwh_at_risk"] == 6_000
-    assert "long 6,000 MWh" in item["explanation"] and item["next_step"]
+    assert item["kind"] == "not_nominated" and item["mwh_at_risk"] == 600
+    assert "long 600 MWh" in item["explanation"] and item["next_step"]
     assert item["explanation_zh"] and item["next_step_zh"]
     assert data["execution"].startswith("none")
     assert {group["hub"] for group in data["groups"]} == {"NBP"}

@@ -309,6 +309,15 @@ def get_position_ladder(
             # P-08: the one price behind the mark (kind, source, as-of, state), as every
             # other screen reads that hub and month; null where no price is held.
             row["resolved_price"] = inputs.resolved.get((row["hub"], row["month"]))
+            # The instant and kind of the price that marked this row (a live tick of today
+            # or a settlement): ``marks_as_of`` is the newest close behind the hub's marks
+            # (its freshness), not the time of the mark, so a live mark is never labelled
+            # with the previous close's day.
+            resolved = row["resolved_price"] or {}
+            row["mark_as_of_utc"] = resolved.get("as_of_utc")
+            row["mark_kind"] = resolved.get("kind") or (
+                "flat_close" if row.get("mark_method") == "flat" else None
+            )
     if group_by != "hub":
         payload["rollup"] = rollup(
             legs,

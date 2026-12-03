@@ -259,7 +259,7 @@ CONTRACTS = (
         "Haldor supply (Easington)",
         "NBP Easington",
         "NBP",
-        24_000.0,
+        2_400.0,
         29.50,
         "GBP",
         "open",
@@ -271,7 +271,7 @@ CONTRACTS = (
         "Brae North supply (St Fergus)",
         "NBP St Fergus",
         "NBP",
-        10_000.0,
+        1_000.0,
         30.20,
         "GBP",
         "current",
@@ -283,7 +283,7 @@ CONTRACTS = (
         "Kestrel supply (TTF)",
         "TTF",
         "TTF",
-        18_000.0,
+        1_800.0,
         36.80,
         "EUR",
         "current",
@@ -321,8 +321,8 @@ COUNTERPARTIES = (
         "BBB",
         "EUR",
         1.12,
-        2_000_000.0,
-        "breach: the TTF curve rallied after the line was set; a 2m letter of credit is held",
+        200_000.0,
+        "breach: the TTF curve rallied after the line was set; a 200k letter of credit is held",
     ),
 )
 
@@ -601,7 +601,8 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     # anchored to each hub's newest close (its front month is that close).
     ttf_drift: dict[int, float] = {}
     last_closes: dict[str, tuple[float, date]] = {}
-    for hub, currency in DEMO_PRICE_HUBS:
+    walked: dict[int, dict[str, float]] = {}
+    for hub, _currency in DEMO_PRICE_HUBS:
         # A random walk around the seasonal curve; each day's month-ahead is the month after it.
         # The hubs added later walk on their own generator, so the original two (and every
         # series drawn after them) are exactly as before.
@@ -617,30 +618,16 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             else:
                 basis = 0.9 * basis + walk.gauss(0, 0.05)
                 drift = ttf_drift.get(back, 0.0) + basis
-            price = round(_curve_price(hub, front) + drift - back * 0.003, 3)
-            last_closes[hub] = (price, today - timedelta(days=back))
-            session.add(
-                MarketObservationRecord(
-                    observation_id=f"demo-{hub}-ma-{today - timedelta(days=back):%Y%m%d}",
-                    market_venue="Demo",
-                    product=f"{hub} month-ahead",
-                    price=price,
-                    unit=f"{currency}/MWh",
-                    currency=currency,
-                    period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
-                    period_end_utc=datetime.combine(
-                        _month_start(front, 1), datetime.min.time(), tzinfo=UTC
-                    ),
-                    observed_at_utc=now - timedelta(days=back),
-                    source_system=SOURCE,
-                    source_reference="demo:history",
-                    freshness="end_of_day",
-                    quality_score=0.0,
-                    research_only=True,
-                    metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
-                                   **_native(hub, price)},
-                )
-            )
+            walked.setdefault(back, {})[hub] = _curve_price(hub, front) + drift - back * 0.003
+    # Each day's closes are held in the demo market's arbitrage band across hubs, as its board
+    # and feed hold them, so the stored settlement close is the price the feed starts the next
+    # day from (acceptance 2026-12-03: NBP's close 99.5 p/th against a feed at 105.8).
+    market = _demo_market(_load_demo_market())
+    for back in range(history_days, 0, -1):
+        day = today - timedelta(days=back)
+        for hub, price in _banded_month_ahead(market, day, walked[back]).items():
+            last_closes[hub] = (price, day)
+            session.add(_history_row(hub, price, day, now - timedelta(days=back)))
 
     marks: dict[tuple[str, str], float] = {}
     for hub, months in _anchored_curve(last_closes, today).items():
@@ -802,7 +789,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             "NBP",
             "GBP",
             33.10,
-            6_000 * 60,
+            600 * 60,
             front - timedelta(days=40),
             60,
             "demo-uk-nbp",
@@ -816,7 +803,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
         "NBP",
         "GBP",
         33.40,
-        12_000 * 30,
+        1_200 * 30,
         front,
         30,
         "demo-uk-nbp",
@@ -830,7 +817,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
         "TTF",
         "EUR",
         38.20,
-        8_000 * 31,
+        800 * 31,
         front,
         31,
         "demo-nl-ttf",
@@ -857,7 +844,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             fx=lambda source, target_currency: 1.0 if source == target_currency else None,
         )
         net = exposure.net_exposure
-        limit = max(500_000.0, round(net / target / 250_000) * 250_000)
+        limit = max(50_000.0, round(net / target / 25_000) * 25_000)
         sizing[cpty] = {"name": name, "net": round(net), "limit": limit, "why": why}
         session.add(
             CreditLineRecord(
@@ -888,7 +875,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             display_name="NBP desk trader",
             book_ids=["demo-uk-nbp"],
             hubs=["NBP"],
-            max_net_mwh_per_month=1_400_000,
+            max_net_mwh_per_month=140_000,
             max_tenor_months=24,
             physical_allowed=True,
             financial_allowed=True,
@@ -908,7 +895,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             # The continental desk may place its TTF gas at the neighbouring hubs, so a
             # locational opportunity out of TTF passes the mandate's hub check.
             hubs=["TTF", "THE", "ZTP", "PEG"],
-            max_net_mwh_per_month=600_000,
+            max_net_mwh_per_month=60_000,
             max_tenor_months=12,
             physical_allowed=True,
             financial_allowed=True,
@@ -988,7 +975,57 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     seed_demo_market(session, now, history_days)
     if _load_demo_market().d1_planted(today):
         seed_lng_disruption_case(session, now)
+    seed_demo_regas_case(session, now)
     return sizing
+
+
+#: The demo's regas auction case: one cargo's slot at the Rotterdam terminal for the TTF book.
+DEMO_REGAS_CASE_ID = "rac-demo-gate"
+
+
+def seed_demo_regas_case(session, now: datetime) -> str:
+    """One open regas auction case, live-priced (acceptance 2026-12-03, finding 6).
+
+    No hub price is entered by hand: the answer reads the demo market (simulated, so it is an
+    illustration, never a bid level), and the cargo is offered at a TTF formula, so the case
+    stays coherent with the board on any day. Its dates move with ``now`` on every seed; the
+    owner is the demo's own counterparty Rhinmark. Invented figures, labelled demo.
+    """
+
+    from eurogas_nexus.application.regas_auction import _apply, load_definition, normalise
+    from eurogas_nexus.db.models import RegasAuctionCaseRecord
+
+    first = _month_start(now.date(), 2) + timedelta(days=9)
+    values = {
+        "title": "Gate slot (demo case)",
+        "terminal": {"terminal_id": "gate-terminal", "name": "Gate (Rotterdam)", "hub": "TTF"},
+        "slot": {"first_day": first.isoformat(),
+                 "last_day": (first + timedelta(days=3)).isoformat(),
+                 "quantity": "1000", "unit": "GWh"},
+        "auction": {"format": "rising_rounds",
+                    "opens_at": (now - timedelta(days=1)).isoformat(),
+                    "closes_at": (now + timedelta(days=2)).isoformat(),
+                    "time_zone": "Europe/Amsterdam", "quotation": "per_mwh", "level": "0.40"},
+        "owner": {"counterparty_id": "RHM", "name": "Rhinmark Handel GmbH"},
+        "offer": {"kind": "formula", "index_hub": "TTF", "slope": "1", "constant": "-2.00",
+                  "constant_unit": "MWh", "tolerance_pct": "5",
+                  "expires_at": (now + timedelta(days=2, hours=2)).isoformat()},
+        "costs": {"regas_fee": {"value": "450000"}, "losses": {"value": "1"},
+                  "berthing": {"value": "120000"}, "entry": {"value": "0.50"}},
+    }
+    inputs = normalise(values, definition=load_definition(), previous=None, actor="demo-seed",
+                       now=now)
+    row = session.get(RegasAuctionCaseRecord, DEMO_REGAS_CASE_ID)
+    if row is None:
+        row = RegasAuctionCaseRecord(case_id=DEMO_REGAS_CASE_ID, book_id="demo-nl-ttf",
+                                     state="open", version=1, created_by="demo-seed",
+                                     created_at_utc=now, updated_by="demo-seed",
+                                     updated_at_utc=now)
+        session.add(row)
+    row.state, row.updated_at_utc = "open", now
+    _apply(row, inputs)
+    session.flush()
+    return row.case_id
 
 
 #: LNG-3 planted case D1 (``demo_market.PLANTED_CASES``): the LNG book, its cargoes, slots
@@ -1314,8 +1351,10 @@ def seed_typed_contracts(session, now: datetime, today: date) -> None:
         {**examples.cargo_terms(today), "delivery_term": "FOB", "discharge_terminal": None,
          "terminal_hub": None},
     )
+    # A two-person desk's tender: tens of thousands of therms a day (about 0.5 GWh/d).
     tender_terms = kinds.parse_terms(
-        "UPSTREAM_TENDER", {**examples.tender_terms(today), **no_line}
+        "UPSTREAM_TENDER", {**examples.tender_terms(today), **no_line, "dcq": 17_000.0,
+                            "min_dcq": 13_600.0, "max_dcq": 20_400.0}
     )
     demo = CONTRACT_NOTE
     rows = (
@@ -1366,7 +1405,7 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
             resource_type="PIPELINE_IMPORT",
             delivery_point_name="TTF",
             gas_year=label,
-            delivery_quantity_mwh_per_day=6_000.0,
+            delivery_quantity_mwh_per_day=600.0,
             contract_price_gbp_mwh=34.10,
             contract_price_currency="EUR",
             settlement_frequency="monthly",
@@ -1376,8 +1415,8 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
             nomination_tolerance_pct=2.0,
             tolerance_risk_allowance_gbp_mwh=None,
             annual_financing_rate_pct=5.0,
-            owned_entry_capacity_mwh_per_day=6_600.0,
-            owned_exit_capacity_mwh_per_day=6_600.0,
+            owned_entry_capacity_mwh_per_day=660.0,
+            owned_exit_capacity_mwh_per_day=660.0,
             allowed_exit_points=["NBP"],
             # Bought to be sold at NBP: no local sale at TTF, so the optimiser routes it.
             eligible_sale_modes=["TARGET_MARKET_SALE"],
@@ -1406,7 +1445,7 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
                     "point_name": "Bacton (BBL)",
                     "direction": "EXIT",
                     "point_key": "ITP-00207",
-                    "available_capacity_mwh_per_day": 6_600.0,
+                    "available_capacity_mwh_per_day": 660.0,
                     "capacity_product": "ANNUAL",
                     "firmness": "FIRM",
                 }
@@ -1466,9 +1505,9 @@ def seed_demo_storage_and_assumptions(session, now: datetime) -> dict[str, int]:
                 market_hub="CEGH",
                 country="AT",
                 minimum_inventory_mwh=0.0,
-                maximum_inventory_mwh=1_000_000.0,
-                maximum_injection_mwh=10_000.0,
-                maximum_withdrawal_mwh=12_000.0,
+                maximum_inventory_mwh=100_000.0,
+                maximum_injection_mwh=1_000.0,
+                maximum_withdrawal_mwh=1_200.0,
                 injection_efficiency=0.995,
                 withdrawal_efficiency=0.995,
                 # The column is named in GBP; the demo states its fees in GBP accordingly.
@@ -1539,22 +1578,23 @@ def seed_demo_storage_and_assumptions(session, now: datetime) -> dict[str, int]:
 #: The demo gas day (Today → My gas day): what the schedule holds each day at the demo hubs.
 #: (suffix, book, hub, direction, kind, label, point, MWh). Fictional; marked simulated.
 #: The volumes balance each book within its band on a freshly seeded gas day, with the two
-#: demo outages in force (Haldor capped to 18/70 of 24,000 MWh/d; Kestrel to 31/40 over most
-#: of the day): UK at NBP 6,171.4 + 10,000 + 4,000 in, 6,000 sold + 14,200 offtake out; NL at
-#: TTF about 14,290 + 4,800 send-out in, 14,000 + 5,100 out. On the planted S1 gas days
-#: (``demo_market.S1_OPEN_MWH``) the offtake and the injection leave the book open instead.
+#: demo outages in force (Haldor capped to 18/70 of 2,400 MWh/d; Kestrel to 31/40 over most
+#: of the day): UK at NBP 617.1 + 1,000 + 400 in, 600 sold + 1,420 offtake out; NL at
+#: TTF about 1,429 + 480 send-out in, 1,400 + 510 out (a two-person desk's scale). On the
+#: planted S1 gas days (``demo_market.S1_OPEN_MWH``) the offtake and the injection leave
+#: the book open instead.
 #: The UK book's TTF line keeps what BBL does not export (the TTF desk's split, below).
 DEMO_GAS_DAY_SCHEDULE = (
     ("uk-offtake", "demo-uk-nbp", "NBP", "out", "customer_offtake",
-     "Teesside industrial offtake", "Teesside", 14_200.0),
+     "Teesside industrial offtake", "Teesside", 1_420.0),
     ("uk-bbl-import", "demo-uk-nbp", "NBP", "in", "import",
-     "BBL import on held capacity", "Bacton (BBL)", 4_000.0),
+     "BBL import on held capacity", "Bacton (BBL)", 400.0),
     ("uk-bbl-export", "demo-uk-nbp", "TTF", "out", "export",
-     "BBL export to NBP on held capacity", "Julianadorp (BBL)", 4_000.0),
+     "BBL export to NBP on held capacity", "Julianadorp (BBL)", 400.0),
     ("nl-offtake", "demo-nl-ttf", "TTF", "out", "customer_offtake",
-     "Groningen city-gate offtake", "Groningen", 14_000.0),
+     "Groningen city-gate offtake", "Groningen", 1_400.0),
     ("nl-storage", "demo-nl-ttf", "TTF", "out", "storage_injection",
-     "NL storage", None, 5_100.0),
+     "NL storage", None, 510.0),
 )
 
 
@@ -1567,7 +1607,7 @@ def demo_gas_day_mwh(suffix: str, day: date, mwh: float) -> float:
     return mwh
 #: The demo's delegated split: the TTF desk clears the part of the UK book's TTF delivery that
 #: is not exported through BBL (inside its mandate: DEMO-NL-1 holds TTF).
-DEMO_GAS_DAY_SPLIT_MWH = 2_000.0
+DEMO_GAS_DAY_SPLIT_MWH = 200.0
 #: Who nominates each demo contract's gas (fictional names; a beach supply through an agent).
 DEMO_NOMINATION_AGENTS = {
     "demo-haldor-24": "North Sea nominations agent",
@@ -1626,7 +1666,7 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
     # My gas day reads the contract quantity for it, and says so).
     rng = random.Random(f"demo-gas-day-{today.isoformat()}")
     for cid, _name, point, _hub, dcq, *_rest in (*CONTRACTS, (CROSS_BORDER_CONTRACT, None,
-                                                              "TTF", "TTF", 6_000.0)):
+                                                              "TTF", "TTF", 600.0)):
         if session.get(UpstreamResourceContractRecord, cid) is None:
             continue
         if session.get(ContractDeliveryRecord, (cid, today)) is not None:
@@ -1696,7 +1736,7 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
             terminal_lat=None, terminal_lon=None,
             window_start_utc=gas_day_start_for_date(tomorrow),
             window_end_utc=gas_day_start_for_date(tomorrow + timedelta(days=1)),
-            send_out_gwh_d=4.8, energy_gwh=4.8, cargo_id=None, book_id="demo-nl-ttf",
+            send_out_gwh_d=0.48, energy_gwh=0.48, cargo_id=None, book_id="demo-nl-ttf",
             source_system="DEMO_Sim", source_reference="demo:regas-slot", updated_at_utc=now,
         ))
         counts["gas_day_slots"] += 1
@@ -1819,6 +1859,42 @@ def retire_simulated_tariffs(session) -> int:
 # ---------------------------------------------------------------------------
 # The market around the book: reference network, flows, storage, LNG, power
 # ---------------------------------------------------------------------------
+
+
+#: The demo's EU countries other than those it lists (IT, AT, ES, HU and the rest) are a few
+#: points fuller than the listed ones, as they usually are in winter; invented.
+EU_REST_FILL_PREMIUM_PCT = 6.0
+EU_REST_FILL_MAX_PCT = 95.0
+
+
+def _aggregate_eu_storage(rows: list, profiles: dict) -> None:
+    """Make each day's simulated EU total the sum of its parts (acceptance 2026-12-03: the
+    EU total at 82.3 % sat above every country listed, implying the unlisted ones were 95 %
+    full). EU stock = the listed countries' stock + the rest of EU's working capacity at the
+    listed countries' fill plus a small premium; flows scale with the listed countries'.
+    The EU rows keep their ids, capacity and every random draw (nothing else moves)."""
+
+    listed = [code for code in profiles if code != "EU"]
+    by_day: dict[str, dict[str, object]] = {}
+    for row in rows:
+        if getattr(row, "source_dataset", None) == "AGSI":
+            by_day.setdefault(row.metadata_json["gasDayStart"], {})[row.country] = row
+    for day_rows in by_day.values():
+        eu = day_rows.get("EU")
+        parts = [day_rows[code] for code in listed if code in day_rows]
+        if eu is None or len(parts) != len(listed):
+            continue
+        capacity = sum(float(part.working_capacity_twh) for part in parts)
+        stock = sum(float(part.inventory_twh) for part in parts)
+        rest = float(eu.working_capacity_twh) - capacity
+        listed_fill = 100 * stock / capacity
+        rest_fill = min(EU_REST_FILL_MAX_PCT, listed_fill + EU_REST_FILL_PREMIUM_PCT)
+        total = stock + rest * rest_fill / 100
+        scale = float(eu.working_capacity_twh) / capacity
+        eu.inventory_twh = round(total, 4)
+        eu.fill_pct = round(100 * total / float(eu.working_capacity_twh), 2)
+        eu.injection_twh_d = round(sum(float(p.injection_twh_d) for p in parts) * scale, 5)
+        eu.withdrawal_twh_d = round(sum(float(p.withdrawal_twh_d) for p in parts) * scale, 5)
 
 
 def _shape(by_month: list[float | None], day: date) -> float:
@@ -2030,6 +2106,7 @@ def seed_market_around_the_book(
                     metadata_json={"code": code, "gasDayStart": day.isoformat(), "simulated": True},
                 )
             )
+    _aggregate_eu_storage(rows[before:], profiles["storage"])
     gb = profiles["gb"]
     gb_noise = _Wobble(rng, 0.08)
     for day, start, end in days:
@@ -2569,6 +2646,40 @@ def _real_price_hubs(session) -> set[str]:
     return hubs & set(_CURVE_SHAPE)
 
 
+def _banded_month_ahead(market, day: date, walked: dict[str, float]) -> dict[str, float]:
+    """The day's month-ahead closes (hub -> price per MWh, native currency) held in the demo
+    market's arbitrage band across hubs, exactly as its board prices the month
+    (``DemoMarket.month_price`` with the day's anchors), rounded as stored."""
+
+    market.set_anchors(day, walked)
+    first = _month_start(day, 1)
+    return {hub: round(market.month_price(hub, day, price, first), 3)
+            for hub, price in walked.items()}
+
+
+def _history_row(hub: str, price: float, day: date, observed: datetime) -> MarketObservationRecord:
+    currency = dict(DEMO_PRICE_HUBS)[hub]
+    front = _month_start(day, 1)
+    return MarketObservationRecord(
+        observation_id=f"demo-{hub}-ma-{day:%Y%m%d}",
+        market_venue="Demo",
+        product=f"{hub} month-ahead",
+        price=price,
+        unit=f"{currency}/MWh",
+        currency=currency,
+        period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
+        period_end_utc=datetime.combine(_month_start(front, 1), datetime.min.time(), tzinfo=UTC),
+        observed_at_utc=observed,
+        source_system=SOURCE,
+        source_reference="demo:history",
+        freshness="end_of_day",
+        quality_score=0.0,
+        research_only=True,
+        metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
+                       **_native(hub, price)},
+    )
+
+
 def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
     today = now.date()
     rows = []
@@ -2580,7 +2691,8 @@ def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
         ttf_drift[-1] = float(last_ttf.price) - _curve_price(
             "TTF", _month_start(_aware(last_ttf.observed_at_utc).date(), 1)
         )
-    for hub, currency in DEMO_PRICE_HUBS:
+    walked: dict[int, dict[str, float]] = {}
+    for hub, _currency in DEMO_PRICE_HUBS:
         if hub in real:
             continue  # a provider prices this hub: no simulated series beside it
         last = _last_history(session, hub)
@@ -2604,29 +2716,12 @@ def _roll_month_ahead(session, now: datetime, rng: random.Random) -> int:
             else:
                 basis = 0.9 * basis + walk.gauss(0, 0.05)
                 drift = ttf_drift.get(back, _ttf_drift_on(session, day)) + basis
-            price = round(_curve_price(hub, front) + drift, 3)
-            rows.append(
-                MarketObservationRecord(
-                    observation_id=f"demo-{hub}-ma-{day:%Y%m%d}",
-                    market_venue="Demo",
-                    product=f"{hub} month-ahead",
-                    price=price,
-                    unit=f"{currency}/MWh",
-                    currency=currency,
-                    period_start_utc=datetime(front.year, front.month, 1, tzinfo=UTC),
-                    period_end_utc=datetime.combine(
-                        _month_start(front, 1), datetime.min.time(), tzinfo=UTC
-                    ),
-                    observed_at_utc=now - timedelta(days=back),
-                    source_system=SOURCE,
-                    source_reference="demo:history",
-                    freshness="end_of_day",
-                    quality_score=0.0,
-                    research_only=True,
-                    metadata_json={"hub": hub, "tenor": "month-ahead", "simulated": True,
-                                   **_native(hub, price)},
-                )
-            )
+            walked.setdefault(back, {})[hub] = _curve_price(hub, front) + drift
+    market = _demo_market(_load_demo_market())
+    for back in sorted(walked, reverse=True):
+        day = today - timedelta(days=back)
+        for hub, price in _banded_month_ahead(market, day, walked[back]).items():
+            rows.append(_history_row(hub, price, day, now - timedelta(days=back)))
     rows = _new_rows_only(session, rows)
     session.add_all(rows)
     return len(rows)
@@ -2806,9 +2901,12 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
     for message_id, asset, zone, technical, unavailable, kind, hours_ago, reason, days in (
         # A Norwegian-shelf field landing in Britain: an asked report about Norwegian outages
         # attributes it (``reports.sections.norwegian_basis``), as it would a real one.
-        ("demo-umm-1", "Haldor field, Norwegian shelf", "NBP", 70.0, 52.0, "unplanned", 75,
+        # Stated in GWh/d, as the operator publishes it: the one exact figure (no mcm/d beside
+        # it at an assumed calorific value). 563.16 of 758.1 GWh/d is the 52 of 70 the
+        # demo's other figures (the capped supply line) are built on.
+        ("demo-umm-1", "Haldor field, Norwegian shelf", "NBP", 758.1, 563.16, "unplanned", 75,
          "Compressor trip", 6),
-        ("demo-umm-2", "Kestrel export line", "TTF", 40.0, 9.0, "planned", 30,
+        ("demo-umm-2", "Kestrel export line", "TTF", 433.2, 97.47, "planned", 30,
          "Valve maintenance", 3),
     ):
         message_id = f"{message_id}{suffix}"
@@ -2822,13 +2920,29 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
             published_at_utc=published, event_status="active", unavailability_type=kind,
             event_start_utc=start, event_stop_utc=start + timedelta(days=days), asset_name=asset,
             asset_eic=f"DEMO-{message_id}", asset_type="production", balancing_zone=zone,
-            direction="entry", unit="mcm/d", technical_capacity=technical,
+            direction="entry", unit=DEMO_OUTAGE_UNIT, technical_capacity=technical,
             available_capacity=technical - unavailable, unavailable_capacity=unavailable,
-            unavailable_mcm_d=unavailable, unavailable_gwh_d=round(unavailable * 10.83, 1),
-            reason=reason, market_participant="Field operator", remarks="Operator message.",
+            **_outage_daily(unavailable), reason=reason, market_participant="Field operator",
+            remarks="Operator message.",
             source_system="DEMO", source_reference="demo:umm", ingested_at_utc=now,
         ))
     return rows
+
+
+#: The unit the demo's outage messages are stated in.
+DEMO_OUTAGE_UNIT = "GWh/d"
+
+
+def _outage_daily(unavailable: float) -> dict[str, float | None]:
+    """A demo message's daily figures as the product converts any message
+    (``remit_umm.daily_figure``): stated in GWh/d, it has no mcm/d figure, since the product
+    assumes no calorific value (acceptance 2026-12-03: the seed stored 52 mcm/d beside 563
+    GWh/d at its own 10.83, so the alert said 552-563 GWh/d and the drawer 51-52 mcm/d)."""
+
+    from eurogas_nexus.domain.observations.remit_umm import daily_figure
+
+    figure = daily_figure(DEMO_OUTAGE_UNIT, unavailable)
+    return {"unavailable_mcm_d": figure.mcm_d, "unavailable_gwh_d": figure.gwh_d}
 
 
 def _roll_vessels(session, now: datetime) -> int:
@@ -2858,7 +2972,7 @@ def _roll_outages(session, now: datetime) -> int:
     When every demo outage has ended (a paused server), the pair is published again from now.
     While the unplanned one runs, a new version of its message is published whenever the
     newest is older than :data:`DEMO_OUTAGE_REVISION`: the same event, its size nudged by one
-    mcm/d either way, as an operator's revision would. Only ``DEMO`` messages are touched.
+    GWh/d (10) either way, as an operator's revision would. Only ``DEMO`` messages are touched.
     """
 
     newest_stop = _newest(
@@ -2888,7 +3002,7 @@ def _roll_outages(session, now: datetime) -> int:
         .filter(RemitUmmRecord.message_id == latest.message_id)
         .scalar()
     ) + 1
-    unavailable = latest.unavailable_capacity + (1.0 if version % 2 else -1.0)
+    unavailable = latest.unavailable_capacity + (10.0 if version % 2 else -10.0)
     session.add(RemitUmmRecord(
         record_id=f"{latest.message_id}:{version}", message_id=latest.message_id,
         version=version, published_at_utc=now, event_status="active",
@@ -2898,8 +3012,7 @@ def _roll_outages(session, now: datetime) -> int:
         balancing_zone=latest.balancing_zone, direction=latest.direction, unit=latest.unit,
         technical_capacity=latest.technical_capacity,
         available_capacity=latest.technical_capacity - unavailable,
-        unavailable_capacity=unavailable, unavailable_mcm_d=unavailable,
-        unavailable_gwh_d=round(unavailable * 10.83, 1), reason=latest.reason,
+        unavailable_capacity=unavailable, **_outage_daily(unavailable), reason=latest.reason,
         market_participant=latest.market_participant,
         remarks="Operator message, revised.", source_system="DEMO",
         source_reference="demo:umm", ingested_at_utc=now,

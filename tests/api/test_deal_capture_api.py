@@ -475,3 +475,24 @@ def test_etrm_synthetic_pilot_preserves_lifecycle(desk, monkeypatch):
         headers=who["trader.a"],
     ).json()["data"]
     assert [row["status"] for row in history] == ["live", "live", "cancelled"]
+
+
+def test_day_pnl_answers_a_repeated_read_warm_and_a_new_deal_recomputes_it(desk, monkeypatch):
+    # 2026-12-03 speed pass: the deal P&L read took 0.6-0.9 s on every open of the demo desk.
+    # It answers a repeated read from the warm view; a captured deal makes it compute again.
+    from eurogas_nexus.application import warm_views as wv
+
+    store = wv.WarmViews(watermark=lambda: 1, watermark_poll_seconds=0)
+    monkeypatch.setattr(wv, "_VIEWS", store)
+    monkeypatch.setattr(store, "start_keeper", lambda *a, **k: None)
+    monkeypatch.setenv("EUROGAS_NEXUS_WARM_VIEWS", "on")
+    _engine, who, client = desk
+    _import(client, who["trader.a"], "ice_deal_report_day1.csv")
+    params = {"day": DAY.isoformat()}
+    first = client.get("/api/desk/deals/pnl", params=params, headers=who["trader.a"]).json()
+    again = client.get("/api/desk/deals/pnl", params=params, headers=who["trader.a"]).json()
+    assert again["meta"]["view"]["state"] == "fresh"
+    assert again["data"]["by_trader_hub"] == first["data"]["by_trader_hub"]
+    _import(client, who["trader.a"], "ice_deal_report_day1_rerun.csv")
+    after = client.get("/api/desk/deals/pnl", params=params, headers=who["trader.a"]).json()
+    assert after["meta"]["view"]["computed_at_utc"] != again["meta"]["view"]["computed_at_utc"]
