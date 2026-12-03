@@ -119,6 +119,7 @@ import type {
   FxRateDTO,
   GasDayReconciliationDTO,
   GasDayReconciliationFilters,
+  OperationsTimelineDTO,
   GasForPowerDayDTO,
   GieConnectionTestDTO,
   GlossaryContextDTO,
@@ -1655,6 +1656,10 @@ export const api = {
   /** Why the gas day's trades, confirmations and nominations disagree (SCHED-1; read only). */
   gasDayReconciliation: (gasDay: string, filters: GasDayReconciliationFilters = {}, options?: ApiRequestOptions) =>
     get<GasDayReconciliationDTO>(`/desk/gas-day/${encodeURIComponent(gasDay)}/reconciliation`, reconciliationParams(filters), options),
+
+  /** Operations: every flow per hub and gas day from today's, with its recorded status (read only). */
+  operationsTimeline: (days = 8, options?: ApiRequestOptions) =>
+    get<OperationsTimelineDTO>("/desk/operations/timeline", { days: String(days) }, options),
 
   /** The same reconciliation as CSV, one row per break (the export decision applies). */
   downloadGasDayReconciliation: (gasDay: string, filters: GasDayReconciliationFilters = {}) =>

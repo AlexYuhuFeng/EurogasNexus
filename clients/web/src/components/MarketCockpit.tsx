@@ -14,6 +14,7 @@ import { FIRST_USE_HINTS } from "@/app/experience/firstUseHints";
 import { SourceApprovalNotice } from "@/components/PublicSourceApprovals";
 import { TodayFreshness, TodayHeadActions, TodayHeadline, TodayScreen } from "@/components/TodayScreen";
 import { OpportunitiesScreen, type OppTarget } from "@/components/opportunities/OpportunitiesScreen";
+import { OperationsScreen, type OpsTarget } from "@/components/operations/OperationsScreen";
 import { readStoredDensity } from "@/app/model/density";
 
 const PriceCharts = lazy(() => import("@/components/PriceCharts").then((m) => ({ default: m.PriceCharts })));
@@ -142,12 +143,31 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
         return;
     }
   };
+  // A line of Operations opens where it is read; the storage plan and the earlier screens stay
+  // inside the Operations area (parked tasks of the same mode).
+  const openFromOperations = (target: OpsTarget) => {
+    switch (target.kind) {
+      case "contracts":
+        navigation.openWorkspace("contracts", "resources");
+        return;
+      case "storage":
+        navigation.openWorkspace("scenario", "dispatch");
+        return;
+      case "book":
+        navigation.openWorkspace("contracts", "overview");
+        return;
+      case "opportunities":
+        navigation.openMode("opportunities");
+        return;
+    }
+  };
   const administers = compositionSeesAdministration(compositionFromProfile(api.currentUser?.experience));
 
   return (
     <div className="market-cockpit">
       <WorkspaceHeader
-        readOnlyNote={readOnlyForRole(useApiStore.getState().currentUser) ? t("role.read_only") : null}
+        // Operations states its own read-only line (the status writes need gas_day.record).
+        readOnlyNote={task !== "operations" && readOnlyForRole(useApiStore.getState().currentUser) ? t("role.read_only") : null}
         title={mode.parked?.title ?? mode.title ?? t("nav.area.opportunities")}
         taskLabel={t(`market.task.${task}`)}
         back={mode.parked?.back ?? null}
@@ -174,7 +194,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
         )}
         {/* Desk → Board has no context strip: it shows the desk's five hubs for today, on one
             screen, and every figure carries its own time (SMALL_DESK_PLAN step 4). */}
-        {task !== "board" && task !== "netback" && task !== "auctions" && <MarketContextStrip
+        {task !== "board" && task !== "operations" && task !== "netback" && task !== "auctions" && <MarketContextStrip
           projection={api.marketContext}
           t={t}
           // No filter strip on Today: it is about today, my hubs and my book (design basis 2, E.1).
@@ -218,7 +238,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             administrator sees it here and in Data feeds; a desk user does not. */}
         {/* Not on Board: the trader's one screen has no room for operator notices; the
             administrator meets them on the other Desk tasks and in Data feeds. */}
-        {task !== "board" && api.currentUser?.permissions.includes("identity.manage") && <SourceApprovalNotice
+        {task !== "board" && task !== "operations" && api.currentUser?.permissions.includes("identity.manage") && <SourceApprovalNotice
           sources={api.sources}
           t={t}
           onOpen={() => navigation.openWorkspace("sources", "attention")}
@@ -237,6 +257,16 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
             compact={readStoredDensity() === "compact"}
             administers={administers}
             onOpen={openFromScreen}
+          />
+        )}
+        {task === "operations" && (
+          <OperationsScreen
+            t={t}
+            nowMs={boardNowMs}
+            permissions={api.currentUser?.permissions}
+            quotes={api.marketQuotes}
+            compact={readStoredDensity() === "compact"}
+            onOpen={openFromOperations}
           />
         )}
         {task === "overview" && (

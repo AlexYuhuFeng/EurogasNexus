@@ -546,6 +546,89 @@ export interface TodayChecklistRowDTO {
   empty: TodayEmptyDTO | null;
 }
 
+/** A line's recorded status on a tracked gas day (today or tomorrow), from the gas day checklist. */
+export interface OperationsStatusDTO {
+  step: GasDayChecklistItemDTO["step"];
+  /** to_send, sent, confirmed, renominated, mismatch_queried, done. */
+  status: string;
+  /** import: the scheduling import; manual: recorded by hand; delivery_record, none. */
+  origin: string;
+  by: string | null;
+  at_utc: string | null;
+  note: string | null;
+  deadline: GasDayChecklistItemDTO["deadline"];
+  urgency: GasDayChecklistItemDTO["urgency"] | null;
+  mismatch: GasDayChecklistItemDTO["mismatch"];
+  nominated: GasDayQuantityDTO | null;
+  expected: GasDayChecklistItemDTO["expected"];
+}
+
+export interface OperationsCellDTO {
+  gas_day: string;
+  /** The line's record on that day (a schedule line's id changes per day). */
+  ref: string;
+  /** Signed into the hub (+) and out (−), in the hub's desk unit. */
+  quantity: GasDayQuantityDTO;
+  basis: string;
+  simulated: boolean;
+  status: OperationsStatusDTO | null;
+  adjustments: { kind: string; source: string; id: string; asset: string; share_out_pct: number }[];
+}
+
+export interface OperationsRowDTO {
+  key: string;
+  ref: string;
+  /** entry (beach and pipeline supply), send_out (a terminal), storage, other, trades. */
+  group: "entry" | "send_out" | "storage" | "other" | "trades";
+  kind: string;
+  direction: "in" | "out";
+  label: string;
+  point: string | null;
+  book_id: string | null;
+  book: string | null;
+  cargo_id: string | null;
+  simulated: boolean;
+  /** Keyed by gas day; a day the flow does not run is absent. */
+  days: Record<string, OperationsCellDTO>;
+}
+
+export interface OperationsHubDayDTO {
+  gas_day: string;
+  state: "long" | "short" | "balanced";
+  band: GasDayHubDTO["band"];
+  in: GasDayQuantityDTO;
+  out: GasDayQuantityDTO;
+  net: GasDayQuantityDTO;
+  cost_of_nothing: GasDayCostDTO;
+  cutoffs: GasDayCutoffDTO[];
+  delegated: GasDayHubDTO["delegated"];
+  simulated: boolean;
+  lines: number;
+}
+
+export interface OperationsHubDTO {
+  hub: string;
+  unit: "th/d" | "MWh/d";
+  currency: string;
+  rows: OperationsRowDTO[];
+  days: OperationsHubDayDTO[];
+}
+
+/** `GET /desk/operations/timeline`: every flow per hub and gas day; read only, nothing is sent. */
+export interface OperationsTimelineDTO {
+  as_of_utc: string;
+  scope: TodayGasDayRowDTO["scope"];
+  days: { gas_day: string; which: "today" | "tomorrow" | "ahead"; hours: number; tracked: boolean }[];
+  hubs: OperationsHubDTO[];
+  /** Terminal steps and cargo windows that are not a quantity on the instruction sheet. */
+  steps: (GasDayChecklistItemDTO & { gas_day: string })[];
+  statuses: string[];
+  populated: boolean;
+  simulated: boolean;
+  empty: TodayEmptyDTO | null;
+  execution: string;
+}
+
 /** SCHED-1: a quantity in the hub's desk unit, with its MWh and kWh/h. */
 export interface ReconciliationQuantityDTO {
   value: number;

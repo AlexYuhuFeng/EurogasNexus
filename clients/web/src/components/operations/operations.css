@@ -1,0 +1,551 @@
+/*
+ * Operations (OperationsScreen.tsx): one rolling timeline of every physical flow. Tokens only
+ * (scripts/cssTokenLint.mjs). The grid follows the design's boards:
+ *
+ * - 2560 (`ultra`): eight gas days; the side column holds the deadlines and the sheet.
+ * - 1920 (`wide`): five gas days, the same two columns.
+ * - 1440 (`desk`): four gas days, a narrower side column.
+ * - 1024 (`tablet`) and 390 (`phone`): read-only glance (still to sell, deadlines; the sheet at
+ *   1024), one column on a phone.
+ *
+ * At desktop widths the screen fills the window and the page never scrolls; panels scroll
+ * inside. Numerals use the table size (14 px comfortable, 13 px compact) at the board row height.
+ */
+
+@layer ds-components {
+  .cockpit-app .app-main:has(> * [data-ops-screen]) {
+    padding-bottom: 0;
+  }
+
+  .ops-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "ro ro"
+      "notice notice"
+      "toolbar toolbar"
+      "main side";
+    gap: var(--ds-space-2) var(--ds-space-3);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    padding-bottom: var(--ds-space-3);
+  }
+
+  .ops-screen[data-layout="ultra"] {
+    grid-template-columns: minmax(0, 1fr) 480px;
+  }
+
+  .ops-screen[data-layout="desk"] {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  /* 2560 with the cargo or line drawer open: the drawer sits beside the screen, not over it. */
+  .workspace-page:has(.ops-screen[data-layout="ultra"][data-drawer]) {
+    max-width: none;
+    margin-inline: 0 var(--ds-drawer-md);
+  }
+
+  .ops-screen[data-layout="ultra"] .nx-drawer {
+    box-shadow: none;
+  }
+
+  .ops-screen[data-layout="tablet"] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "ro ro"
+      "notice notice"
+      "toolbar toolbar"
+      "balance deadlines"
+      "sheet sheet";
+  }
+
+  .ops-screen[data-layout="phone"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "ro"
+      "notice"
+      "toolbar"
+      "balance"
+      "deadlines";
+  }
+
+  .ops-screen > .ops-read-only {
+    grid-area: ro;
+    justify-self: start;
+    margin: 0;
+    white-space: normal;
+  }
+
+  .ops-screen > .ops-stale-line {
+    grid-area: notice;
+    margin: 0;
+  }
+
+  .ops-screen > .ops-toolbar {
+    grid-area: toolbar;
+  }
+
+  .ops-screen > .ops-balance {
+    grid-area: balance;
+  }
+
+  .ops-screen > .ops-deadlines {
+    grid-area: deadlines;
+  }
+
+  .ops-screen > .ops-sheet {
+    grid-area: sheet;
+  }
+
+  .ops-main,
+  .ops-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-3);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .ops-main {
+    grid-area: main;
+  }
+
+  .ops-side {
+    grid-area: side;
+  }
+
+  .ops-main > .ops-flows {
+    flex: 1 1 auto;
+  }
+
+  .ops-main > .ops-capacity {
+    flex: 0 1 auto;
+    max-height: 34%;
+  }
+
+  .ops-side > .ops-deadlines {
+    flex: 0 1 auto;
+    max-height: 42%;
+  }
+
+  .ops-side > .ops-sheet {
+    flex: 1 1 auto;
+  }
+
+  /* ------------------------------------------------------------------ toolbar */
+  .ops-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2) var(--ds-space-4);
+    min-width: 0;
+  }
+
+  .ops-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-1);
+  }
+
+  .ops-pager-label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-2);
+    white-space: nowrap;
+  }
+
+  .ops-next {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--ds-space-1);
+    min-width: 0;
+  }
+
+  .ops-next-text {
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .ops-asof {
+    margin-left: auto;
+  }
+
+  .ops-asof[data-stale="true"] {
+    color: var(--ds-status-stale);
+  }
+
+  /* ------------------------------------------------------------------ states */
+  .ops-dim {
+    opacity: 0.62;
+  }
+
+  .ops-reading {
+    margin: 0 0 var(--ds-space-2);
+  }
+
+  .ops-empty {
+    max-width: 72ch;
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-empty p {
+    margin: 0 0 var(--ds-space-2);
+  }
+
+  .ops-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .ops-gap {
+    margin: var(--ds-space-2) 0 0;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    border-left: 2px solid var(--ds-status-info);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  .ops-more {
+    margin: var(--ds-space-1) 0 0;
+  }
+
+  .ops-group-head {
+    margin: var(--ds-space-2) 0 var(--ds-space-1);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-xs);
+  }
+
+  /* ------------------------------------------------------------------ tones */
+  .ops-tone-attn {
+    color: var(--ds-status-watch);
+  }
+
+  .ops-tone-ok {
+    color: var(--ds-status-ok);
+  }
+
+  .ops-tone-info,
+  .ops-tone-watch {
+    color: var(--ds-status-info);
+  }
+
+  .ops-tone-neutral {
+    color: var(--ds-text-3);
+  }
+
+  .ops-tone-breach {
+    color: var(--ds-status-breach);
+  }
+
+  /* ------------------------------------------------------------------ flows table */
+  .ops-num {
+    font-variant-numeric: var(--ds-numeric);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .ops-table,
+  .ops-cap-table,
+  .ops-detail-table,
+  .ops-glance {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ds-text-table);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-table {
+    table-layout: fixed;
+  }
+
+  .ops-col-flow {
+    width: 30%;
+  }
+
+  .ops-col-cap {
+    width: 13ch;
+  }
+
+  .ops-col-da {
+    background: var(--ds-accent-soft);
+  }
+
+  .ops-table thead th,
+  .ops-cap-table thead th,
+  .ops-detail-table thead th,
+  .ops-glance thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: var(--ds-row-header);
+    padding: 0 var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border);
+    background: var(--ds-surface);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-xs);
+    text-align: left;
+    vertical-align: bottom;
+  }
+
+  .ops-table thead th.ops-num,
+  .ops-cap-table thead th.ops-num,
+  .ops-detail-table thead th.ops-num,
+  .ops-glance thead th.ops-num {
+    text-align: right;
+  }
+
+  .ops-table thead th > span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .ops-table thead th[data-which="tomorrow"] {
+    color: var(--ds-text-1);
+  }
+
+  .ops-th-sub {
+    min-height: var(--ds-line-xs);
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-table td,
+  .ops-table tbody th,
+  .ops-cap-table td,
+  .ops-cap-table tbody th,
+  .ops-detail-table td,
+  .ops-detail-table tbody th,
+  .ops-glance td,
+  .ops-glance tbody th {
+    min-height: var(--ds-row-board);
+    padding: var(--ds-space-05) var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-weight: var(--ds-weight-regular);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .ops-table td.ops-num,
+  .ops-cap-table td.ops-num,
+  .ops-detail-table td.ops-num,
+  .ops-glance td.ops-num {
+    text-align: right;
+  }
+
+  .ops-hub-head th {
+    padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-1);
+    border-bottom: 1px solid var(--ds-border);
+    color: var(--ds-text-1);
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-semibold);
+    text-align: left;
+  }
+
+  .ops-row-button {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ops-row-button:hover .ops-row-label {
+    color: var(--ds-accent);
+    text-decoration: underline;
+  }
+
+  .ops-row-button:focus-visible {
+    outline: var(--ds-focus-outline);
+    outline-offset: var(--ds-focus-offset);
+  }
+
+  .ops-row-label {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .ops-row-sub {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .ops-cell .ops-qty,
+  .ops-balance-row .ops-qty,
+  .ops-cost-row .ops-qty,
+  .ops-glance .ops-qty {
+    display: inline-flex;
+    gap: var(--ds-space-1);
+    align-items: baseline;
+    justify-content: flex-end;
+  }
+
+  .ops-word {
+    display: block;
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+    white-space: nowrap;
+  }
+
+  .ops-cap {
+    font-size: var(--ds-text-sm);
+    white-space: normal;
+  }
+
+  .ops-balance-row th,
+  .ops-balance-row td {
+    border-top: 1px solid var(--ds-border);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-balance-row th,
+  .ops-cost-row th {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .ops-balance-row td[data-balance="to_sell"] strong,
+  .ops-balance-row td[data-balance="to_buy"] strong {
+    color: var(--ds-status-watch);
+  }
+
+  .ops-balance-row td[data-balance="provisional"] strong {
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-cost-row td,
+  .ops-cost-row th {
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ops-delegated td {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  /* ------------------------------------------------------------------ deadlines */
+  .ops-dl,
+  .ops-sheet-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ops-dl > li,
+  .ops-sheet-lines > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-2);
+    align-items: start;
+    min-height: var(--ds-row-board);
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-dl > li[data-passed="true"] {
+    color: var(--ds-text-3);
+  }
+
+  .ops-dl-what,
+  .ops-sheet-what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ops-dl-what .nx-meta,
+  .ops-sheet-what .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-dl-at {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: var(--ds-numeric);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------ instruction sheet */
+  .ops-sheet-lines > li {
+    grid-template-columns: minmax(0, 1fr) auto 11ch;
+  }
+
+  .ops-sheet-lines .ops-word {
+    font-size: var(--ds-text-sm);
+    text-align: right;
+  }
+
+  .ops-sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ds-space-2);
+    margin: var(--ds-space-2) 0 0;
+  }
+
+  .ops-sheet p.nx-meta,
+  .ops-sheet-doc p.nx-meta,
+  .ops-cargo p.nx-meta {
+    margin: var(--ds-space-1) 0 0;
+    white-space: normal;
+  }
+
+  .ops-sheet-pre {
+    max-height: 420px;
+    margin: var(--ds-space-2) 0;
+    padding: var(--ds-space-2);
+    overflow: auto;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface-2);
+    font-family: var(--ds-font-mono);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+    white-space: pre;
+  }
+
+  /* ------------------------------------------------------------------ capacity, drawers */
+  .ops-cap-table tbody th .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-h3 {
+    margin: var(--ds-space-3) 0 var(--ds-space-1);
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-cargo > p {
+    margin: 0 0 var(--ds-space-1);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-glance .ops-word {
+    color: var(--ds-text-3);
+  }
+}
