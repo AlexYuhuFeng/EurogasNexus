@@ -25,6 +25,9 @@ def optimize_capacity_bookings(
     products are chosen only for what is left. The result's ``layers`` list the contracted
     part, then the products bought.
 
+    Each selected product carries at most its own capacity of the expected throughput, cheapest
+    variable rate first; a product's variable cost applies only to what it carries.
+
     The MVP uses exact subset enumeration and is therefore intended for a
     commercially curated product set. It remains deterministic and dependency
     free; larger auction universes can later be delegated to a MILP solver.
@@ -92,11 +95,16 @@ def optimize_capacity_bookings(
     if throughput < 0:
         raise ValueError("expected_throughput_mwh must be non-negative")
 
-    eligible = [
-        product
-        for product in products
-        if allow_interruptible or product.firmness == "firm"
-    ]
+    # Ordered by variable cost so each subset below lists its products in merit order: the
+    # expected throughput flows through the cheapest booked capacity first.
+    eligible = sorted(
+        (
+            product
+            for product in products
+            if allow_interruptible or product.firmness == "firm"
+        ),
+        key=lambda product: (product.variable_cost_gbp_mwh, product.product_id),
+    )
     if required_capacity_mwh == 0:
         return CapacityBookingResult(
             status="optimal",
@@ -112,9 +120,8 @@ def optimize_capacity_bookings(
             capacity = sum(product.capacity_mwh for product in subset)
             if capacity < required_capacity_mwh:
                 continue
-            cost = sum(
-                product.fixed_cost_gbp + product.variable_cost_gbp_mwh * throughput
-                for product in subset
+            cost = sum(product.fixed_cost_gbp for product in subset) + _variable_cost(
+                subset, throughput
             )
             product_ids = tuple(sorted(product.product_id for product in subset))
             candidate = (cost, capacity, product_ids)
@@ -136,6 +143,11 @@ def optimize_capacity_bookings(
     selected = {product.product_id: product for product in eligible}
     if any(selected[product_id].firmness == "interruptible" for product_id in product_ids):
         warnings.append("Selected solution includes interruptible capacity.")
+    if throughput > total_capacity:
+        warnings.append(
+            "Expected throughput exceeds the selected capacity; the variable cost covers only "
+            "the throughput the selected capacity can carry."
+        )
     return CapacityBookingResult(
         status="optimal",
         selected_product_ids=product_ids,
@@ -144,3 +156,23 @@ def optimize_capacity_bookings(
         excess_capacity_mwh=total_capacity - required_capacity_mwh,
         warnings=tuple(warnings),
     )
+
+
+def _variable_cost(subset: tuple[CapacityProduct, ...], throughput: float) -> float:
+    """Variable cost of ``throughput`` MWh over ``subset``, cheapest product first.
+
+    Each product carries at most its own capacity, and the expected throughput is placed on the
+    cheapest variable rate first (the shipper nominates against the cheapest booking it holds).
+    ``subset`` must already be in that merit order. Throughput above the subset's capacity
+    cannot flow through it and carries no cost here; the caller warns about it.
+    """
+
+    remaining = throughput
+    cost = 0.0
+    for product in subset:
+        if remaining <= 0:
+            break
+        quantity = min(remaining, product.capacity_mwh)
+        cost += quantity * product.variable_cost_gbp_mwh
+        remaining -= quantity
+    return cost

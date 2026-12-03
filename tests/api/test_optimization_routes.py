@@ -116,7 +116,8 @@ def test_capacity_optimization_endpoint() -> None:
     assert response.status_code == 200
     payload = response.json()["data"]
     assert payload["selected_product_ids"] == ["medium", "monthly"]
-    assert payload["total_cost_gbp"] == 240
+    # 180 + 40 fixed; the 20 MWh throughput flows on "medium" (no variable charge).
+    assert payload["total_cost_gbp"] == 220
 
 
 def test_contract_optimization_endpoint() -> None:
