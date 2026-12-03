@@ -170,6 +170,8 @@ ROUTE_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     ("/api/desk/regas-auctions/{case_id}", Permission.READ),
     ("/api/desk/regas-auctions/{case_id}/what-if", Permission.READ),
     ("/api/desk/regas-auctions/{case_id}/report", Permission.READ),
+    ("/api/desk/regas-auctions/{case_id}/owner-statement", Permission.READ),
+    ("/api/desk/regas-auctions/{case_id}/optimiser-input", Permission.READ),
     ("/api/desk/regas-auctions/{case_id}/snapshots", Permission.READ),
     ("/api/desk/regas-auctions/{case_id}/close", Permission.WRITE),
     # Market reports (application/reports): the catalogue is a declaration; reading a stored

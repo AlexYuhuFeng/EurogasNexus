@@ -48,6 +48,7 @@ from eurogas_nexus.domain.lng.cargo_economics import (
     Valued,
     evaluate_cargo,
 )
+from eurogas_nexus.domain.lng.price_terms import formula_per_mwh, price_per_mwh
 from eurogas_nexus.domain.valuation.quality import InputClass
 
 #: Therms in one MMBtu (exact: 1 therm = 100,000 Btu).
@@ -326,17 +327,8 @@ def des_per_mwh(
         currency = "GBP"
 
     def _to_per_mwh(raw_val: Decimal) -> tuple[Decimal, str]:
-        if unit == "per_mmbtu":
-            return (
-                raw_val * MMBTU_PER_MWH,
-                f"x {MMBTU_PER_MWH.quantize(Decimal('0.000001'))} MMBtu/MWh",
-            )
-        if unit == "p_th":
-            return (
-                raw_val * MMBTU_PER_MWH * THERM_PER_MMBTU / 100,
-                f"x {(MMBTU_PER_MWH * THERM_PER_MMBTU).quantize(Decimal('0.0001'))} th/MWh / 100 p",
-            )
-        return raw_val, ""
+        # One conversion for every LNG tool: the regas auction case prices through it too.
+        return price_per_mwh(raw_val, unit)
 
     is_index = cargo.get("des_pricing_mode") == "index" or (
         bool(cargo.get("des_benchmark")) and cargo.get("des_pricing_mode") != "fixed"
@@ -350,8 +342,8 @@ def des_per_mwh(
         if benchmark_in_des_ccy_per_mwh is None:
             return None, currency, None
         bench_des = Decimal(str(benchmark_in_des_ccy_per_mwh))
-        prem_per_mwh, factor = _to_per_mwh(premium)
-        per_mwh = slope * bench_des + prem_per_mwh
+        factor = _to_per_mwh(premium)[1]
+        per_mwh = formula_per_mwh(slope, bench_des, premium, unit)
         bench_val = (
             float(benchmark_price_per_mwh)
             if benchmark_price_per_mwh is not None

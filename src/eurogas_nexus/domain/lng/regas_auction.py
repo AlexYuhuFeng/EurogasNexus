@@ -41,12 +41,14 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from eurogas_nexus.domain.lng.cargo_economics import MMBTU_PER_MWH, Valued, missing
-from eurogas_nexus.domain.ontology.quantity import convert as _convert_units
+from eurogas_nexus.domain.lng.cargo_economics import Valued, missing
+from eurogas_nexus.domain.lng.price_terms import (  # THERM_PER_MWH: re-exported
+    THERM_PER_MWH,  # noqa: F401
+    formula_per_mwh,
+    price_per_mwh,
+)
 from eurogas_nexus.domain.valuation.quality import InputClass, weakest
 
-#: Therms in one MWh, from the ontology's unit table.
-THERM_PER_MWH = Decimal(str(_convert_units(1.0, "MWh", "th")))
 _HUNDRED = Decimal(100)
 _CENT = Decimal("0.01")
 _UNIT = Decimal("0.0001")
@@ -59,15 +61,25 @@ BASES = (
     "percent_of_energy",
     "hedge_spread",
     "financing",
+    "per_day",
+    "capacity_x_tariff",
 )
+#: Who carries a cost: the desk, the cargo owner, or both in a stated proportion.
+BEARERS = ("desk", "owner", "shared")
+#: When a cost applies: always, or only when the ship is late or early beyond free days.
+WHEN = ("always", "late", "early")
+#: What a financing line charges interest on.
+FINANCING_ON = ("cargo_payment", "hub_value")
 QUOTATIONS = ("per_mwh", "per_slot")
-OFFER_KINDS = ("fixed", "formula")
+#: ``none``: the desk does not buy the cargo (it acts for the owner, who keeps the gas).
+OFFER_KINDS = ("fixed", "formula", "none")
 PRICING = ("send_out_days", "month")
 PRICE_UNITS = ("EUR/MWh", "GBP/MWh", "USD/MWh", "USD/MMBtu", "GBp/th")
 #: A hub price whose move changes the max bid by less than this share of the energy sent out
 #: does not decide the bid (a formula cargo on the same hub): no break-even price is given.
 BREAK_EVEN_MIN_SHARE = Decimal("0.05")
-STATES = ("missing_inputs", "illustration", "no_level", "room", "at_limit", "stop")
+STATES = ("missing_inputs", "illustration", "no_level", "room", "at_limit", "stop",
+          "bid_limit_undefined", "bid_limit_unbound")
 
 
 class RegasAuctionError(ValueError):
@@ -88,10 +100,57 @@ class CostLine:
     entered_by: str = ""
     entered_at: str = ""
     link: str = ""
+    #: Who carries it (the first version: always the desk).
+    bearer: str = "desk"
+    #: The desk's percent of a shared cost.
+    desk_share_pct: Decimal = Decimal(100)
+    #: Paid by the desk for the owner and recharged at cost: the owner carries it.
+    pass_through: bool = False
+    when: str = "always"
+    #: Days late (or early) before the cost starts.
+    free_days: int = 0
+    #: ``per_day`` charged ``always``: the days charged (0: every send-out day).
+    days: int = 0
+    #: ``capacity_x_tariff``: the capacity booked per day (MWh/d).
+    capacity: Valued | None = None
+    #: ``financing``: interest on the cargo payment or on the hub value of the gas.
+    financing_on: str = "cargo_payment"
 
     def __post_init__(self) -> None:
         if self.basis not in BASES:
             raise RegasAuctionError(f"cost line {self.key}: basis {self.basis!r} is not known")
+        if self.bearer not in BEARERS:
+            raise RegasAuctionError(f"cost line {self.key}: bearer {self.bearer!r} is not known")
+        if self.when not in WHEN:
+            raise RegasAuctionError(f"cost line {self.key}: when {self.when!r} is not known")
+        if self.financing_on not in FINANCING_ON:
+            raise RegasAuctionError(f"cost line {self.key}: financing on {self.financing_on!r}")
+        if not 0 <= self.desk_share_pct <= 100:
+            raise RegasAuctionError(f"cost line {self.key}: the desk's share is 0 to 100 %")
+
+    @property
+    def desk_fraction(self) -> Decimal:
+        """The share of the cost the desk carries in the end (0 to 1)."""
+
+        if self.bearer == "desk":
+            return Decimal(1)
+        if self.bearer == "owner":
+            return Decimal(0)
+        return self.desk_share_pct / _HUNDRED
+
+    def applies(self, delay: int) -> bool:
+        return self.charged_days(delay) is not None
+
+    def charged_days(self, delay: int) -> int | None:
+        """Days a late/early cost runs at this delay; None when it does not apply."""
+
+        if self.when == "late":
+            n = delay - self.free_days
+        elif self.when == "early":
+            n = -delay - self.free_days
+        else:
+            return self.days
+        return n if n > 0 else None
 
 
 @dataclass(frozen=True)
@@ -99,8 +158,9 @@ class CargoTerms:
     """The cargo owner's offer: a fixed price, or ``slope x index + constant``.
 
     A fixed price is in ``price_unit`` (its currency per MWh, MMBtu or therm). A formula is in
-    the index hub's currency per MWh: the index is that hub's price for the pricing period
-    (the send-out days, each day weighted the same, or one delivery month).
+    the index hub's currency: the index is that hub's price per MWh for the pricing period
+    (the send-out days, each day weighted the same, or one delivery month), the constant is
+    per ``constant_unit`` (``MWh`` or ``MMBtu``). ``none``: the desk does not buy the cargo.
     """
 
     kind: str
@@ -112,10 +172,13 @@ class CargoTerms:
     slope: Valued = field(default_factory=missing)
     constant: Valued = field(default_factory=missing)
     tolerance_pct: Decimal = Decimal(0)
+    constant_unit: str = "MWh"
 
     def __post_init__(self) -> None:
         if self.kind not in OFFER_KINDS:
             raise RegasAuctionError("the offer is fixed or formula")
+        if self.constant_unit not in ("MWh", "MMBtu"):
+            raise RegasAuctionError("a formula constant is per MWh or per MMBtu")
         if self.kind == "fixed" and self.price_unit not in PRICE_UNITS:
             raise RegasAuctionError(f"price unit {self.price_unit!r} is not known")
         if self.kind == "formula":
@@ -160,6 +223,9 @@ class SlotCase:
     index_currency: str = ""
     #: Half the bid/offer per MWh for a hedge leg with no quotes held (desk default).
     hedge_default_half_spread: Decimal = Decimal("0.05")
+    #: Who gets what under the contract (``regas_contract.Settlement``); None: the first
+    #: version, where the desk buys the cargo and carries every cost.
+    settlement: object | None = None
 
     def __post_init__(self) -> None:
         if self.quotation not in QUOTATIONS:
@@ -170,8 +236,6 @@ class SlotCase:
             raise RegasAuctionError("one send-out weight per day")
         if any(w < 0 for w in self.weights) or sum(self.weights) <= 0:
             raise RegasAuctionError("send-out weights are positive")
-        if self.delay_days < 0:
-            raise RegasAuctionError("a delay is zero or more days")
 
 
 @dataclass(frozen=True)
@@ -221,8 +285,12 @@ class _Core:
     hedges: tuple[HedgeLeg, ...]
     #: Every hub and month the case is exposed in, including those the formula balances.
     exposures: tuple[HedgeLeg, ...]
-    max_bid: Decimal
+    max_bid: Decimal | None
     day_rows: tuple[tuple[date, Decimal, Decimal], ...]  # day, MWh sent out, price
+    #: Revenue less every cost and the cargo: what the slot is worth to the parties together.
+    margin_before_slot: Decimal = Decimal(0)
+    #: Money effect of each in-kind line (key, amount), sharing ``gross - revenue``.
+    in_kind: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -258,11 +326,7 @@ def _month(day: date) -> str:
 def fixed_price_per_mwh(price: Decimal, unit: str) -> Decimal:
     """A fixed price in its currency per MWh (``GBp/th`` to GBP/MWh)."""
 
-    if unit.endswith("/MMBtu"):
-        return price * MMBTU_PER_MWH
-    if unit == "GBp/th":
-        return price / _HUNDRED * THERM_PER_MWH
-    return price
+    return price_per_mwh(price, unit)[0]
 
 
 def even_weights(days: int) -> tuple[Decimal, ...]:
@@ -278,7 +342,9 @@ def _needed(case: SlotCase, market: Market) -> list[tuple[str, Valued]]:
         key = (case.hub, day.isoformat())
         out.append((f"price:{case.hub}:{day.isoformat()}", market.prices.get(key, missing())))
     cargo = case.cargo
-    if cargo.kind == "fixed":
+    if cargo.kind == "none":
+        pass
+    elif cargo.kind == "fixed":
         out.append(("cargo_price", cargo.fixed_price))
         if cargo.price_currency != case.currency:
             out.append(("cargo_fx", case.cargo_fx))
@@ -296,6 +362,10 @@ def _needed(case: SlotCase, market: Market) -> list[tuple[str, Valued]]:
         if cargo.index_hub != case.hub and case.index_currency != case.currency:
             out.append(("index_fx", case.index_fx))
     for line in case.cost_lines:
+        if not line.applies(case.delay_days):
+            continue
+        if line.basis == "capacity_x_tariff":
+            out.append((f"capacity:{line.key}", line.capacity or missing("capacity booked")))
         if line.basis == "financing":
             out.append(("financing_rate", case.rate_pct))
         elif line.basis == "hedge_spread":
@@ -305,6 +375,8 @@ def _needed(case: SlotCase, market: Market) -> list[tuple[str, Valued]]:
             out.append((f"cost:{line.key}", line.value))
     if case.level is not None:
         out.append(("auction_level", case.level))
+    if case.settlement is not None:
+        out += case.settlement.needed(case)
     return out
 
 
@@ -313,10 +385,9 @@ def _core(case: SlotCase, market: Market) -> _Core:
 
     days = shifted(case.days, case.delay_days)
     e_unl = case.energy_mwh.value
-    loss_pct = sum(
-        (line.value.value for line in case.cost_lines if line.basis == "percent_of_energy"),
-        Decimal(0),
-    )
+    kind_lines = [line for line in case.cost_lines
+                  if line.basis == "percent_of_energy" and line.applies(case.delay_days)]
+    loss_pct = sum((line.value.value for line in kind_lines), Decimal(0))
     keep = 1 - loss_pct / _HUNDRED
     e_out = e_unl * keep
     total_w = sum(case.weights)
@@ -336,7 +407,9 @@ def _core(case: SlotCase, market: Market) -> _Core:
     cargo = case.cargo
     short_by: dict[tuple[str, str], Decimal] = {}
     index_value: Decimal | None = None
-    if cargo.kind == "fixed":
+    if cargo.kind == "none":
+        cargo_price = Decimal(0)
+    elif cargo.kind == "fixed":
         per_mwh = fixed_price_per_mwh(cargo.fixed_price.value, cargo.price_unit)
         fx = Decimal(1) if cargo.price_currency == case.currency else case.cargo_fx.value
         cargo_price = per_mwh * fx
@@ -352,7 +425,8 @@ def _core(case: SlotCase, market: Market) -> _Core:
                 bucket = (cargo.index_hub, _month(day))
                 short_by[bucket] = short_by.get(bucket, Decimal(0)) + per_day
         fx = case.index_fx.value if cargo.index_hub != case.hub else Decimal(1)
-        cargo_price = (cargo.slope.value * index_value + cargo.constant.value) * fx
+        cargo_price = formula_per_mwh(cargo.slope.value, index_value, cargo.constant.value,
+                                      cargo.constant_unit) * fx
     cargo_cost = e_unl * cargo_price
 
     hedging_line = next((line for line in case.cost_lines if line.basis == "hedge_spread"), None)
@@ -396,7 +470,8 @@ def _core(case: SlotCase, market: Market) -> _Core:
     hedges = [leg for leg in hedges if leg.mwh != 0]
     lines: list[tuple[str, Decimal]] = []
     for line in case.cost_lines:
-        if line.basis == "percent_of_energy":
+        charged = line.charged_days(case.delay_days)
+        if line.basis == "percent_of_energy" or charged is None:
             continue
         if line.basis == "per_slot":
             amount = line.value.value
@@ -406,14 +481,21 @@ def _core(case: SlotCase, market: Market) -> _Core:
             amount = line.value.value * e_out
         elif line.basis == "hedge_spread":
             amount = sum((leg.cost for leg in hedges), Decimal(0))
+        elif line.basis == "per_day":
+            amount = line.value.value * (charged or len(days))
+        elif line.basis == "capacity_x_tariff":
+            amount = line.value.value * line.capacity.value * len(days)
         else:  # financing
-            days_tied = case.financing_days + case.delay_days
-            amount = max(cargo_cost, Decimal(0)) * case.rate_pct.value / _HUNDRED * (
-                days_tied / case.day_count
-            )
+            days_tied = max(case.financing_days + case.delay_days, Decimal(0))
+            principal = (max(cargo_cost, Decimal(0)) if line.financing_on == "cargo_payment"
+                         else revenue)
+            amount = principal * case.rate_pct.value / _HUNDRED * (days_tied / case.day_count)
         lines.append((line.key, amount))
-    max_bid = revenue - sum((amount for _, amount in lines), Decimal(0)) - cargo_cost
-    return _Core(
+    margin = revenue - sum((amount for _, amount in lines), Decimal(0)) - cargo_cost
+    lost = gross - revenue
+    in_kind = tuple((line.key, lost * line.value.value / loss_pct if loss_pct else Decimal(0))
+                    for line in kind_lines)
+    core = _Core(
         days=days,
         e_unl=e_unl,
         e_out=e_out,
@@ -425,12 +507,19 @@ def _core(case: SlotCase, market: Market) -> _Core:
         lines=tuple(lines),
         hedges=tuple(hedges),
         exposures=exposures,
-        max_bid=max_bid,
+        max_bid=margin,
         day_rows=tuple(rows),
+        margin_before_slot=margin,
+        in_kind=in_kind,
     )
+    if case.settlement is not None:
+        core = replace(core, max_bid=case.settlement.limit(case, core))
+    return core
 
 
-def _quoted(case: SlotCase, core: _Core) -> Decimal:
+def _quoted(case: SlotCase, core: _Core) -> Decimal | None:
+    if core.max_bid is None:
+        return None
     return core.max_bid / core.e_unl if case.quotation == "per_mwh" else core.max_bid
 
 
@@ -441,7 +530,8 @@ def _holds(case: SlotCase, market: Market) -> bool:
 def _delta(case: SlotCase, market: Market, base: Decimal) -> Decimal | None:
     if not _holds(case, market):
         return None
-    return _core(case, market).max_bid - base
+    moved = _core(case, market).max_bid
+    return None if moved is None else moved - base
 
 
 def evaluate(
@@ -480,6 +570,16 @@ def evaluate(
                       grade=InputClass.MISSING, inputs=tuple(needed))
     core = _core(case, market)
     quoted = _quoted(case, core)
+    if core.max_bid is None:
+        # The contract does not say what the bid is measured against, or the slot price does
+        # not move the party it is measured against: no maximum bid is given.
+        unbound = case.settlement is not None and case.settlement.measured_against
+        return Answer(computed=True,
+                      state="bid_limit_unbound" if unbound else "bid_limit_undefined",
+                      simulated=simulated, hand_entered=tuple(hand), defaults=tuple(defaults),
+                      grade=weakest(classes), core=core, inputs=tuple(needed),
+                      level=case.level.value if case.level is not None and case.level.held
+                      else None)
     tolerance = case.cargo.tolerance_pct / _HUNDRED
     low = high = None
     if tolerance > 0:
@@ -488,10 +588,13 @@ def evaluate(
             scaled = replace(case, energy_mwh=replace(case.energy_mwh,
                                                       value=case.energy_mwh.value * factor))
             other = _core(scaled, market)
+            if other.max_bid is None:
+                continue
             # Quoted per MWh of the slot's stated energy: the slot is what is auctioned.
             bounds.append(other.max_bid / core.e_unl if case.quotation == "per_mwh"
                           else other.max_bid)
-        low, high = min(bounds), max(bounds)
+        if bounds:
+            low, high = min(bounds), max(bounds)
 
     level = case.level.value if case.level is not None and case.level.held else None
     headroom = None if level is None else quoted - level
@@ -510,14 +613,15 @@ def evaluate(
 
     lost = core.gross - core.revenue
     labels = {line.key: line.label for line in case.cost_lines}
-    waterfall: list[tuple[str, str, Decimal]] = [
-        ("gross", "Hub value of the slot's energy", core.gross),
-    ]
-    if lost:
-        waterfall.append(("losses", labels.get("losses", "Losses"), -lost))
-    waterfall += [(key, labels[key], -amount) for key, amount in core.lines]
-    waterfall += [("cargo", "Cargo under the offer", -core.cargo_cost),
-                  ("max_bid", "Maximum bid for the slot", core.max_bid)]
+    if case.settlement is not None:
+        waterfall = list(case.settlement.waterfall(case, core))
+    else:
+        waterfall = [("gross", "Hub value of the slot's energy", core.gross)]
+        if lost:
+            waterfall.append(("losses", labels.get("losses", "Losses"), -lost))
+        waterfall += [(key, labels[key], -amount) for key, amount in core.lines]
+        waterfall += [("cargo", "Cargo under the offer", -core.cargo_cost),
+                      ("max_bid", "Maximum bid for the slot", core.max_bid)]
 
     steps = dict(price_steps or {})
     sens: list[tuple[str, str, Decimal | None, str]] = []
@@ -530,6 +634,9 @@ def evaluate(
                      label))
     sens.append(("delay", "one day late",
                  _delta(replace(case, delay_days=case.delay_days + 1), market, core.max_bid),
+                 "1 day"))
+    sens.append(("early", "one day early",
+                 _delta(replace(case, delay_days=case.delay_days - 1), market, core.max_bid),
                  "1 day"))
     loss_lines = [line for line in case.cost_lines if line.basis == "percent_of_energy"]
     if loss_lines:
@@ -624,7 +731,8 @@ def serialise(case: SlotCase, answer: Answer) -> dict[str, object]:
             "max_bid_total": money(core.max_bid),
             "max_bid_quoted": unit(answer.quoted) if case.quotation == "per_mwh"
             else money(answer.quoted),
-            "max_bid_per_mwh": unit(core.max_bid / per),
+            "max_bid_per_mwh": None if core.max_bid is None else unit(core.max_bid / per),
+            "margin_before_slot": money(core.margin_before_slot),
             "quoted_low": None if answer.quoted_low is None else unit(answer.quoted_low),
             "quoted_high": None if answer.quoted_high is None else unit(answer.quoted_high),
             "level": None if answer.level is None else unit(answer.level),

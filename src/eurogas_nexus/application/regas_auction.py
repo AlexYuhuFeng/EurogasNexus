@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import tomllib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -316,6 +316,99 @@ def _hub_currency(hub: str) -> str:
     return quote_currency(hub, "GBP" if hub == "NBP" else "EUR")
 
 
+def _constant_unit(raw: Any) -> str:
+    unit_text = str(raw or "MWh")
+    if unit_text not in ("MWh", "MMBtu"):
+        raise RegasAuctionCaseError("offer_invalid", "a formula constant is per MWh or per MMBtu")
+    return unit_text
+
+
+def _contract_terms(raw: Any, previous: dict | None, *, actor: str, now: datetime
+                    ) -> dict | None:
+    """The case's contract as stored: from a template, a full set of terms, or the one held.
+
+    None is a first-version case (``regas_contract.legacy_contract``).
+    """
+
+    from eurogas_nexus.application.regas_contract import stamp_terms, template_terms
+    from eurogas_nexus.domain.lng.regas_contract import ContractError, parse_contract
+
+    if raw in (None, {}):
+        return previous
+    if not isinstance(raw, dict):
+        raise RegasAuctionCaseError("contract_invalid", "the contract is a set of terms")
+    chosen = raw.get("template")
+    key = chosen.get("key") if isinstance(chosen, dict) else chosen
+    template = None
+    if key and key != "first_version":
+        template = template_terms(str(key))
+        if template is None:
+            raise RegasAuctionCaseError("contract_template_unknown",
+                                        f"no contract template {key!r}")
+    terms = {k: v for k, v in raw.items() if k != "template"}
+    if not terms:
+        if template is None:
+            raise RegasAuctionCaseError("contract_invalid", "choose a template or give the terms")
+        terms = {k: v for k, v in template.items() if k != "template"}
+    origin = f"desk template {template['template']['file']}" if template else "the contract"
+    try:
+        stored = stamp_terms(terms, previous, template, actor=actor, at=_iso(now), origin=origin)
+        parse_contract(stored)
+    except ContractError as exc:
+        raise RegasAuctionCaseError("contract_invalid", str(exc)) from exc
+    if template is not None:
+        stored["template"] = template["template"]
+    elif isinstance(chosen, dict):
+        stored["template"] = {"key": str(chosen.get("key") or "")[:60],
+                              "file": str(chosen.get("file") or "")[:120]}
+    elif previous and previous.get("template"):
+        stored["template"] = previous["template"]
+    return stored
+
+
+def _profile_limits(raw: Any, previous: dict | None, *, actor: str, now: datetime) -> dict:
+    """The terminal's minimum and maximum send-out per day, entered by hand where not held."""
+
+    if not raw:
+        return dict(previous or {})
+    prev = previous or {}
+    out: dict[str, Any] = {}
+    for key, label in (("min_mwh_d", "minimum send-out"), ("max_mwh_d", "maximum send-out")):
+        value = raw.get(key)
+        if value in (None, ""):
+            continue
+        out[key] = _stamp(_number(value, label, allow_negative=False), prev.get(key), actor, now,
+                          source=str(raw.get("source") or "")[:300] or None)
+    if out.get("min_mwh_d") and out.get("max_mwh_d") and Decimal(out["min_mwh_d"]["value"]) > \
+            Decimal(out["max_mwh_d"]["value"]):
+        raise RegasAuctionCaseError("profile_invalid", "the minimum send-out is above the maximum")
+    return out
+
+
+def _fx_hedges(raw: Any, previous: Any, *, actor: str, now: datetime) -> list[dict[str, Any]]:
+    """Exchange hedges a trader recorded against the cargo payment (never placed here)."""
+
+    if not raw:
+        return []
+    prev = {(h.get("reference"), h.get("amount"), h.get("rate")): h for h in previous or []
+            if isinstance(h, dict)}
+    out = []
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise RegasAuctionCaseError("fx_hedge_invalid", f"hedge {index}: amount and rate")
+        amount = _number(item.get("amount"), f"hedge {index} amount", positive=True)
+        rate = _number(item.get("rate"), f"hedge {index} rate", positive=True)
+        source = str(item.get("source") or "hand")
+        if source not in ("hand", "records"):
+            raise RegasAuctionCaseError("fx_hedge_invalid", "a hedge is entered by hand or "
+                                        "read from the firm's records")
+        reference = str(item.get("reference") or "")[:120]
+        held = prev.get((reference, str(amount), str(rate)))
+        out.append(held or {"amount": str(amount), "rate": str(rate), "source": source,
+                            "reference": reference, "by": actor, "at": _iso(now)})
+    return out
+
+
 def normalise(values: dict[str, Any], *, definition: Definition, previous: dict | None,
               actor: str, now: datetime) -> dict[str, Any]:
     """A case's inputs as stored: checked, exact text, every hand value stamped.
@@ -363,10 +456,10 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
         else:
             factor = DESK_ASSUMED_LNG_MWH_PER_M3
             factor_source = "desk default"
-        try:
-            slot_energy_mwh(quantity, slot_unit, factor)
-        except UnitConversionError as exc:
-            raise RegasAuctionCaseError("slot_factor_invalid", str(exc)) from exc
+    try:
+        slot_mwh, _ = slot_energy_mwh(quantity, slot_unit, factor)
+    except UnitConversionError as exc:
+        raise RegasAuctionCaseError("slot_factor_invalid", str(exc)) from exc
 
     auction = values.get("auction") or {}
     closes = _instant(auction.get("closes_at"), "auction close")
@@ -389,13 +482,18 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
                                     level_entry["value"]):
         history.append(dict(level_entry))
 
+    contract = _contract_terms(values.get("contract"), prev.get("contract"), actor=actor,
+                               now=now)
     owner = values.get("owner") or {}
     owner_name = str(owner.get("name") or "").strip()
     if not owner_name:
         raise RegasAuctionCaseError("owner_required", "choose the cargo owner")
     offer = values.get("offer") or {}
     kind = str(offer.get("kind") or "fixed")
-    if kind not in definition.offer_kinds:
+    buys = contract is None or (contract.get("cargo") or {}).get("purchase", True)
+    if kind == "none" and not buys:
+        pass
+    elif kind not in definition.offer_kinds:
         raise RegasAuctionCaseError("offer_kind_invalid", "the offer is fixed or formula")
     expires = _instant(offer["expires_at"], "offer expiry") if offer.get("expires_at") else None
     tolerance = (definition.default_tolerance_pct if offer.get("tolerance_pct") in (None, "")
@@ -403,7 +501,9 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
                               allow_negative=False))
     offer_out: dict[str, Any] = {"kind": kind, "tolerance_pct": str(tolerance),
                                  "expires_at": _iso(expires)}
-    if kind == "fixed":
+    if kind == "none":
+        pass
+    elif kind == "fixed":
         price_unit = str(offer.get("price_unit") or f"{_hub_currency(hub)}/MWh")
         if price_unit not in definition.price_units:
             raise RegasAuctionCaseError("price_unit_invalid", f"price unit {price_unit!r} is not "
@@ -429,10 +529,28 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
             "pricing_month": month if pricing == "month" else "",
             "slope": str(_number(offer.get("slope"), "formula slope")),
             "constant": str(_number(offer.get("constant") or 0, "formula constant")),
+            "constant_unit": _constant_unit(offer.get("constant_unit")),
         })
 
     profile = values.get("profile") or {}
     weights = profile.get("weights")
+    limits = _profile_limits(profile.get("limits"), (prev.get("profile") or {}).get("limits"),
+                             actor=actor, now=now)
+    mwh = profile.get("mwh")
+    if mwh:
+        if len(mwh) != days:
+            raise RegasAuctionCaseError("profile_invalid", "one send-out figure per day")
+        mwh = [_number(m, "send-out MWh") for m in mwh]
+        from eurogas_nexus.domain.lng.regas_contract import profile_errors
+
+        errors = profile_errors(
+            mwh, slot_mwh,
+            minimum=Decimal(limits["min_mwh_d"]["value"]) if limits.get("min_mwh_d") else None,
+            maximum=Decimal(limits["max_mwh_d"]["value"]) if limits.get("max_mwh_d") else None)
+        if errors:
+            raise RegasAuctionCaseError("profile_invalid", "; ".join(errors))
+        mwh = [str(m) for m in mwh]
+        weights = list(mwh)
     if weights:
         if len(weights) != days:
             raise RegasAuctionCaseError("profile_invalid", "one send-out figure per day")
@@ -440,13 +558,30 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
         if sum(Decimal(w) for w in weights) <= 0:
             raise RegasAuctionCaseError("profile_invalid", "the send-out adds up to zero")
     delay = int(values.get("delay_days") or 0)
-    if not 0 <= delay <= definition.delay_horizon_days:
+    horizon = definition.delay_horizon_days
+    if not -horizon <= delay <= horizon:
         raise RegasAuctionCaseError("delay_invalid",
-                                    f"a delay of 0 to {definition.delay_horizon_days} days")
+                                    f"a delay of -{horizon} (early) to {horizon} days")
+    arrival = values.get("arrival") or prev.get("arrival") or {}
+    tolerance_days = int(_number(arrival.get("tolerance_days", horizon), "arrival tolerance",
+                                 allow_negative=False))
+    if tolerance_days > horizon:
+        raise RegasAuctionCaseError("delay_invalid",
+                                    f"an arrival tolerance of at most {horizon} days")
+    fx_hedges = _fx_hedges(values.get("fx_hedges", prev.get("fx_hedges")),
+                           prev.get("fx_hedges"), actor=actor, now=now)
 
     prev_costs = prev.get("costs") or {}
     costs: dict[str, Any] = {}
     known = {c.key: c for c in definition.costs}
+    if contract is not None:
+        from eurogas_nexus.application.regas_auction import CostDefinition
+        from eurogas_nexus.domain.lng.regas_contract import MEASURES
+
+        known = {str(e.get("key")): CostDefinition(
+            key=str(e.get("key")), label=str(e.get("label") or e.get("key")),
+            basis=MEASURES.get(str(e.get("measure")), "per_slot"), origin="hand")
+            for e in contract.get("element") or []}
     for key, entry in (values.get("costs") or {}).items():
         if key not in known:
             raise RegasAuctionCaseError("cost_unknown", f"no cost line {key!r}")
@@ -487,7 +622,10 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
         return _stamp(_number(raw, label, positive=True), prev.get(name), actor, now)
 
     return {
-        "schema": 1,
+        "schema": 2,
+        "contract": contract,
+        "arrival": {"planned_day": first.isoformat(), "tolerance_days": tolerance_days},
+        "fx_hedges": fx_hedges,
         "title": str(values.get("title") or f"{name} {first:%d %b}")[:200],
         "terminal": {"terminal_id": str(terminal.get("terminal_id") or "").strip()[:128]
                      or f"hand:{name.lower()[:100]}",
@@ -506,7 +644,8 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
         "owner": {"counterparty_id": owner.get("counterparty_id") or None,
                   "name": owner_name[:200], "by_hand": not owner.get("counterparty_id")},
         "offer": offer_out,
-        "profile": {"weights": weights} if weights else {"weights": None},
+        "profile": {"weights": weights, **({"mwh": mwh} if mwh else {}),
+                    **({"limits": limits} if limits else {})},
         "delay_days": delay,
         "costs": costs,
         "prices": prices,
@@ -570,7 +709,16 @@ def _price(reader, reads: _Reads, inputs: dict, hub: str, label: str, period) ->
         return hand
     item = reader.price(hub, period)
     valued = _from_input(item, f"{hub} {label}")
-    reads.add(f"price:{hub}:{label}", valued, item, native=_native(item))
+    native = _native(item)
+    # An index quoted per MMBtu (Henry Hub, JKM) is brought to per MWh with the ontology's
+    # factor; the native figure stays beside it.
+    if valued.held and "MMBTU" in str(getattr(item, "unit", "") or "").upper():
+        from eurogas_nexus.domain.lng.price_terms import price_per_mwh
+
+        native = native or (str(valued.value), str(item.unit))
+        per_mwh, factor = price_per_mwh(valued.value, "MMBtu")
+        valued = Valued(per_mwh, valued.input_class, f"{valued.source} {factor}")
+    reads.add(f"price:{hub}:{label}", valued, item, native=native)
     return valued
 
 
@@ -621,16 +769,19 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
     month = f"{first.year:04d}-{first.month:02d}"
     month_period = DeliveryPeriod.month(first.year, first.month)
 
-    # Prices for every send-out day, the delay horizon included.
+    # Prices for every send-out day, the delay horizon included, early and late.
     horizon = definition.delay_horizon_days
-    price_days = shifted(days, 0) + tuple(last + timedelta(days=i) for i in range(1, horizon + 2))
+    price_days = (tuple(first - timedelta(days=i) for i in range(horizon + 1, 0, -1))
+                  + shifted(days, 0) + tuple(last + timedelta(days=i)
+                                             for i in range(1, horizon + 2)))
     prices: dict[tuple[str, str], Valued] = {}
     for day in price_days:
         prices[(hub, day.isoformat())] = _price(reader, reads, inputs, hub, day.isoformat(),
                                                 DeliveryPeriod.gas_day(day))
     offer = inputs["offer"]
     index_currency = ""
-    if offer["kind"] == "formula":
+    buys = ((inputs.get("contract") or {}).get("cargo") or {}).get("purchase", True)
+    if offer["kind"] == "formula" and buys:
         index_hub = offer["index_hub"]
         index_currency = _hub_currency(index_hub)
         if offer["pricing"] == "month":
@@ -645,7 +796,7 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
 
     # Half the bid/offer per hedge month, from executable quotes only.
     spreads: dict[tuple[str, str], Valued] = {}
-    hedge_hubs = {hub} | ({offer["index_hub"]} if offer["kind"] == "formula" else set())
+    hedge_hubs = {hub} | ({offer["index_hub"]} if offer["kind"] == "formula" and buys else set())
     months = sorted({f"{d.year:04d}-{d.month:02d}" for d in price_days}
                     | ({offer["pricing_month"]} if offer.get("pricing_month") else set()))
     for hedge_hub in sorted(hedge_hubs):
@@ -675,8 +826,16 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
         reads.add(f"fx:{base}/{currency}", valued, item)
         return valued
 
+    from eurogas_nexus.application.regas_contract import legacy_contract
+    from eurogas_nexus.domain.lng.regas_contract import Settlement, parse_contract
+
+    terms = inputs.get("contract") or legacy_contract(definition)
+    template = (terms.get("template") or {}).get("file") or "the contract"
+    contract = parse_contract(terms, origin=f"desk template {template}")
     cargo_fx = index_fx = Valued(Decimal(1), InputClass.SOURCED, "same currency")
-    if offer["kind"] == "fixed":
+    if not contract.purchase or offer["kind"] == "none":
+        cargo = CargoTerms(kind="none", tolerance_pct=Decimal(offer.get("tolerance_pct") or 0))
+    elif offer["kind"] == "fixed":
         price_unit = offer["price_unit"]
         code = price_unit.split("/")[0]
         cargo_fx = fx("GBP" if code == "GBp" else code)
@@ -695,6 +854,7 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
             constant=Valued(Decimal(offer["constant"]), InputClass.FIRM_MARK,
                             "the cargo owner's formula"),
             tolerance_pct=Decimal(offer["tolerance_pct"]),
+            constant_unit=offer.get("constant_unit") or "MWh",
         )
 
     # The cost of money: the benchmark plus the desk's spread.
@@ -723,6 +883,7 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
     def register_value(key: str) -> tuple[Valued, str] | None:
         if charges is None:
             return None
+        key = {"regas": "regas_fee", "gas_in_kind": "losses"}.get(key, key)
         if key == "regas_fee" and charges.regas_total.held:
             source = charges.regas_total.source
             origin = "publication" if source.startswith("published") else "register"
@@ -739,40 +900,11 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
             return charges.entry, origin
         return None
 
-    lines = []
-    for spec in definition.costs:
-        entry = (inputs.get("costs") or {}).get(spec.key)
-        hand = _entered(entry, spec.label)
-        if hand is not None:
-            lines.append(CostLine(spec.key, spec.label, spec.basis, hand, origin="hand",
-                                  entered_by=entry.get("by", ""), entered_at=entry.get("at", ""),
-                                  link=entry.get("link") or ""))
-            continue
-        found = register_value(spec.key) if spec.origin == "register" else None
-        if found is not None:
-            lines.append(CostLine(spec.key, spec.label, spec.basis, found[0], origin=found[1]))
-        elif spec.origin == "computed":
-            value = (Valued(spec.default, InputClass.ASSUMPTION, "desk default")
-                     if spec.default is not None else Valued(Decimal(0), InputClass.DERIVED,
-                                                             "computed"))
-            lines.append(CostLine(spec.key, spec.label, spec.basis, value, origin="computed"))
-        elif spec.default is not None:
-            lines.append(CostLine(spec.key, spec.label, spec.basis,
-                                  Valued(spec.default, InputClass.ASSUMPTION,
-                                         f"desk default ({DEFINITION_FILE})"), origin="default"))
-        else:
-            lines.append(CostLine(spec.key, spec.label, spec.basis,
-                                  missing(f"{spec.label}: enter it from the operator's tariff"),
-                                  origin=spec.origin))
-    for item in getattr(charges, "other_items", ()) or ():
-        lines.append(CostLine(item.key, item.label, "per_slot",
-                              Valued(item.total, item.input_class, item.source),
-                              origin="publication"))
-
+    lines = _cost_lines(contract, inputs, charges, register_value, definition)
     level_entry = inputs["auction"].get("level")
     level = _entered(level_entry, "auction level") if level_entry else None
     weights = inputs["profile"].get("weights")
-    hedging = next((c for c in definition.costs if c.basis == "hedge_spread"), None)
+    hedging = next((e for e in contract.elements if e.measure == "hedge_spread"), None)
     case = SlotCase(
         hub=hub,
         currency=currency,
@@ -793,8 +925,64 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
         index_currency=index_currency,
         hedge_default_half_spread=hedging.default if hedging and hedging.default is not None
         else Decimal("0.05"),
+        settlement=Settlement(contract),
     )
     return case, Market(prices, spreads), reads, reader, meta
+
+
+def _cost_lines(contract, inputs: dict, charges, register_value, definition: Definition
+                ) -> list[CostLine]:
+    """The contract's declared costs as cost lines, each figure from where the contract says.
+
+    A trader's entry wins and is marked; a published or register figure comes from the terminal
+    register or the published tariffs; a contract figure from the case's contract; a figure that
+    is not held is missing and says who publishes it or that the contract sets it.
+    """
+
+    lines = []
+    for e in contract.elements:
+        common = {"bearer": e.bearer, "desk_share_pct": e.desk_share_pct,
+                  "pass_through": e.pass_through, "when": e.when, "free_days": e.free_days,
+                  "days": e.days, "capacity": e.capacity, "financing_on": e.financing_on}
+        entry = (inputs.get("costs") or {}).get(e.key)
+        hand = _entered(entry, e.label)
+        if hand is not None:
+            lines.append(CostLine(e.key, e.label, e.basis, hand, origin="hand",
+                                  entered_by=entry.get("by", ""), entered_at=entry.get("at", ""),
+                                  link=entry.get("link") or "", **common))
+            continue
+        if e.figure == "terminal_other":
+            # The register lists a terminal's other charges; none listed is none held.
+            for item in getattr(charges, "other_items", ()) or ():
+                lines.append(CostLine(item.key, item.label, "per_slot",
+                                      Valued(item.total, item.input_class, item.source),
+                                      origin="publication", **common))
+            continue
+        found = register_value(e.figure) if e.source in ("published", "register") and e.figure \
+            else None
+        if found is not None:
+            lines.append(CostLine(e.key, e.label, e.basis, found[0], origin=found[1], **common))
+        elif e.source == "computed":
+            value = (Valued(e.default, InputClass.ASSUMPTION, "desk default")
+                     if e.default is not None else Valued(Decimal(0), InputClass.DERIVED,
+                                                          "computed"))
+            lines.append(CostLine(e.key, e.label, e.basis, value, origin="computed", **common))
+        elif e.source == "contract" and e.value is not None and e.value.held:
+            lines.append(CostLine(e.key, e.label, e.basis, e.value, origin="contract", **common))
+        elif e.default is not None:
+            lines.append(CostLine(e.key, e.label, e.basis,
+                                  Valued(e.default, InputClass.ASSUMPTION,
+                                         f"desk default ({DEFINITION_FILE})"),
+                                  origin="default", **common))
+        else:
+            why = (f"not held: published by {e.published_by}"
+                   if e.source in ("published", "register") and e.published_by
+                   else "set by the contract" if e.source == "contract"
+                   else "enter it by hand")
+            lines.append(CostLine(e.key, e.label, e.basis, missing(f"{e.label}: {why}"),
+                                  origin={"published": "register"}.get(e.source, e.source),
+                                  **common))
+    return lines
 
 
 def price_steps(case: SlotCase) -> dict[str, tuple[Decimal, str]]:
@@ -838,9 +1026,13 @@ def answer(session, caller, inputs: dict[str, Any], *, book_id: str | None = Non
             "held": line.value.held,
             "total": (totals.get(line.key) or {}).get("total"),
             "per_mwh": (totals.get(line.key) or {}).get("per_mwh"),
+            "bearer": line.bearer, "desk_share_pct": str(line.desk_share_pct),
+            "pass_through": line.pass_through, "when": line.when, "free_days": line.free_days,
+            "applies": line.applies(case.delay_days),
         }
         for line in case.cost_lines
     ]
+    out.update(_contract_answer(case, market, result, inputs, definition))
     out["labels"] = labels
     out["reads"] = reads.rows
     out["missing_labels"] = [_missing_label(name, case) for name in result.missing]
@@ -886,6 +1078,213 @@ def answer(session, caller, inputs: dict[str, Any], *, book_id: str | None = Non
     return out, reader
 
 
+def _entries(entries) -> list[dict[str, Any]]:
+    return [{"key": e.key, "label": e.label, "amount": money(e.amount), "kind": e.kind,
+             "bearer": e.bearer or None} for e in entries]
+
+
+def _accounts_payload(settlement, case: SlotCase, core, slot_cost: Decimal, at: str
+                      ) -> dict[str, Any]:
+    accounts = settlement.accounts(case, core, slot_cost)
+    return {"at": at, "slot_cost": money(slot_cost),
+            "remuneration": money(accounts.remuneration),
+            "desk": {"total": money(accounts.total("desk")),
+                     "per_mwh": unit(accounts.total("desk") / core.e_unl),
+                     "lines": _entries(accounts.of("desk"))},
+            "owner": {"total": money(accounts.total("owner")),
+                      "per_mwh": unit(accounts.total("owner") / core.e_unl),
+                      "lines": _entries(accounts.of("owner"))}}
+
+
+def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
+                     definition: Definition) -> dict[str, Any]:
+    """What the contract adds to the answer: its terms, both parties' accounts, the question it
+    leaves open, the risks the desk keeps, timing, exchange exposure and the price worked
+    through."""
+
+    from eurogas_nexus.domain.lng.regas_contract import (
+        FxHedge,
+        describe_price,
+        fx_schedule,
+        risks,
+        timing,
+    )
+
+    settlement = case.settlement
+    contract = settlement.contract
+    core = result.core
+    out: dict[str, Any] = {
+        "contract": {
+            "name": contract.name, "role": contract.role, "description": contract.description,
+            "template": (inputs.get("contract") or {}).get("template")
+            or {"key": "first_version", "file": DEFINITION_FILE},
+            "carried_over": inputs.get("contract") is None,
+            "delivery_term": contract.delivery_term or None,
+            "shipping_borne_by": contract.shipping_borne_by or None,
+            "purchase": contract.purchase,
+            "revenue_desk_share_pct": str(contract.revenue_desk_share_pct),
+            "slot_bearer": contract.slot_bearer,
+            "slot_desk_share_pct": str(contract.slot_desk_share_pct),
+            "bid_limit": {"measured_against": contract.bid_limit.measured_against or None,
+                          "minimum": None if contract.bid_limit.minimum.value is None
+                          else str(contract.bid_limit.minimum.value),
+                          "minimum_source": contract.bid_limit.minimum.source,
+                          "basis": contract.bid_limit.basis},
+            "remuneration": None if contract.remuneration is None else {
+                "paid_by": contract.remuneration.paid_by,
+                "fixed": [{"amount": None if f.amount.value is None else str(f.amount.value),
+                           "basis": f.basis, "period_days": f.period_days or None,
+                           "source": f.amount.source} for f in contract.remuneration.fixed],
+                "share": None if contract.remuneration.share is None else {
+                    "pct": None if contract.remuneration.share.pct.value is None
+                    else str(contract.remuneration.share.pct.value),
+                    "of": contract.remuneration.share.of,
+                    "above_per_mwh": None if contract.remuneration.share.above_per_mwh.value
+                    is None else str(contract.remuneration.share.above_per_mwh.value),
+                    "include_slot": contract.remuneration.share.include_slot},
+                "floor": None if contract.remuneration.floor is None
+                or contract.remuneration.floor.value is None
+                else str(contract.remuneration.floor.value),
+                "cap": None if contract.remuneration.cap is None
+                or contract.remuneration.cap.value is None
+                else str(contract.remuneration.cap.value)},
+            "notes": list(contract.notes),
+        },
+        "risks": risks(contract, case),
+        "question": None,
+        "parties": [],
+        "timing": None,
+        "fx": None,
+        "price_terms": None,
+        "exposure_by_party": [],
+    }
+    if result.state == "bid_limit_undefined":
+        out["question"] = {
+            "key": "bid_limit_measured_against",
+            "text": "The contract does not say what the slot bid is measured against. Is the "
+                    "limit the desk's own net, or the cargo owner's net proceeds?",
+            "options": [{"value": "desk", "label": "The desk's net"},
+                        {"value": "owner", "label": "The owner's net proceeds"}],
+        }
+    elif result.state == "bid_limit_unbound":
+        out["question"] = {
+            "key": "bid_limit_unbound",
+            "text": f"The slot price does not change the {contract.bid_limit.measured_against}'s "
+                    "account under this contract, so it sets no bid limit. Check who pays the "
+                    "slot, or what the limit is measured against.",
+            "options": [],
+        }
+    if core is None:
+        return out
+    level = result.level
+    level_total = (None if level is None else
+                   level * core.e_unl if case.quotation == "per_mwh" else level)
+    if core.max_bid is not None:
+        out["parties"].append(_accounts_payload(settlement, case, core, core.max_bid, "max_bid"))
+    if level_total is not None:
+        out["parties"].append(_accounts_payload(settlement, case, core, level_total, "level"))
+    if core.max_bid is None and level_total is None:
+        out["parties"].append(_accounts_payload(settlement, case, core, Decimal(0),
+                                                "before_slot"))
+    slot_cost = core.max_bid if core.max_bid is not None else level_total
+    tolerance = int((inputs.get("arrival") or {}).get("tolerance_days",
+                                                      definition.delay_horizon_days))
+    base_delay = case.delay_days
+    rows = timing(replace(case, delay_days=base_delay), market,
+                  range(base_delay - tolerance, base_delay + tolerance + 1), slot_cost=slot_cost)
+    by_offset = {row["offset"]: row for row in rows}
+
+    def step(other: int, key: str) -> str | None:
+        here, there = by_offset.get(base_delay), by_offset.get(other)
+        if not here or not there or not here["computed"] or not there["computed"] \
+                or here.get(key) is None or there.get(key) is None:
+            return None
+        return money(there[key] - here[key])
+
+    out["timing"] = {
+        "planned_day": (inputs.get("arrival") or {}).get("planned_day")
+        or case.days[0].isoformat(),
+        "tolerance_days": tolerance,
+        "delay_days": base_delay,
+        "slot_cost": money(slot_cost),
+        "per_day_late": {"max_bid": step(base_delay + 1, "max_bid"),
+                         "desk": step(base_delay + 1, "desk"),
+                         "owner": step(base_delay + 1, "owner")},
+        "per_day_early": {"max_bid": step(base_delay - 1, "max_bid"),
+                          "desk": step(base_delay - 1, "desk"),
+                          "owner": step(base_delay - 1, "owner")},
+        "rows": [{"offset": row["offset"], "computed": row["computed"],
+                  "first_day": row.get("first_day"),
+                  "max_bid": money(row.get("max_bid")), "desk": money(row.get("desk")),
+                  "owner": money(row.get("owner"))} for row in rows],
+    }
+    hedges = [FxHedge(amount=Decimal(h["amount"]), rate=Decimal(h["rate"]),
+                      source=h.get("source", "hand"), reference=h.get("reference", ""),
+                      entered_by=h.get("by", ""), entered_at=h.get("at", ""))
+              for h in inputs.get("fx_hedges") or []]
+    schedule = fx_schedule(case, core, hedges)
+    if schedule is not None:
+        out["fx"] = {
+            "currency": schedule["currency"], "rate": str(schedule["rate"]),
+            "rate_source": schedule["rate_source"],
+            "payment": money(schedule["payment"]), "payment_value": money(
+                schedule["payment_value"]),
+            "covered": money(schedule["covered"]),
+            "covered_value_at_hedge_rates": money(schedule["covered_value_at_hedge_rates"]),
+            "open": money(schedule["open"]), "open_value": money(schedule["open_value"]),
+            "per_one_pct": money(schedule["per_one_pct"]),
+            "over_recorded": money(schedule["over_recorded"]),
+            "statement": schedule["statement"],
+            "auto_hedge": False,
+            "days": [{"day": row["day"].isoformat(), "amount": money(row["amount"]),
+                      "value": money(row["value"]), "covered": money(row["covered"]),
+                      "open": money(row["open"])} for row in schedule["days"]],
+            "hedges": [{"amount": str(h.amount), "rate": str(h.rate), "source": h.source,
+                        "reference": h.reference or None, "entered_by": h.entered_by or None,
+                        "entered_at": h.entered_at or None} for h in schedule["hedges"]],
+        }
+    price = describe_price(case, core)
+    if price is not None:
+        out["price_terms"] = {k: (unit(v) if isinstance(v, Decimal) and k != "rate"
+                                  else str(v) if isinstance(v, Decimal) else v)
+                              for k, v in price.items()}
+    if slot_cost is not None:
+        base_accounts = settlement.accounts(case, core, slot_cost)
+        for leg in core.exposures:
+            moved = _bump_month(market, leg.hub, leg.month)
+            if not _holds_case(case, moved):
+                continue
+            other = settlement.accounts(case, _core_of(case, moved), slot_cost)
+            out["exposure_by_party"].append({
+                "hub": leg.hub, "month": leg.month,
+                "desk_per_unit_move": money(other.total("desk") - base_accounts.total("desk")),
+                "owner_per_unit_move": money(other.total("owner")
+                                             - base_accounts.total("owner")),
+            })
+    return out
+
+
+def _bump_month(market: Market, hub: str, month: str) -> Market:
+    """The market with ``hub``'s prices in ``month`` (its days, or the month) one unit up."""
+
+    return Market({key: (replace(value, value=value.value + 1)
+                         if key[0] == hub and key[1][:7] == month and value.value is not None
+                         else value) for key, value in market.prices.items()},
+                  market.half_spreads)
+
+
+def _holds_case(case: SlotCase, market: Market) -> bool:
+    from eurogas_nexus.domain.lng.regas_auction import _holds
+
+    return _holds(case, market)
+
+
+def _core_of(case: SlotCase, market: Market):
+    from eurogas_nexus.domain.lng.regas_auction import _core
+
+    return _core(case, market)
+
+
 def _missing_label(name: str, case: SlotCase) -> dict[str, str]:
     kind, _, rest = name.partition(":")
     return {"key": name, "kind": kind, "what": rest or kind}
@@ -898,7 +1297,11 @@ def _assumptions(case: SlotCase, definition: Definition, inputs: dict) -> list[d
         {"key": "revenue_at_mid", "text": "Hub revenue at each day's price (the contract that "
          "covers the day); crossing the bid/offer is the hedging line."},
         {"key": "financing", "text": f"Financing: {definition.days_tied} days at the benchmark "
-         f"plus {definition.spread_pp} pp, ACT/{definition.day_count}, on the cargo payment."},
+         f"plus {definition.spread_pp} pp, ACT/{definition.day_count}, on the "
+         + ("hub value of the gas" if any(line.basis == "financing"
+                                          and line.financing_on == "hub_value"
+                                          for line in case.cost_lines) else "cargo payment")
+         + ", plus the days late."},
         {"key": "at_limit", "text": f"At the limit: headroom within "
          f"{definition.at_limit_within_pct} % of the maximum bid."},
     ]
@@ -1137,13 +1540,23 @@ def position_seam(row, result: dict[str, Any]) -> dict[str, Any]:
         },
         "hedges": [{"hub": leg["hub"], "delivery_month": leg["month"],
                     "mwh": ("-" if leg["side"] == "sell" else "") + leg["mwh"]}
-                   for leg in result.get("hedges") or []],
-        "cargo_purchase": {"counterparty": row.counterparty_name,
+                   for leg in result.get("hedges") or []] if _desk_holds_price(result) else [],
+        "hedges_note": None if _desk_holds_price(result) else
+        "The owner keeps the gas and its price: the desk books no hedge for it.",
+        "contract": (result.get("contract") or {}).get("name"),
+        "cargo_purchase": None if not (result.get("contract") or {}).get("purchase", True)
+        else {"counterparty": row.counterparty_name,
                            "counterparty_id": row.counterparty_id,
                            "energy_mwh": result.get("energy_unloaded_mwh"),
                            "price_per_mwh": result.get("cargo_price_per_mwh"),
                            "currency": result.get("currency")},
     }
+
+
+def _desk_holds_price(result: dict[str, Any]) -> bool:
+    contract = result.get("contract") or {}
+    return contract.get("purchase", True) or Decimal(
+        contract.get("revenue_desk_share_pct") or 100) > 0
 
 
 def close_case(session, caller, case_id: str, *, outcome: str, note: str,
@@ -1188,6 +1601,7 @@ def choices(session) -> dict[str, Any]:
     and the desk's definition (rule 19: the trader chooses from what exists)."""
 
     from eurogas_nexus.application.lng_cargo_economics import terminal_choices
+    from eurogas_nexus.application.regas_contract import contract_templates
     from eurogas_nexus.application.tariff_book import list_notices
     from eurogas_nexus.db.models import CreditLineRecord, TradingBookRecord
 
@@ -1208,6 +1622,7 @@ def choices(session) -> dict[str, Any]:
                   if row.active],
         "notices": notices,
         "definition": definition.describe(),
+        "contract_templates": contract_templates(),
         "hedge_orders": {"enabled": False, "note": HEDGE_ORDERS_NOTE},
     }
 
@@ -1240,7 +1655,7 @@ def what_if(session, caller, case_id: str, *, now: datetime | None = None, reade
                                first_gas_day=day, last_gas_day=day,
                                mwh_per_day=float(Decimal(day_row["sent_out_mwh"])),
                                instrument="physical", label=f"{row.title} send-out"))
-    for leg in data.get("hedges", []):
+    for leg in data.get("hedges", []) if _desk_holds_price(data) else []:
         year, number = (int(x) for x in leg["month"].split("-"))
         start = date(year, number, 1)
         end = date(year + (number == 12), number % 12 + 1, 1) - timedelta(days=1)
@@ -1254,7 +1669,7 @@ def what_if(session, caller, case_id: str, *, now: datetime | None = None, reade
     today = now.date()
     mandates = mandate_usage_with(caller, today, legs, books=(row.book_id,))
     credit = None
-    if row.counterparty_id:
+    if row.counterparty_id and (data.get("contract") or {}).get("purchase", True):
         purchase = CounterpartyLeg(
             reference=f"{row.case_id}:cargo", kind="otc_trade", hub=row.hub,
             currency=data["currency"], first_gas_day=date.fromisoformat(data["slot"]["first_day"]),
@@ -1369,6 +1784,18 @@ _TEXT: dict[str, tuple[str, str]] = {
     "state.no_level": ("No auction level entered", "未录入竞拍价位"),
     "state.illustration": ("Illustration, not a bid level", "仅作示意，非出价水平"),
     "state.missing_inputs": ("Not computed: inputs missing", "未计算：缺少输入"),
+    "state.bid_limit_undefined": ("No bid: the contract does not say what the limit is "
+                                  "measured against", "无出价：合同未说明出价上限的衡量对象"),
+    "state.bid_limit_unbound": ("No bid: the slot price does not move the measured party",
+                                "无出价：档期价格不影响所衡量的一方"),
+    "contract": ("The contract: who gets what", "合同：各方所得"),
+    "risks": ("What the desk keeps", "交易台承担的风险"),
+    "timing": ("Arrival early or late", "提前或延迟到港"),
+    "fx": ("Exchange exposure on the cargo payment", "船货付款的汇率敞口"),
+    "col.party": ("Party", "一方"), "col.offset": ("Days", "天数"),
+    "col.desk": ("Desk net", "交易台净额"), "col.owner": ("Owner net", "业主净额"),
+    "col.day": ("Day", "日期"), "col.open": ("Open", "未对冲"),
+    "col.covered": ("Covered", "已对冲"),
     "max_bid": ("Maximum bid", "最高出价"),
     "level": ("Auction level", "竞拍当前价位"),
     "headroom": ("Headroom", "余量"),
@@ -1463,12 +1890,52 @@ def report(session, caller, case_id: str, *, lang: str, now: datetime | None = N
                      for leg in data["hedges"]],
             "numeric": [False, False, False, True, True],
         })
+    parties = {item["at"]: item for item in data.get("parties", [])}
+    account = parties.get("max_bid") or parties.get("level") or parties.get("before_slot")
+    contract = data.get("contract") or {}
+    if account is not None:
+        sections.append({
+            "key": "contract", "heading": _t(lang, "contract"),
+            "lines": [f"{contract.get('name')} ({contract.get('role') or '-'}); "
+                      f"slot {account['slot_cost']} {cur} ({account['at']})"]
+            + ([data["question"]["text"]] if data.get("question") else []),
+            "columns": [_t(lang, "col.party"), _t(lang, "col.item"), _t(lang, "col.amount")],
+            "rows": [[party, line["label"], d(line["amount"])]
+                     for party in ("desk", "owner") for line in account[party]["lines"]]
+            + [[party, _t(lang, "total"), d(account[party]["total"])]
+               for party in ("desk", "owner")],
+            "numeric": [False, False, True],
+        })
+    if data.get("risks"):
+        sections.append({"key": "risks", "heading": _t(lang, "risks"),
+                         "lines": [item["text"] for item in data["risks"]]})
+    if data.get("timing"):
+        sections.append({
+            "key": "timing", "heading": _t(lang, "timing"), "lines": [],
+            "columns": [_t(lang, "col.offset"), _t(lang, "max_bid"), _t(lang, "col.desk"),
+                        _t(lang, "col.owner")],
+            "rows": [[str(r["offset"]), d(r["max_bid"]), d(r["desk"]), d(r["owner"])]
+                     for r in data["timing"]["rows"]],
+            "numeric": [False, True, True, True],
+        })
+    if data.get("fx"):
+        fx = data["fx"]
+        sections.append({
+            "key": "fx", "heading": _t(lang, "fx"),
+            "lines": [fx["statement"], f"{fx['currency']}/{cur} {fx['rate']} "
+                      f"({fx['rate_source']}); +1 %: {fx['per_one_pct']} {cur}"],
+            "columns": [_t(lang, "col.day"), fx["currency"], _t(lang, "col.covered"),
+                        _t(lang, "col.open")],
+            "rows": [[r["day"], d(r["amount"]), d(r["covered"]), d(r["open"])]
+                     for r in fx["days"]],
+            "numeric": [False, True, True, True],
+        })
     sections.append({
         "key": "costs", "heading": _t(lang, "costs"), "lines": [],
         "columns": [_t(lang, "col.item"), _t(lang, "col.basis"), _t(lang, "col.value"),
                     _t(lang, "col.amount"), _t(lang, "col.source")],
-        "rows": [[line["label"], line["basis"], d(line["value"]), d(line["total"]),
-                  line["source"]] for line in data["cost_lines"]],
+        "rows": [[line["label"], f"{line['basis']} ({line['bearer']})", d(line["value"]),
+                  d(line["total"]), line["source"]] for line in data["cost_lines"]],
         "numeric": [False, False, True, True, False],
     })
     sections.append({
@@ -1519,6 +1986,171 @@ def report(session, caller, case_id: str, *, lang: str, now: datetime | None = N
     return pdf, xlsx, name
 
 
+# ----------------------------------------------------------------------------- the contract
+
+
+def optimiser_input(session, caller, case_id: str, *, now: datetime | None = None, reader=None
+                    ) -> dict[str, Any]:
+    """The case's slot and cargo as one terminal and one cargo for the fleet optimiser.
+
+    The body is what ``POST /api/lng/milp/optimize`` takes, so a planned or won slot can be
+    weighed with the rest of the fleet: the slot is a terminal that takes this cargo in its
+    arrival window (the planned day plus or minus the tolerance), its tank the slot's energy,
+    its send-out the profile's busiest day; the cargo arrives delivered (DES), with the
+    contract's demurrage when the desk carries it. The optimiser works in EUR and in binary
+    floats: figures cross that seam rounded, and a slot at a hub quoted in another currency is
+    said to be unusable rather than converted silently. Nothing is booked or nominated.
+    """
+
+    row = _get(session, case_id)
+    data, _ = answer(session, caller, row.inputs, book_id=row.book_id, now=now, reader=reader,
+                     closes_at=row.auction_closes_at_utc)
+    if not data.get("computed"):
+        return {"usable": False, "reason": "missing_inputs", "missing": data.get("missing", []),
+                "body": None}
+    if data["currency"] != "EUR":
+        return {"usable": False, "reason": "currency",
+                "message": f"The optimiser works in EUR; this slot's hub is quoted in "
+                           f"{data['currency']}.", "body": None}
+    timing_data = data.get("timing") or {}
+    tolerance = int(timing_data.get("tolerance_days") or 0)
+    days = int(data["slot"]["days"])
+    e_unl = Decimal(data["energy_unloaded_mwh"])
+    sent = [Decimal(day["sent_out_mwh"]) for day in data.get("days", [])]
+    peak = max(sent) if sent else e_unl / days
+    keep = Decimal(data["energy_sent_out_mwh"]) / e_unl
+    costs = sum((Decimal(line["total"]) for line in data.get("lines", [])), Decimal(0))
+    hub = Decimal(data["average_hub_price"])
+    # The optimiser sells every MWh unloaded at the hub price: the energy the terminal keeps
+    # in kind is charged back at that price, so its margin is the case's margin before the slot.
+    in_kind = hub * e_unl - Decimal(data["revenue"])
+    demurrage = next((line for line in data.get("cost_lines", [])
+                      if line["key"] == "demurrage" and line["bearer"] != "owner"
+                      and line["value"] is not None), None)
+
+    def number(value: Decimal, places: str = "0.0001") -> float:
+        return float(value.quantize(Decimal(places)))
+
+    cargo_id = row.case_id[:64]
+    terminal_id = (row.terminal_id or row.case_id)[:64]
+    body = {
+        "cargoes": [{
+            "cargo_id": cargo_id,
+            "loaded_energy_mwh": number(e_unl, "0.001"),
+            "daily_boil_off_rate": 0.0,
+            "demurrage_eur_per_day": number(Decimal(demurrage["value"]), "0.01")
+            if demurrage else 0.0,
+            "laytime_days": 0,
+            "divertible": False,
+            "current_terminal_id": terminal_id,
+            "fob_cost_eur_mwh": number(Decimal(data.get("cargo_price_per_mwh") or 0)),
+        }],
+        "terminals": [{
+            "terminal_id": terminal_id,
+            "hub": row.hub,
+            "hub_price_eur_mwh": number(hub, "0.000001"),
+            "regas_tariff_eur_mwh": number((costs + in_kind) / e_unl, "0.000001"),
+            "tank_capacity_mwh": number(e_unl, "0.001"),
+            "initial_tank_mwh": 0.0,
+            "max_sendout_mwh_per_day": number(peak / keep, "0.001"),
+            "berth_turnaround_days": 1,
+            "heel_min_mwh": 0.0,
+            "available_arrival_days": list(range(0, 2 * tolerance + 1)),
+        }],
+        "voyage_options": [{"cargo_id": cargo_id, "terminal_id": terminal_id,
+                            "speed_mode": "normal", "voyage_days": 0, "voyage_cost_eur": 0.0}],
+        "horizon_days": min(days + 2 * tolerance + 2, 120),
+        "max_anchorage_wait_days": tolerance,
+        "must_deliver_all": True,
+    }
+    first = date.fromisoformat(timing_data.get("planned_day") or data["slot"]["first_day"])
+    return {
+        "usable": True,
+        "route": "/api/lng/milp/optimize",
+        "day_zero": (first - timedelta(days=tolerance)).isoformat(),
+        "notes": [
+            "Day 0 of the horizon is the planned arrival less the tolerance.",
+            "The cargo is delivered at the terminal (DES): no voyage, no boil-off.",
+            "regas_tariff_eur_mwh is every cost line of the case, and the hub value of the gas "
+            "kept in kind, per MWh unloaded: the optimiser's margin is the case's margin "
+            "before the slot price.",
+            "Demurrage per day is the contract's figure when the desk carries it, else 0.",
+            "Figures are rounded into the optimiser's binary floats at this seam.",
+        ],
+        "booked": False,
+        "body": body,
+    }
+
+
+def owner_statement(session, caller, case_id: str, *, lang: str, now: datetime | None = None,
+                    reader=None) -> tuple[bytes, bytes, str]:
+    """The cargo owner's account under an agency contract, as (PDF, XLSX, base file name).
+
+    What the owner nets from the slot: hub proceeds, each cost the owner carries, the slot
+    price and the desk's remuneration, at the auction level when one is entered (else at the
+    maximum bid). A document for the desk to check and send itself: nothing is transmitted,
+    invoiced or booked here.
+    """
+
+    from eurogas_nexus.core.report_files import pdf_document, xlsx_workbook
+
+    now = _aware(now) or datetime.now(UTC)
+    zh = str(lang).lower().startswith("zh")
+    row = _get(session, case_id)
+    data, _ = answer(session, caller, row.inputs, book_id=row.book_id, now=now, reader=reader,
+                     closes_at=row.auction_closes_at_utc)
+    contract = data.get("contract") or {}
+    if contract.get("purchase", True) and not contract.get("remuneration"):
+        raise RegasAuctionCaseError("not_agency", "an owner statement is for a contract where "
+                                    "the desk acts for the cargo owner", status=409)
+    parties = {item["at"]: item for item in data.get("parties", [])}
+    account = parties.get("level") or parties.get("max_bid") or parties.get("before_slot")
+    if account is None:
+        raise RegasAuctionCaseError("not_computed", "the case is not computed: "
+                                    + ", ".join(data.get("missing", [])), status=409)
+    cur = data["currency"]
+    at = {"level": ("at the auction level", "按竞拍当前价位"),
+          "max_bid": ("at the maximum bid", "按最高出价"),
+          "before_slot": ("before the slot price", "未计档期价格")}[account["at"]]
+    heading = "业主结算单" if zh else "Owner statement"
+    rows = [[line["label"], Decimal(line["amount"]), line["kind"]]
+            for line in account["owner"]["lines"]]
+    rows.append(["合计" if zh else "Owner's net", Decimal(account["owner"]["total"]), ""])
+    lines = [
+        f"{contract.get('name')}: {at[1] if zh else at[0]} ({account['slot_cost']} {cur})",
+        ("本文件供交易台核对后自行发送；系统不发送、不开票、不记账。" if zh else
+         "For the desk to check and send itself: nothing is transmitted, invoiced or booked."),
+    ]
+    if data.get("simulated"):
+        lines.append(_t("zh-CN" if zh else "en", "state.illustration"))
+    sections = [{
+        "key": "owner", "heading": heading, "lines": lines,
+        "columns": ["项目" if zh else "Item", f"{'金额' if zh else 'Amount'} ({cur})",
+                    "类别" if zh else "Kind"],
+        "rows": rows, "numeric": [False, True, False],
+    }, {
+        "key": "costs", "heading": "成本来源" if zh else "Where each cost came from", "lines": [],
+        "columns": ["项目" if zh else "Item", "承担方" if zh else "Borne by",
+                    "来源" if zh else "Source"],
+        "rows": [[line["label"], line["bearer"], line["source"]]
+                 for line in data.get("cost_lines", []) if line["bearer"] != "desk"],
+        "numeric": [False, False, False],
+    }]
+    title = f"{heading}: {row.title}"
+    subtitle = f"{row.terminal_name} ({row.hub}) · {row.counterparty_name} · {now:%Y-%m-%d} UTC"
+    banner = _t("en", "state.illustration") if data.get("simulated") else ""
+    pdf = pdf_document(title=title, subtitle=subtitle, sections=sections, footer=lines[1],
+                       banner=banner, cjk=zh)
+    sheets = [(section["heading"], list(section["columns"]),
+               [list(r) for r in section["rows"]] + [[]] + [[t] for t in section["lines"]])
+              for section in sections]
+    xlsx = xlsx_workbook(sheets, about=[("Case", row.title), ("Book", row.book_id),
+                                        ("Generated", f"{now:%Y-%m-%d %H:%M} UTC"),
+                                        ("Generated by", actor_of(caller))],
+                         caveat=banner or None)
+    return pdf, xlsx, f"regas-owner-statement-{row.case_id}-{'zh' if zh else 'en'}"
+
+
 __all__ = [
     "CASE_STATES",
     "HEDGE_ORDERS_NOTE",
@@ -1537,6 +2169,8 @@ __all__ = [
     "load_definition",
     "monitoring_candidates",
     "normalise",
+    "optimiser_input",
+    "owner_statement",
     "parse_definition",
     "position_seam",
     "report",

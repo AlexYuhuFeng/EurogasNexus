@@ -90,6 +90,10 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/desk/regas-auctions/{case_id}/close",
         "/api/desk/regas-auctions/{case_id}/what-if",
         "/api/desk/regas-auctions/{case_id}/report",
+        # The regas contract layer: the owner's statement (agency) and the slot as the fleet
+        # optimiser's input; both read-only.
+        "/api/desk/regas-auctions/{case_id}/owner-statement",
+        "/api/desk/regas-auctions/{case_id}/optimiser-input",
         "/api/reports/catalogue",
         "/api/reports/plan",
         "/api/reports/market",

@@ -77,7 +77,14 @@ class CaseBody(BaseModel):
     owner: dict[str, Any]
     offer: dict[str, Any]
     profile: dict[str, Any] | None = None
-    delay_days: int | None = Field(default=None, ge=0, le=31)
+    #: Days late (positive) or early (negative) against the planned arrival.
+    delay_days: int | None = Field(default=None, ge=-31, le=31)
+    #: The contract's terms (``{"template": key}`` starts from a desk template); omitted keeps
+    #: the case's own.
+    contract: dict[str, Any] | None = None
+    arrival: dict[str, Any] | None = None
+    #: Exchange hedges recorded against the cargo payment (shown, never placed).
+    fx_hedges: list[dict[str, Any]] | None = Field(default=None, max_length=50)
     costs: dict[str, Any] | None = None
     prices: dict[str, Any] | None = None
     fx: str | None = Field(default=None, max_length=32)
@@ -261,3 +268,47 @@ def get_report(
     return file_response(
         xlsx, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         file_name=f"{name}.xlsx", file_format="xlsx")
+
+
+@router.get("/api/desk/regas-auctions/{case_id}/owner-statement")
+def get_owner_statement(
+    case_id: str,
+    request: Request,
+    language: str = Query(default="en", pattern="^(en|zh-CN)$"),
+    format: str = Query(default="pdf", pattern="^(pdf|xlsx)$"),
+):
+    """The cargo owner's account under an agency contract, PDF or XLSX: nothing is sent.
+
+    代理合同下的业主结算单（PDF 或 XLSX）；系统不发送、不开票。
+    """
+
+    from eurogas_nexus.api.csv_export import file_response
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.regas_auction import owner_statement
+
+    _require(request, "portfolio.read")
+    caller = caller_of(request)
+    pdf, xlsx, name = _run(lambda session: owner_statement(session, caller, case_id,
+                                                           lang=language))
+    if format == "pdf":
+        return file_response(pdf, media_type="application/pdf", file_name=f"{name}.pdf",
+                             file_format="pdf")
+    return file_response(
+        xlsx, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        file_name=f"{name}.xlsx", file_format="xlsx")
+
+
+@router.get("/api/desk/regas-auctions/{case_id}/optimiser-input")
+def get_optimiser_input(case_id: str, request: Request) -> dict:
+    """The slot and its cargo as the fleet optimiser's input (``POST /api/lng/milp/optimize``).
+
+    将档期及船货转换为船队优化器输入；不记账、不提名。
+    """
+
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.regas_auction import optimiser_input
+
+    _require(request, "portfolio.read")
+    caller = caller_of(request)
+    data = _run(lambda session: optimiser_input(session, caller, case_id))
+    return _env(data, request, _SOURCE, [])
