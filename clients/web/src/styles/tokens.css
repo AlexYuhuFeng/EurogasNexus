@@ -7,7 +7,9 @@
  * clients/web/scripts/cssTokenLint.mjs keeps raw values out of converted stylesheets.
  *
  * Imported by design-system.css into the ds-theme layer, which sits above the legacy layer: a
- * not-yet-converted stylesheet that defines its own copy of a variable cannot override these.
+ * stylesheet in that layer that defines its own copy of a variable cannot override these. The
+ * older names (--eg-*, --space-*, --text-meta, --ds-text-lg and the like) are gone; the lint
+ * fails on any of them.
  *
  * Contrast: every text role meets WCAG AA (4.5:1) on every surface role in both themes, status
  * text meets it on its own soft background, and the focus ring and chart series meet 3:1.
@@ -219,90 +221,6 @@
      colour, so keyboard focus never disappears. The offset puts it where the ring is. */
   --ds-focus-outline: 2px solid transparent;
   --ds-focus-offset: 2px;
-
-  /* ---------------------------------------------------------------- aliases */
-  /* Older names, kept so not-yet-converted stylesheets follow the scale. Converted files may
-     not use them (the token lint fails); each points at its nearest role or step. */
-  --ds-text-lg: var(--ds-text-md);
-  --ds-text-2xl: var(--ds-text-xl);
-  --ds-text-3xl: var(--ds-text-num);
-  --ds-space-5: var(--ds-space-4);
-  --ds-radius-lg: var(--ds-radius-md);
-  --ds-control-lg: var(--ds-control);
-  --ds-duration: var(--ds-duration-base);
-  --ds-shadow-sm: none;
-  --ds-shadow-md: var(--ds-shadow-pop);
-  --ds-shadow-lg: var(--ds-shadow-modal);
-  --ds-positive-soft: var(--ds-status-ok-soft);
-  --ds-negative-soft: var(--ds-status-breach-soft);
-  --ds-warning: var(--ds-status-watch);
-  --ds-warning-soft: var(--ds-status-watch-soft);
-
-  /* Legacy variable families from app.css, re-pointed at the roles. */
-  --bg: var(--ds-bg);
-  --surface: var(--ds-surface);
-  --surface-strong: var(--ds-surface-2);
-  --text: var(--ds-text-1);
-  --muted: var(--ds-text-2);
-  --border: var(--ds-border);
-  --accent: var(--ds-accent);
-  --warning: var(--ds-status-watch);
-  --danger: var(--ds-negative);
-  --shadow: var(--ds-shadow-pop);
-  --text-meta: var(--ds-text-xs);
-  --text-body: var(--ds-text-base);
-  --text-control: var(--ds-text-base);
-  --text-heading: var(--ds-text-md);
-  --text-panel-title: var(--ds-text-md);
-  --text-workspace-title: var(--ds-text-xl);
-  --text-page-title: var(--ds-text-xl);
-  --space-1: var(--ds-space-1);
-  --space-2: var(--ds-space-2);
-  --space-3: var(--ds-space-3);
-  --space-4: var(--ds-space-4);
-  --space-5: var(--ds-space-6);
-  --space-6: var(--ds-space-8);
-  --control-compact: var(--ds-control-sm);
-  --control-standard: var(--ds-control);
-  --control-prominent: var(--ds-control);
-  --radius-control: var(--ds-radius-sm);
-  --radius-panel: var(--ds-radius-md);
-  --radius-large: var(--ds-radius-md);
-  --motion-none: 0ms;
-  --motion-fast: var(--ds-duration-fast);
-  --motion-standard: var(--ds-duration-base);
-  --motion-emphasis: var(--ds-duration-slow);
-  --eg-font-mono: var(--ds-font-ui);
-  --eg-ink: var(--ds-ink);
-  --eg-on-ink: var(--ds-on-ink);
-  --eg-body: var(--ds-text-2);
-  --eg-muted: var(--ds-text-3);
-  --eg-hairline: var(--ds-border);
-  --eg-hairline-strong: var(--ds-border-strong);
-  --eg-border: var(--ds-border);
-  --eg-canvas: var(--ds-surface);
-  --eg-canvas-soft: var(--ds-bg);
-  --eg-canvas-soft-2: var(--ds-surface-2);
-  --eg-link: var(--ds-accent);
-  --eg-positive: var(--ds-positive);
-  --eg-positive-soft: var(--ds-status-ok-soft);
-  --eg-warn: var(--ds-status-watch);
-  --eg-warn-soft: var(--ds-status-watch-soft);
-  --eg-negative: var(--ds-negative);
-  --eg-negative-soft: var(--ds-status-breach-soft);
-  --eg-warning: var(--ds-status-watch);
-  --eg-danger: var(--ds-negative);
-  --eg-map-blue: var(--ds-series-1);
-  --eg-map-cyan: var(--ds-series-2);
-  --eg-map-violet: var(--ds-series-4);
-  --eg-map-amber: var(--ds-series-3);
-  --eg-radius-sm: var(--ds-radius-sm);
-  --eg-radius-md: var(--ds-radius-md);
-  --eg-radius-pill: var(--ds-radius-pill);
-  --eg-pill: var(--ds-radius-pill);
-  --eg-shadow-1: inset 0 0 0 1px var(--ds-border);
-  --eg-shadow-2: inset 0 0 0 1px var(--ds-border);
-  --eg-shadow-3: var(--ds-shadow-pop), inset 0 0 0 1px var(--ds-border);
 }
 
 :root.dark {

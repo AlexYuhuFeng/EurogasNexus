@@ -28,7 +28,7 @@ between themes.
 These follow the review's M.2 scale. Where it left a choice: `md` is 15 px for panel titles and
 `h3` takes the body size at semibold (a sixth size for sub-headings would break the six-size
 budget); badges keep a 20 px chip height of their own because a badge is not a control; the
-spacing step 20 px is retired (the old `--ds-space-5` alias now resolves to 16).
+spacing step 20 px is retired (the old `--ds-space-5` name is gone with the other aliases).
 
 ## Typeface
 
@@ -107,9 +107,11 @@ is a recorded choice, not an oversight.
 
 ## Older names
 
-`tokens.css` keeps the earlier names (`--eg-*`, `--space-*`, `--text-meta`, `--radius-control`,
-`--ds-text-lg`, `--ds-radius-lg`, …) as aliases pointing at the nearest role or step, so
-stylesheets not yet converted already follow the scales. Converted files may not use them.
+The earlier names (`--eg-*`, `--space-*`, `--text-meta`, `--radius-control`, `--ds-text-lg`,
+`--ds-radius-lg`, …) are no longer declared: every stylesheet uses the roles, so the aliases
+that pointed at them were removed. The lint fails on any of them, `tests/tokenFoundation.test.ts`
+fails if one is declared again, and it also fails on a `var()` that reads a variable no file
+declares and gives no fallback.
 
 ## The lint
 
