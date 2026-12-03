@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from itertools import combinations
 
 from ._validation import validate_capacity_products
@@ -46,10 +47,10 @@ def optimize_capacity_bookings(
         held = min(held_capacity_mwh, required_capacity_mwh)
         rest = optimize_capacity_bookings(
             products,
-            required_capacity_mwh - held,
+            float(_exact(required_capacity_mwh) - _exact(held)),
             expected_throughput_mwh=None
             if expected_throughput_mwh is None
-            else max(0.0, expected_throughput_mwh - held),
+            else max(0.0, float(_exact(expected_throughput_mwh) - _exact(held))),
             allow_interruptible=allow_interruptible,
         )
         contracted = {
@@ -67,7 +68,7 @@ def optimize_capacity_bookings(
         total = (
             None
             if rest.total_cost_gbp is None or held_cost_gbp is None
-            else held_cost_gbp + rest.total_cost_gbp
+            else float(_exact(held_cost_gbp) + _exact(rest.total_cost_gbp))
         )
         warnings = list(rest.warnings)
         if held_cost_gbp is None:
@@ -75,10 +76,11 @@ def optimize_capacity_bookings(
         return CapacityBookingResult(
             status=rest.status,
             selected_product_ids=rest.selected_product_ids,
-            total_capacity_mwh=held + rest.total_capacity_mwh,
+            total_capacity_mwh=float(_exact(held) + _exact(rest.total_capacity_mwh)),
             total_cost_gbp=total if rest.status == "optimal" else None,
-            excess_capacity_mwh=rest.excess_capacity_mwh + max(
-                0.0, held_capacity_mwh - required_capacity_mwh
+            excess_capacity_mwh=float(
+                _exact(rest.excess_capacity_mwh)
+                + max(Decimal(0), _exact(held_capacity_mwh) - _exact(required_capacity_mwh))
             ),
             warnings=tuple(warnings),
             held_capacity_mwh=held,
@@ -114,16 +116,29 @@ def optimize_capacity_bookings(
             excess_capacity_mwh=0.0,
         )
 
-    best: tuple[float, float, tuple[str, ...]] | None = None
-    for count in range(1, len(eligible) + 1):
-        for subset in combinations(eligible, count):
-            capacity = sum(product.capacity_mwh for product in subset)
-            if capacity < required_capacity_mwh:
+    # Quantities and costs are summed as the decimals the caller typed: in binary floating point
+    # 100.1 + 0.3 is 100.39999999999999 and would not cover a 100.4 MWh requirement.
+    required = _exact(required_capacity_mwh)
+    exact_throughput = _exact(throughput)
+    exact_products = [
+        (
+            product,
+            _exact(product.capacity_mwh),
+            _exact(product.fixed_cost_gbp),
+            _exact(product.variable_cost_gbp_mwh),
+        )
+        for product in eligible
+    ]
+    best: tuple[Decimal, Decimal, tuple[str, ...]] | None = None
+    for count in range(1, len(exact_products) + 1):
+        for subset in combinations(exact_products, count):
+            capacity = sum((row[1] for row in subset), Decimal(0))
+            if capacity < required:
                 continue
-            cost = sum(product.fixed_cost_gbp for product in subset) + _variable_cost(
-                subset, throughput
+            cost = sum((row[2] for row in subset), Decimal(0)) + _variable_cost(
+                subset, exact_throughput
             )
-            product_ids = tuple(sorted(product.product_id for product in subset))
+            product_ids = tuple(sorted(row[0].product_id for row in subset))
             candidate = (cost, capacity, product_ids)
             if best is None or candidate < best:
                 best = candidate
@@ -143,7 +158,7 @@ def optimize_capacity_bookings(
     selected = {product.product_id: product for product in eligible}
     if any(selected[product_id].firmness == "interruptible" for product_id in product_ids):
         warnings.append("Selected solution includes interruptible capacity.")
-    if throughput > total_capacity:
+    if exact_throughput > total_capacity:
         warnings.append(
             "Expected throughput exceeds the selected capacity; the variable cost covers only "
             "the throughput the selected capacity can carry."
@@ -151,14 +166,23 @@ def optimize_capacity_bookings(
     return CapacityBookingResult(
         status="optimal",
         selected_product_ids=product_ids,
-        total_capacity_mwh=total_capacity,
-        total_cost_gbp=total_cost,
-        excess_capacity_mwh=total_capacity - required_capacity_mwh,
+        total_capacity_mwh=float(total_capacity),
+        total_cost_gbp=float(total_cost),
+        excess_capacity_mwh=float(total_capacity - required),
         warnings=tuple(warnings),
     )
 
 
-def _variable_cost(subset: tuple[CapacityProduct, ...], throughput: float) -> float:
+def _exact(value: float) -> Decimal:
+    """The decimal a float was written as (its shortest round-trip form), e.g. 0.1 -> 0.1."""
+
+    return Decimal(repr(float(value)))
+
+
+def _variable_cost(
+    subset: tuple[tuple[CapacityProduct, Decimal, Decimal, Decimal], ...],
+    throughput: Decimal,
+) -> Decimal:
     """Variable cost of ``throughput`` MWh over ``subset``, cheapest product first.
 
     Each product carries at most its own capacity, and the expected throughput is placed on the
@@ -168,11 +192,11 @@ def _variable_cost(subset: tuple[CapacityProduct, ...], throughput: float) -> fl
     """
 
     remaining = throughput
-    cost = 0.0
-    for product in subset:
+    cost = Decimal(0)
+    for _product, capacity, _fixed, variable_rate in subset:
         if remaining <= 0:
             break
-        quantity = min(remaining, product.capacity_mwh)
-        cost += quantity * product.variable_cost_gbp_mwh
+        quantity = min(remaining, capacity)
+        cost += quantity * variable_rate
         remaining -= quantity
     return cost
