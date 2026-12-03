@@ -23,7 +23,10 @@ Two accounts follow from those terms, in the hub currency::
     owner = owner % x gross - owner % of each cost + cargo sold - owner % of slot -/+ remuneration
     desk + owner = revenue - every cost - slot          (cargo and remuneration are transfers)
 
-The maximum bid is the slot price at which the measured party's account reaches its minimum.
+The reference slot price is the one at which the measured party's account reaches its minimum:
+the price at the desk's target margin when the desk is measured, the slot price limit under the
+contract when the cargo owner's minimum is (a contractual term). The break-even slot price is
+the one at which the desk nets zero.
 The accounts are piecewise linear in the slot price (a profit share kinks where the profit
 reaches zero, the floor or the cap), so the bid is solved exactly on the segment that holds
 it, never by iteration. A contract that does not say what the limit is measured against gives
@@ -34,7 +37,7 @@ calculation reads only the terms declared in the contract.
 
 Pure, Decimal, deterministic: no I/O and no clock.
 
-再气化合同层：按合同条款（成本承担方、收入归属、代理报酬、出价上限口径）分配档期收益。
+再气化合同层：按合同条款（成本承担方、收入归属、代理报酬、合同约定的档期价格上限口径）分配档期收益。
 """
 
 from __future__ import annotations
@@ -663,8 +666,18 @@ class Settlement:
     def limit(self, case: SlotCase, core: _Core) -> Decimal | None:
         return self.solve(case, core)[0]
 
+    def break_even(self, case: SlotCase, core: _Core) -> Decimal | None:
+        """The slot price at which the desk nets zero (its margin line, if any, added back);
+        None when no slot price does, or the slot price does not move the desk."""
+
+        def desk(slot_cost: Decimal) -> Decimal:
+            entries = self.accounts(case, core, slot_cost).of("desk")
+            return sum((e.amount for e in entries if e.key != "margin"), Decimal(0))
+
+        return solve_limit(desk, Decimal(0), self._breakpoints(case, core))[0]
+
     def waterfall(self, case: SlotCase, core: _Core) -> list[tuple[str, str, Decimal]]:
-        """The measured party's account at the maximum bid, adding up to the bid."""
+        """The measured party's account at the reference slot price, adding up to it."""
 
         against = self.measured_against
         bid = core.max_bid
@@ -686,7 +699,8 @@ class Settlement:
         room = sum((amount for _, _, amount in rows), Decimal(0))
         if room != bid:
             rows.append(("slot_share", "The other party's share of the slot price", bid - room))
-        rows.append(("max_bid", "Maximum bid for the slot", bid))
+        rows.append(("max_bid", "Price at target margin" if against == "desk"
+                     else "Slot price limit under the contract", bid))
         return rows
 
 
@@ -824,10 +838,10 @@ def timing(case: SlotCase, market: Market, offsets: Iterable[int], *, slot_cost:
            ) -> list[dict[str, Any]]:
     """The answer at each arrival offset (days against the planned date, negative = early).
 
-    Each row: the maximum bid, and both parties' net with the slot paid at ``slot_cost`` (the
-    maximum bid at the planned date, or the auction level). Prices move with the days; late and
-    early costs apply as the contract declares them. A day whose prices or terms are not held
-    says so instead of a number.
+    Each row: the reference slot price, and both parties' net with the slot paid at
+    ``slot_cost`` (the reference price at the planned date, or the auction level). Prices move
+    with the days; late and early costs apply as the contract declares them. A day whose prices
+    or terms are not held says so instead of a number.
     """
 
     rows = []

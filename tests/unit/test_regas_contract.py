@@ -16,7 +16,8 @@ ACT/365 on the cargo payment, keeps at least 0.25 EUR/MWh sent out):
 
     desk before slot = 30,600,000 - 306,000 - 450,000 - 495,000 - 120,000 - 49,500
                        - 92,054.79 - 28,000,000                       = 1,087,445.21
-    max bid          = 1,087,445.21 - 0.25 x 990,000                   =   839,945.21
+    price at target margin = 1,087,445.21 - 0.25 x 990,000             =   839,945.21
+    break-even slot price  = 1,087,445.21 (the desk nets zero)
 
 Agency, fixed fee (the owner carries the terminal costs and the slot; port dues 120,000 paid by
 the desk and recharged at cost; the desk earns 0.12 EUR/MWh sent out and carries balancing at
@@ -25,7 +26,7 @@ the desk and recharged at cost; the desk earns 0.12 EUR/MWh sent out and carries
     owner before slot and fee = 30,600,000 - 306,000 - 450,000 - 495,000 - 120,000 - 49,500
                               = 29,179,500
     fee                       = 0.12 x 990,000 = 118,800
-    max bid                   = 29,179,500 - 118,800 - 29,000,000 = 60,700  (0.0607 /MWh)
+    slot price limit (owner)  = 29,179,500 - 118,800 - 29,000,000 = 60,700  (0.0607 /MWh)
     desk                      = 118,800 - 29,700 = 89,100 at any slot price
 
 Agency, profit share (20 % of the owner's net, slot included, above 28.50 EUR/MWh unloaded,
@@ -221,6 +222,27 @@ def test_agency_fixed_fee_template_hand_worked():
     assert case.settlement.accounts(case, core, D(0)).total("desk") == D(89_100)
     desk = {e.key: e.amount for e in at_bid.of("desk")}
     assert desk["port_dues"] == -D(120_000) and desk["port_dues:recharge"] == D(120_000)
+
+
+def test_the_break_even_slot_price_under_a_contract():
+    """Principal: the slot price at which the desk nets zero, 1,087,445.21, and the waterfall
+    names the price at target margin. Agency with the owner paying the slot: the desk's account
+    does not move with the slot price, so there is no break-even slot price (absent, not
+    invented), and the figure the contract measures is a contractual limit."""
+
+    case = principal()
+    out = serialise(case, evaluate(case, market()))
+    assert out["break_even_slot_total"] == "1087445.21"
+    assert out["break_even_slot_quoted"] == "1.0874"
+    assert out["price_at_target_margin_total"] == "839945.21"
+    assert {r["key"]: r["label"] for r in out["waterfall"]}["max_bid"] == (
+        "Price at target margin")
+    fee = agency_fee()
+    out = serialise(fee, evaluate(fee, market()))
+    assert out["break_even_slot_total"] is None and out["break_even_slot_quoted"] is None
+    assert out["max_bid_total"] == "60700.00"
+    assert {r["key"]: r["label"] for r in out["waterfall"]}["max_bid"] == (
+        "Slot price limit under the contract")
 
 
 def test_agency_profit_share_template_hand_worked():

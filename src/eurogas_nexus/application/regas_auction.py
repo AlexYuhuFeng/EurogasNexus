@@ -1,4 +1,5 @@
-"""The regas auction desk: "bid at most X for this slot", live, with what drives it.
+"""The regas auction desk: reference slot prices for a regas auction, live, with what drives
+them (the price at the desk's target margin and the break-even slot price).
 
 A case is opened when a terminal announces a regas slot auction (from the operator's notice
 when the tariff book holds one, otherwise entered by the trader): terminal and slot, auction
@@ -26,7 +27,7 @@ cost lines and their defaults, alert lead times) are the desk-editable file
 Nothing here bids, orders, nominates or books (AGENTS.md rule 8): the case computes and
 prepares; a trader acts in the execution tool and on the terminal's own platform.
 
-再气化档期竞拍：每次读取时按当时持有的价格重新计算最高出价；手工录入均标注；缺失输入不计算；
+再气化档期竞拍：每次读取时按当时持有的价格重新计算目标利润下的价位与盈亏平衡价位（供参考）；手工录入均标注；缺失输入不计算；
 模拟价格仅作示意。
 """
 
@@ -1270,7 +1271,7 @@ def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
         out["question"] = {
             "key": "bid_limit_measured_against",
             "text": "The contract does not say what the slot bid is measured against. Is the "
-                    "limit the desk's own net, or the cargo owner's net proceeds?",
+                    "reference the desk's own net, or the cargo owner's net proceeds?",
             "options": [{"value": "desk", "label": "The desk's net"},
                         {"value": "owner", "label": "The owner's net proceeds"}],
         }
@@ -1426,8 +1427,8 @@ def _assumptions(case: SlotCase, definition: Definition, inputs: dict) -> list[d
                                           and line.financing_on == "hub_value"
                                           for line in case.cost_lines) else "cargo payment")
          + ", plus the days late."},
-        {"key": "at_limit", "text": f"At the limit: headroom within "
-         f"{definition.at_limit_within_pct} % of the maximum bid."},
+        {"key": "at_limit", "text": f"At target margin: headroom within "
+         f"{definition.at_limit_within_pct} % of the price at target margin."},
     ]
     if not inputs["profile"].get("weights"):
         out.append({"key": "profile_even", "text": "Send-out even over the slot's days."})
@@ -1612,7 +1613,7 @@ def save_snapshot(session, caller, case_id: str, *, note: str = "", now: datetim
     session.flush()
     _audit(session, actor=actor, action="regas_auction.snapshot",
            resource=f"regas-case:{row.case_id}", now=now,
-           detail=f"snapshot {snap.snapshot_id}: {data['state']}, max bid "
+           detail=f"snapshot {snap.snapshot_id}: {data['state']}, price at target margin "
            f"{data.get('max_bid_quoted')} ({data.get('quotation')}), level {data.get('level')}"
            + (f"; {note[:200]}" if note else ""))
     return snapshot_payload(snap)
@@ -1883,9 +1884,9 @@ def monitoring_candidates(session, now: datetime) -> list:
                 title_en=f"{en} in {minutes} min: {row.terminal_name}",
                 title_zh_cn=f"{zh}（{minutes} 分钟后）：{row.terminal_name}",
                 message_en=(f"{row.title}: {en.lower()} at {_iso(at)} ({row.counterparty_name}). "
-                            "Open Desk > Cargoes > Regas auctions for the limit."),
+                            "Open Desk > Cargoes > Regas auctions for the reference prices."),
                 message_zh_cn=(f"{row.title}：{_iso(at)} {zh}（{row.counterparty_name}）。"
-                               "请在交易台 > 船货 > 再气化竞拍查看出价上限。"),
+                               "请在交易台 > 船货 > 再气化竞拍查看参考价位。"),
                 entity_type="regas_auction_case",
                 entity_id=row.case_id,
                 event_time_utc=at,
@@ -1903,16 +1904,17 @@ _TEXT: dict[str, tuple[str, str]] = {
     "title": ("Regas auction case", "再气化档期竞拍案例"),
     "answer": ("The answer", "结论"),
     "state.room": ("Room to bid", "仍有出价空间"),
-    "state.at_limit": ("At the limit", "已到上限"),
+    "state.at_limit": ("At target margin", "已到目标利润价位"),
     "state.stop": ("Stop", "停止出价"),
     "state.no_level": ("No auction level entered", "未录入竞拍价位"),
     "state.illustration": ("Illustration, not a bid level", "仅作示意，非出价水平"),
     "state.missing_inputs": ("Not computed: inputs missing", "未计算：缺少输入"),
-    "state.bid_limit_undefined": ("No bid: the contract does not say what the limit is "
-                                  "measured against", "无出价：合同未说明出价上限的衡量对象"),
-    "state.bid_limit_unbound": ("No limit: the measured party keeps its minimum whatever the "
-                                "slot costs",
-                                "无上限：无论档期价格如何，所衡量的一方均保有其最低所得"),
+    "state.bid_limit_undefined": ("Not computed: the contract does not say whose minimum the "
+                                  "slot price is measured against",
+                                  "未计算：合同未说明档期价格以哪一方的最低所得衡量"),
+    "state.bid_limit_unbound": ("No slot price limit under the contract: the measured party "
+                                "keeps its minimum whatever the slot costs",
+                                "合同未约定档期价格上限：无论档期价格如何，所衡量的一方均保有其最低所得"),
     "contract": ("The contract: who gets what", "合同：各方所得"),
     "risks": ("What the desk keeps", "交易台承担的风险"),
     "timing": ("Arrival early or late", "提前或延迟到港"),
@@ -1921,11 +1923,13 @@ _TEXT: dict[str, tuple[str, str]] = {
     "col.desk": ("Desk net", "交易台净额"), "col.owner": ("Owner net", "业主净额"),
     "col.day": ("Day", "日期"), "col.open": ("Open", "未对冲"),
     "col.covered": ("Covered", "已对冲"),
-    "max_bid": ("Maximum bid", "最高出价"),
+    "max_bid": ("Price at target margin", "目标利润下的价位"),
+    "contract_limit": ("Slot price limit under the contract", "合同约定的档期价格上限"),
+    "break_even": ("Break-even slot price", "盈亏平衡价位"),
     "level": ("Auction level", "竞拍当前价位"),
     "headroom": ("Headroom", "余量"),
     "total": ("Total", "合计"),
-    "waterfall": ("From hub revenue to the maximum bid", "从枢纽收入到最高出价"),
+    "waterfall": ("From hub revenue to the reference slot price", "从枢纽收入到参考价位"),
     "sensitivities": ("What moves it", "敏感性"),
     "hedges": ("Hedges if the slot is won", "中标后的对冲"),
     "costs": ("Cost lines and where each came from", "成本项及来源"),
@@ -1937,7 +1941,8 @@ _TEXT: dict[str, tuple[str, str]] = {
     "col.value": ("Value", "数值"), "col.basis": ("Basis", "计价基础"),
     "col.hub": ("Hub", "枢纽"), "col.contract": ("Contract", "合约"),
     "col.side": ("Side", "方向"), "col.mwh": ("MWh", "MWh"), "col.cost": ("Cost", "成本"),
-    "col.per": ("Per", "每变动"), "col.change": ("Change in max bid", "最高出价变化"),
+    "col.per": ("Per", "每变动"),
+    "col.change": ("Change in price at target margin", "目标利润下的价位变化"),
     "col.saved": ("Saved", "保存时间"), "col.by": ("By", "保存人"),
     "col.state": ("State", "状态"), "col.key": ("Input", "输入"), "col.time": ("As of", "时间"),
     "col.class": ("Class", "类别"),
@@ -1977,9 +1982,20 @@ def report(session, caller, case_id: str, *, lang: str, now: datetime | None = N
 
     state = _t(lang, f"state.{data['state']}")
     lines = [state]
-    if data.get("computed"):
-        lines.append(f"{_t(lang, 'max_bid')}: {data['max_bid_quoted']} {quoted_unit} "
+    # The reference slot price is the desk's target margin, or a contractual term when the
+    # contract measures it against the cargo owner's minimum.
+    owner_measured = ((data.get("contract") or {}).get("bid_limit") or {}).get(
+        "measured_against") == "owner"
+    reference = _t(lang, "contract_limit" if owner_measured else "max_bid")
+    if data.get("computed") and data.get("max_bid_quoted") is None and data.get("question"):
+        lines.append(data["question"]["text"])
+    elif data.get("computed"):
+        lines.append(f"{reference}: {data['max_bid_quoted']} {quoted_unit} "
                      f"({_t(lang, 'total')} {data['max_bid_total']} {cur})")
+    if data.get("computed") and data.get("break_even_slot_quoted") is not None:
+        lines.append(f"{_t(lang, 'break_even')}: {data['break_even_slot_quoted']} {quoted_unit} "
+                     f"({_t(lang, 'total')} {data['break_even_slot_total']} {cur})")
+    if data.get("computed"):
         if data.get("level") is not None:
             lines.append(f"{_t(lang, 'level')}: {data['level']} {quoted_unit}; "
                          f"{_t(lang, 'headroom')}: {data['headroom']} {quoted_unit}")
@@ -2037,7 +2053,7 @@ def report(session, caller, case_id: str, *, lang: str, now: datetime | None = N
     if data.get("timing"):
         sections.append({
             "key": "timing", "heading": _t(lang, "timing"), "lines": [],
-            "columns": [_t(lang, "col.offset"), _t(lang, "max_bid"), _t(lang, "col.desk"),
+            "columns": [_t(lang, "col.offset"), reference, _t(lang, "col.desk"),
                         _t(lang, "col.owner")],
             "rows": [[str(r["offset"]), d(r["max_bid"]), d(r["desk"]), d(r["owner"])]
                      for r in data["timing"]["rows"]],
@@ -2066,7 +2082,7 @@ def report(session, caller, case_id: str, *, lang: str, now: datetime | None = N
     sections.append({
         "key": "snapshots", "heading": _t(lang, "snapshots"), "lines": [],
         "columns": [_t(lang, "col.saved"), _t(lang, "col.by"), _t(lang, "col.state"),
-                    _t(lang, "max_bid"), _t(lang, "level"), _t(lang, "headroom")],
+                    reference, _t(lang, "level"), _t(lang, "headroom")],
         "rows": [[snap["saved_at_utc"][:16], snap["saved_by"], snap["state"],
                   d(snap["max_bid_quoted"]), d(snap["level"]), d(snap["headroom"])]
                  for snap in saved],
@@ -2220,7 +2236,7 @@ def owner_statement(session, caller, case_id: str, *, lang: str, now: datetime |
 
     What the owner nets from the slot: hub proceeds, each cost the owner carries, the slot
     price and the desk's remuneration, at the auction level when one is entered (else at the
-    maximum bid). A document for the desk to check and send itself: nothing is transmitted,
+    reference slot price). A document for the desk to check and send itself: nothing is transmitted,
     invoiced or booked here.
     """
 
@@ -2242,7 +2258,9 @@ def owner_statement(session, caller, case_id: str, *, lang: str, now: datetime |
                                     + ", ".join(data.get("missing", [])), status=409)
     cur = data["currency"]
     at = {"level": ("at the auction level", "按竞拍当前价位"),
-          "max_bid": ("at the maximum bid", "按最高出价"),
+          "max_bid": (("at the slot price limit under the contract", "按合同约定的档期价格上限")
+                      if (contract.get("bid_limit") or {}).get("measured_against") == "owner"
+                      else ("at the price at target margin", "按目标利润下的价位")),
           "before_slot": ("before the slot price", "未计档期价格")}[account["at"]]
     heading = "业主结算单" if zh else "Owner statement"
     rows = [[line["label"], Decimal(line["amount"]), line["kind"]]

@@ -10,7 +10,7 @@ note; nothing is booked, bid or ordered from it (AGENTS.md rule 8).
 ``regas_auction_snapshots``: what the answer was when a trader acted on it: the inputs, every
 price with its time and source, the result, and the valuation snapshot the prices were read
 through (``valuation_snapshots``), so the desk and the remote risk function can see after the
-window closes what the limit was at each point and why. Snapshots are never changed.
+window closes what the reference prices were at each point and why. Snapshots are never changed.
 """
 
 from __future__ import annotations

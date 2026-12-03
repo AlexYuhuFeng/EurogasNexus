@@ -1,4 +1,4 @@
-"""The most a desk can bid for a regas slot, and what drives it (the regas auction desk).
+"""Reference slot prices for a regas auction, and what drives them (the regas auction desk).
 
 The desk acts as a regasification agent: a terminal auctions a slot, a cargo owner offers a
 cargo for it (fixed price or a formula on a hub index, valid for the auction window), and the
@@ -11,9 +11,14 @@ desk nets back. Energy and money are carried as exact totals and divided at the 
     revenue   = sum_d q_d x P_d                                  P_d: the price for that day
     cargo     = E_unl x cargo price per MWh (hub currency)       fixed, or slope x index + const
     costs     = sum of the cost lines                            regas fee, berthing, entry ...
-    max bid   = revenue - costs - cargo                          a total for the slot
-    quoted    = max bid / E_unl (per MWh) or max bid (per slot), as the auction quotes
+    price at target margin = revenue - costs - cargo             a total for the slot (the
+                                                                 desk's margin is a cost line)
+    quoted    = that total / E_unl (per MWh) or the total (per slot), as the auction quotes
     headroom  = quoted - current auction level
+    break-even slot price = the same with the desk's margin line added back (zero margin)
+
+Both are references for the trader's own decision, never an instruction (the code keeps the
+field name ``max_bid`` for the first, which other readers use).
 
 Cost lines by basis: ``per_slot`` (a total), ``per_mwh_unloaded`` (x E_unl), ``per_mwh_sent_out``
 (x E_out), ``percent_of_energy`` (reduces E_out; its money effect is ``gross - revenue``),
@@ -31,7 +36,8 @@ hedge that locks the margin sells (or buys) exactly that, by hub and delivery mo
 
 Pure, Decimal, deterministic: no I/O and no clock.
 
-LNG 再气化档期竞拍：按枢纽远期价格的送出收入减去全部成本与船货价格，得出档期最高出价。
+LNG 再气化档期竞拍：按枢纽远期价格的送出收入减去全部成本与船货价格，
+得出目标利润下的价位与盈亏平衡价位（供交易员参考）。
 """
 
 from __future__ import annotations
@@ -75,8 +81,9 @@ QUOTATIONS = ("per_mwh", "per_slot")
 OFFER_KINDS = ("fixed", "formula", "none")
 PRICING = ("send_out_days", "month")
 PRICE_UNITS = ("EUR/MWh", "GBP/MWh", "USD/MWh", "USD/MMBtu", "GBp/th")
-#: A hub price whose move changes the max bid by less than this share of the energy sent out
-#: does not decide the bid (a formula cargo on the same hub): no break-even price is given.
+#: A hub price whose move changes the price at target margin by less than this share of the
+#: energy sent out does not decide the bid (a formula cargo on the same hub): no break-even
+#: price is given.
 BREAK_EVEN_MIN_SHARE = Decimal("0.05")
 STATES = ("missing_inputs", "illustration", "no_level", "room", "at_limit", "stop",
           "bid_limit_undefined", "bid_limit_unbound")
@@ -527,6 +534,23 @@ def _core(case: SlotCase, market: Market) -> _Core:
     return core
 
 
+#: The cost line that holds the desk's own margin in a first-version case (regas_auction.toml).
+DESK_MARGIN_KEY = "margin"
+
+
+def break_even_slot(case: SlotCase, core: _Core) -> Decimal | None:
+    """The break-even slot price: the slot price at which the desk nets zero, its margin line
+    (when the case carries one) added back. None when no slot price brings the desk to zero, or
+    the slot price does not move the desk's account (the owner pays the slot): absent, never
+    invented."""
+
+    if case.settlement is None:
+        margin = sum((amount for key, amount in core.lines if key == DESK_MARGIN_KEY),
+                     Decimal(0))
+        return core.margin_before_slot + margin
+    return case.settlement.break_even(case, core)
+
+
 def _quoted(case: SlotCase, core: _Core) -> Decimal | None:
     if core.max_bid is None:
         return None
@@ -636,7 +660,7 @@ def evaluate(
             waterfall.append(("losses", labels.get("losses", "Losses"), -lost))
         waterfall += [(key, labels[key], -amount) for key, amount in core.lines]
         waterfall += [("cargo", "Cargo under the offer", -core.cargo_cost),
-                      ("max_bid", "Maximum bid for the slot", core.max_bid)]
+                      ("max_bid", "Price at target margin", core.max_bid)]
 
     steps = dict(price_steps or {})
     sens: list[tuple[str, str, Decimal | None, str]] = []
@@ -741,8 +765,21 @@ def serialise(case: SlotCase, answer: Answer) -> dict[str, object]:
     if core is None:
         return out
     per = core.e_unl
+    zero_margin = break_even_slot(case, core) if answer.computed else None
+
+    def quoted_as_auction(value: Decimal | None) -> str | None:
+        if value is None:
+            return None
+        return unit(value / per) if case.quotation == "per_mwh" else money(value)
+
     out.update(
         {
+            # The two reference prices: the slot price at the desk's target margin (``max_bid``,
+            # the field name other readers use, and its alias) and at zero desk margin.
+            "price_at_target_margin_total": money(core.max_bid),
+            "price_at_target_margin_quoted": quoted_as_auction(core.max_bid),
+            "break_even_slot_total": money(zero_margin),
+            "break_even_slot_quoted": quoted_as_auction(zero_margin),
             "max_bid_total": money(core.max_bid),
             "limit_reason": core.limit_reason or None,
             "max_bid_quoted": unit(answer.quoted) if case.quotation == "per_mwh"

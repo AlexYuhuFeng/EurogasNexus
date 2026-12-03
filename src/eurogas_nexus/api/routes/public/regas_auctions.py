@@ -142,9 +142,10 @@ def post_case(body: CaseBody, request: Request) -> dict:
 
 @router.get("/api/desk/regas-auctions/{case_id}")
 def get_case(case_id: str, request: Request) -> dict:
-    """The case and its answer now: the most to bid, headroom, what drives it, the hedges.
+    """The case and its answer now: the reference slot prices (at the desk's target margin and
+    at break-even), headroom, what drives them, the hedges.
 
-    案例及当前结论：最高出价、余量、驱动因素与对冲。
+    案例及当前结论：目标利润下的价位与盈亏平衡价位（参考）、余量、驱动因素与对冲。
     """
 
     from eurogas_nexus.application.caller import caller_of
