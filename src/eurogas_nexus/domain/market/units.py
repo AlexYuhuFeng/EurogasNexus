@@ -135,6 +135,30 @@ def canonical_price_unit(unit: str) -> str:
     raise UnitConversionError(f"unsupported price unit: {unit!r}")
 
 
+def price_unit_key(unit: str | None) -> str:
+    """The spelling two price units are compared by: canonical when the authority knows the
+    unit (``EUR/MWH`` and ``EUR/MWh`` are one unit; ``GBP/th`` and ``GBp/th`` are not), else the
+    unit as written, so a unit it does not know only equals itself."""
+
+    text = (unit or "").strip()
+    try:
+        return canonical_price_unit(text)
+    except UnitConversionError:
+        return text
+
+
+def currency_key(code: str | None) -> str:
+    """The ISO code two currencies are compared by (``eur`` is ``EUR``), else as written."""
+
+    from eurogas_nexus.domain.ontology.currency import currency
+
+    text = (code or "").strip()
+    try:
+        return currency(text).code
+    except CurrencyError:
+        return text
+
+
 def _historical_energy_name(code: str) -> str:
     return "therm" if code == "th" else code
 

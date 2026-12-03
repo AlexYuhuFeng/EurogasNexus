@@ -53,8 +53,8 @@ def test_costs_in_two_currencies_are_not_ranked_against_each_other() -> None:
     assert result.status == "BLOCKED"
     blockers = {item.route_id: item.blockers for item in result.excluded_routes}
     assert blockers == {
-        "gbp": ["RANKING_BASIS_MIXED:cost in GBP GBP/MWh"],
-        "eur": ["RANKING_BASIS_MIXED:cost in EUR EUR/MWh"],
+        "gbp": ["RANKING_BASIS_MIXED:cost in GBP GBP/MWh vs EUR EUR/MWh"],
+        "eur": ["RANKING_BASIS_MIXED:cost in EUR EUR/MWh vs GBP GBP/MWh"],
     }
 
 
@@ -75,3 +75,37 @@ def test_netbacks_rank_first_and_a_mixed_cost_group_does_not_block_them() -> Non
     assert [a.route_id for a in result.allocations] == ["sale"]
     assert result.allocations[0].netback == 29.0
     assert result.status == "SUCCESS"
+
+
+def test_spellings_of_one_unit_are_one_basis() -> None:
+    """EUR/MWh and EUR/MWH (and eur) are one unit: they rank against each other and the
+    cheaper is chosen; neither is excluded as a mixed basis."""
+
+    upper = RouteOptionCandidate(route_id="upper", route_name="upper", manual_cost=1.0,
+                                 cost_currency="eur", cost_unit="EUR/MWH",
+                                 available_capacity_mwh_per_day=100.0)
+    result = _run(_cost("dear", 1.2, "EUR"), upper)
+    assert [a.route_id for a in result.allocations] == ["upper"]
+    assert {i.route_id: i.blockers for i in result.excluded_routes} == {
+        "dear": ["ECONOMICALLY_INFERIOR_TO_SELECTED_OPTIONS"]}
+    sale = dict(sale_price=30.0, price_currency="EUR")
+    a = _cost("a", 1.0, "EUR", 50.0, price_unit="EUR/MWH", **sale)
+    b = _cost("b", 2.0, "EUR", 50.0, price_unit="EUR/MWh", **sale)
+    netbacks = _run(a, b, quantity=100.0)
+    assert [(x.route_id, x.netback) for x in netbacks.allocations] == [("a", 29.0), ("b", 28.0)]
+    assert netbacks.excluded_routes == []
+
+
+def test_different_units_are_still_refused_naming_both() -> None:
+    """GBP/MWh and GBp/MWh (pence) differ only in case and are a hundredfold apart."""
+
+    pence = RouteOptionCandidate(route_id="pence", route_name="pence", manual_cost=90.0,
+                                 cost_currency="GBP", cost_unit="GBp/MWh",
+                                 available_capacity_mwh_per_day=50.0)
+    result = _run(_cost("pounds", 1.0, "GBP", 50.0), pence, quantity=100.0)
+    assert result.allocations == []
+    blockers = {item.route_id: item.blockers for item in result.excluded_routes}
+    assert blockers == {
+        "pounds": ["RANKING_BASIS_MIXED:cost in GBP GBP/MWh vs GBP GBp/MWh"],
+        "pence": ["RANKING_BASIS_MIXED:cost in GBP GBp/MWh vs GBP GBP/MWh"],
+    }
