@@ -145,6 +145,9 @@ ROUTE_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     # SCHED-1: the gas day's reconciliation of trades, confirmations and nominations, a read
     # of the caller's own books (portfolio.read held in the handler); nothing is sent.
     ("/api/desk/gas-day/{gas_day}/reconciliation", Permission.READ),
+    # Operations: every flow per hub and gas day with its recorded status, a read of the
+    # caller's own books (portfolio.read held in the handler); nothing is sent.
+    ("/api/desk/operations/timeline", Permission.READ),
     # Deal capture: reads of the caller's own books (portfolio.read in the handler; the risk
     # pack also risk.limits.read). The end-of-day check reads an uploaded ETRM export and
     # stores nothing. Writes are declared per method below.
