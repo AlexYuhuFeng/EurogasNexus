@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { InspectorPanel } from "@/components/InspectorPanel";
 import { RestrictedSurface } from "@/components/RestrictedSurface";
@@ -55,7 +55,9 @@ import { useDeskSelection } from "@/stores/deskSelection";
 import { useTimePreferenceStore } from "@/stores/timePreference";
 import { invalidateReads, setReadCacheScope, useCachedRead } from "@/app/data/readCache";
 import { CARGO_BOARD_KEY, readCargoBoard } from "@/app/hooks/useCargoBoard";
-import { onApiWrite } from "@/api/client";
+import { api as apiClient, onApiWrite } from "@/api/client";
+import { boardContracts, gasDayOf } from "@/app/model/traderBoardModel";
+import { counterpartyOptions } from "@/app/model/recordOptions";
 
 import { scrollMemoryKey, useScrollMemory } from "@/app/shell/useScrollMemory";
 import { navigationKeyFor, useNavigationKeyStore } from "@/app/shell/navigationKey";
@@ -337,6 +339,12 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
   const [cargoesWanted, setCargoesWanted] = useState(false);
   const canReadBook = Array.isArray(currentUser?.permissions) && currentUser.permissions.includes("portfolio.read");
   const paletteCargoes = useCachedRead(cargoesWanted && canReadBook ? CARGO_BOARD_KEY : null, readCargoBoard);
+  // Contracts and counterparties (B10): the board's twelve contracts, and the credit lines'
+  // counterparties for a role that may read limits (the same cached read Limits makes).
+  const paletteContracts = useMemo(() => boardContracts(gasDayOf(Date.now())), []);
+  const canReadLimits = Array.isArray(currentUser?.permissions) && currentUser.permissions.includes("risk.limits.read");
+  const paletteCredit = useCachedRead(cargoesWanted && canReadLimits ? "/portfolio/credit-exposure" : null, () => apiClient.creditExposure());
+  const paletteCounterparties = useMemo(() => counterpartyOptions(paletteCredit.data?.data.rows ?? []).map((item) => item.label), [paletteCredit.data]);
   const palette = useCommandPalette({
     // AI off (small-desk 3.6): the palette offers no AI command at all.
     includeAiActions: aiAvailabilityOf(currentUser).available,
@@ -350,6 +358,8 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
     labels: (command: PaletteCommand) => paletteLabel(command, t),
     glossaryTerms: api.glossaryTerms,
     cargoes: paletteCargoes.data ?? undefined,
+    contracts: paletteContracts,
+    counterparties: paletteCounterparties,
     aliases: paletteAliases,
     visible: paletteVisible,
     onNavigate: (command: PaletteCommand) => {
@@ -365,6 +375,14 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
           // An administration or research sub-view: write it and let a mounted page follow.
           const url = new URL(window.location.href);
           url.search = viewToSearch(url.search, page, view);
+          window.history.replaceState(window.history.state, "", url);
+          window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+        }
+        if (command.target.contract || command.target.counterparty) {
+          // The board opens the contract's drawer, Limits the counterparty (their URL parameters).
+          const url = new URL(window.location.href);
+          if (command.target.contract) url.searchParams.set("contract", command.target.contract);
+          if (command.target.counterparty) url.searchParams.set("counterparty", command.target.counterparty);
           window.history.replaceState(window.history.state, "", url);
           window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
         }

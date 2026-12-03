@@ -537,6 +537,19 @@
     line-height: var(--ds-line-sm);
   }
 
+  /* "Read-only for your role", once at the page's top (review round 3, B12). */
+  .nx-read-only {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0 var(--ds-space-2);
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-sm);
+    white-space: nowrap;
+  }
+
   /* The way back from a parked screen to its area ("← Opportunities"). */
   .nx-back {
     display: inline-flex;

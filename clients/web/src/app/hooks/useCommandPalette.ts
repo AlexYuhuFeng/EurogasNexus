@@ -20,6 +20,8 @@ import {
   buildPaletteCommands,
   filterPaletteCommands,
   cargoCommands,
+  contractCommands,
+  counterpartyCommands,
   glossaryCommands,
   hubCommands,
   orderPaletteResults,
@@ -76,6 +78,10 @@ export interface CommandPaletteOptions {
   glossaryTerms?: ReadonlyArray<{ term: string; aliases?: readonly string[] }>;
   /** The book's cargoes the palette can find by id, vessel or IMO (QA-L-05). */
   cargoes?: readonly PaletteCargo[];
+  /** The board's contracts ("Jan-27"), found by label or "TTF Jan-27" (B10). */
+  contracts?: ReadonlyArray<{ key: string; label: string }>;
+  /** Counterparties with a credit line, found by name (B10). */
+  counterparties?: readonly string[];
   onNavigate: (command: PaletteCommand) => void;
   onInspect: (kind: InspectorSubjectKind, ref: string) => void;
   onUtility: (utility: NonNullable<PaletteCommand["target"]["utility"]>) => void;
@@ -125,12 +131,16 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
       ...cargoCommands(options.cargoes ?? []).filter((command) => (visible ? visible(command) : true)),
       // Hubs by code: "NBP" offers NBP · Prices (found only, where the Prices task is offered).
       ...hubCommands(HUBS).filter((command) => (visible ? visible(command) : true)),
+      ...contractCommands(options.contracts ?? [], HUBS).filter((command) => (visible ? visible(command) : true)),
+      ...counterpartyCommands(options.counterparties ?? []).filter((command) => (visible ? visible(command) : true)),
     ],
     [
       offersAiCommands,
       visible,
       options.glossaryTerms,
       options.cargoes,
+      options.contracts,
+      options.counterparties,
       options.activeWorkspace,
       options.context.routeId,
       options.context.resourceId,

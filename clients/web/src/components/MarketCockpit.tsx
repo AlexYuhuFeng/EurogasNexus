@@ -1,7 +1,9 @@
+import { readOnlyForRole } from "@/stores/workspaceReadScope";
+import { useApiStore } from "@/stores/api";
 import { lazy, Suspense, useEffect } from "react";
 import { openDeskBrief } from "@/components/DeskBriefDialog";
 import { useNow } from "@/app/data/connection";
-import { Skeleton, WorkspaceHeader } from "@/components/ui";
+import { Button, Skeleton, WorkspaceHeader } from "@/components/ui";
 import { DESK_NETWORK_KEPT } from "@/components/DeskNetworkTask";
 import { KeptSlot } from "@/app/data/keepAlive";
 import { warmMapAssets } from "@/app/mapAssetWarmup";
@@ -145,6 +147,7 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
   return (
     <div className="market-cockpit">
       <WorkspaceHeader
+        readOnlyNote={readOnlyForRole(useApiStore.getState().currentUser) ? t("role.read_only") : null}
         title={mode.parked?.title ?? mode.title ?? t("nav.area.opportunities")}
         taskLabel={t(`market.task.${task}`)}
         back={mode.parked?.back ?? null}
@@ -163,6 +166,12 @@ export function MarketCockpit({ controller }: { controller: AppController }) {
           the cockpit and this element. */}
       <div id="market-cockpit-panel" className="market-cockpit-panel">
         {task === "overview" && <FirstUseHints hints={FIRST_USE_HINTS["desk.today"]} />}
+        {/* Operations' on-demand screens have no tab: a link reaches them from the gas day (B10). */}
+        {task === "overview" && (
+          <nav className="ops-more-links" aria-label={t("ops.more_links")}>
+            <Button size="sm" variant="quiet" data-ops-link="cargoes" onClick={() => openTask("cargoes")}>{t("nav.area.operations.cargoes")} →</Button>
+          </nav>
+        )}
         {/* Desk → Board has no context strip: it shows the desk's five hubs for today, on one
             screen, and every figure carries its own time (SMALL_DESK_PLAN step 4). */}
         {task !== "board" && task !== "netback" && task !== "auctions" && <MarketContextStrip

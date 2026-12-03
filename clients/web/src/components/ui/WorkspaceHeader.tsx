@@ -36,6 +36,11 @@ interface WorkspaceHeaderProps<T extends string> {
   back?: { label: string; onBack: () => void } | null;
   /** The purpose on the title's line (the design's page head: "Opportunities  Everything …"). */
   inlinePurpose?: boolean;
+  /**
+   * "Read-only for your role", said once at the top of the page for a role the server lets read
+   * but not write here (review round 3, B12); null for a role that writes.
+   */
+  readOnlyNote?: string | null;
 }
 
 export function WorkspaceHeader<T extends string>({
@@ -53,6 +58,7 @@ export function WorkspaceHeader<T extends string>({
   onActivate,
   back = null,
   inlinePurpose = false,
+  readOnlyNote = null,
 }: WorkspaceHeaderProps<T>) {
   // One tab is no choice: an area with a single screen shows no tab row (at most two levels).
   const showTabs = !back && tabs.length > 1;
@@ -100,6 +106,7 @@ export function WorkspaceHeader<T extends string>({
         <span className="eyebrow visually-hidden">{taskLabel}</span>
         {heading}
         {inlinePurpose && purpose ? <p className="nx-page-purpose">{purpose}</p> : null}
+        {readOnlyNote ? <span className="nx-read-only" data-read-only-role="">{readOnlyNote}</span> : null}
       </div>
       {showTabs ? (
         <div className="workspace-page-header-actions">

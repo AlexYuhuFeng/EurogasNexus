@@ -151,6 +151,8 @@ export interface DueLine {
   where: DueWhere;
   /** Past: it happened (an outage, a breach); else it is due. */
   happened: boolean;
+  /** It was due and its time has gone by (review round 3, B3): its own group, dropped later. */
+  passed?: boolean;
   /** The zone it is dated in: UK time for GB items, else CET/CEST. */
   timeZone: string;
   simulated: boolean;
@@ -173,6 +175,9 @@ const NEED_WHERE: Readonly<Record<TodayNeedsMeItemDTO["kind"], DueWhere | null>>
  * the opportunities, which are the list) and the outages of the last day that touch the book.
  * Soonest due first, then the latest that happened.
  */
+/** How long a passed item stays in its "passed" group before it drops (review round 3, B3). */
+export const PASSED_KEEP_MS = 2 * 3_600_000;
+
 export function dueElsewhere(needs: readonly TodayNeedsMeItemDTO[], events: readonly BoardEvent[], nowMs: number, limit = 6): DueLine[] {
   const lines: DueLine[] = [];
   const seenOutages = new Set<string>();
@@ -200,9 +205,16 @@ export function dueElsewhere(needs: readonly TodayNeedsMeItemDTO[], events: read
     if (seenOutages.has(event.key.replace(/^outage:/, ""))) continue;
     lines.push({ key: event.key, atMs: at, text: event.what, where: "map", happened: true, timeZone: deskTimeZone(event.hubs), simulated: event.simulated, event });
   }
-  const due = lines.filter((line) => !line.happened).sort((a, b) => (a.atMs ?? Infinity) - (b.atMs ?? Infinity));
-  const happened = lines.filter((line) => line.happened).sort((a, b) => (b.atMs ?? 0) - (a.atMs ?? 0));
-  return [...due, ...happened].slice(0, limit);
+  // Re-evaluated against the clock on every render: a due time gone by moves the line to the
+  // passed group, and a passed line drops after PASSED_KEEP_MS.
+  for (const line of lines) {
+    if (!line.happened && line.atMs !== null && line.atMs <= nowMs) line.passed = true;
+  }
+  const kept = lines.filter((line) => !line.passed || (line.atMs !== null && nowMs - line.atMs <= PASSED_KEEP_MS));
+  const due = kept.filter((line) => !line.happened && !line.passed).sort((a, b) => (a.atMs ?? Infinity) - (b.atMs ?? Infinity));
+  const happened = kept.filter((line) => line.happened).sort((a, b) => (b.atMs ?? 0) - (a.atMs ?? 0));
+  const passed = kept.filter((line) => line.passed).sort((a, b) => (b.atMs ?? 0) - (a.atMs ?? 0));
+  return [...due, ...happened, ...passed].slice(0, limit);
 }
 
 /* ------------------------------------------------------------------ deadlines */
@@ -214,7 +226,12 @@ export interface DeadlineLine {
   kind: "auction" | "opportunity" | "calendar";
   /** The zone it is dated in (every deadline shows its zone). */
   timeZone: string;
+  /** Its time has gone by: shown in the "passed" group until it drops (review round 3, B3). */
+  passed?: boolean;
 }
+
+/** A passed deadline stays this long in its group, then drops. */
+export const PASSED_DEADLINE_KEEP_MS = 3_600_000;
 
 /**
  * Dated lines from now on: the open cases' closes, the engine's deadlines, and the publication
@@ -242,14 +259,17 @@ export function deadlineLines(
   const listedCases = new Set(out.filter((line) => line.kind === "auction").map((line) => line.key.replace(/^regas:/, "")));
   for (const event of calendar) {
     const at = parseMs(event.at);
-    if (at === null || at < nowMs - 3_600_000) continue;
+    if (at === null || at < nowMs - PASSED_DEADLINE_KEEP_MS) continue;
     const closes = /regas_auction_close:([^:]+)$/.exec(event.key);
     if (closes && listedCases.has(closes[1])) continue;
     // The calendar item names no country or zone (the API has no such field): its hubs and the
     // words that name it (venue, publisher, title) decide UK or CET.
     out.push({ key: event.key, atMs: at, text: event.what, kind: "calendar", timeZone: deskTimeZone([...event.hubs, ...(event.zoneWords ?? []), event.what]) });
   }
-  return out.sort((a, b) => a.atMs - b.atMs).slice(0, limit);
+  for (const line of out) if (line.atMs <= nowMs) line.passed = true;
+  const coming = out.filter((line) => !line.passed).sort((a, b) => a.atMs - b.atMs);
+  const passed = out.filter((line) => line.passed).sort((a, b) => b.atMs - a.atMs);
+  return [...coming, ...passed].slice(0, limit);
 }
 
 /**

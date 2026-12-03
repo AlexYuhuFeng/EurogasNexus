@@ -18,7 +18,7 @@
  * Today read); where none prices a value it says "no source".
  */
 import { useDeskSelection } from "@/stores/deskSelection";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { api, type MarketQuoteDTO, type NormalizedMarketObsDTO, type OpportunityListDTO, type OpportunityRowDTO } from "@/api/client";
 import type { RegasCaseAnswerDTO, RegasCaseDTO, RegasCasesDTO } from "@/api/regasAuction";
@@ -47,6 +47,9 @@ import {
 import { DEFAULT_SELECTION, selectionKey, type BoardSelection } from "@/app/model/traderDetailModel";
 import { boardEvents, calendarEvents } from "@/app/model/traderEventsModel";
 import { dueOf, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
+import { boardExcelTable } from "@/app/model/traderBoardModel";
+import { sourceSystemLabel } from "@/app/model/enumLabels";
+import { deskDatesIn, deskPeriod } from "@/app/time/timeFormat";
 import {
   caseTimeZone,
   chartHeightStep,
@@ -65,7 +68,7 @@ import {
   type ScreenLayout,
 } from "@/app/model/opportunitiesScreenModel";
 import { countdown, deskTimeZone, type CountdownWords } from "@/components/ui/countdownModel";
-import { Button, CopyExcelButton, Drawer, NoSource, Skeleton, StatusBadge, ValueMark, useCountdownWords } from "@/components/ui";
+import { Button, CopyExcelButton, Drawer, NoSource, Segmented, Skeleton, StatusBadge, ValueMark, useCountdownWords } from "@/components/ui";
 import { SimulatedScope, simulatedScopeOf, useSimulatedPills } from "@/components/ui/SimulatedScope";
 import { TraderDetail } from "@/components/TraderDetail";
 import { useFitHeight } from "@/components/TraderScreen";
@@ -171,6 +174,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
   const words = useCountdownWords();
   const [selection, setSelection] = useState<BoardSelection>(DEFAULT_SELECTION);
   const [drawer, setDrawer] = useState<DrawerState>(null);
+  const [spreadTenor, setSpreadTenor] = useState<"da" | "ma">("da");
   const chosen = selectionKey(selection);
   const gasDay = gasDayOf(nowMs);
   const contracts = useMemo(() => boardContracts(gasDay), [gasDay]);
@@ -261,6 +265,23 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
     else if (next.kind === "spread") setDrawer({ kind: "spread", selection: next });
     else setDrawer({ kind: "fundamental", selection: next });
   };
+  // Ctrl K "Jan-27" / "TTF Jan-27" (B10): the palette writes `contract=M1:TTF`; the board opens
+  // that contract's drawer and drops the parameter.
+  useEffect(() => {
+    const follow = () => {
+      const url = new URL(window.location.href);
+      const wanted = url.searchParams.get("contract");
+      if (!wanted) return;
+      const [key, hub = "TTF"] = wanted.split(":");
+      url.searchParams.delete("contract");
+      window.history.replaceState(window.history.state, "", url);
+      if (contracts.some((item) => item.key === key) && HUBS.includes(hub)) choose({ kind: "price", contract: key, hub });
+    };
+    follow();
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `choose` is recreated each render
+  }, [contracts]);
   const chosenContract = selection.kind === "price" ? contracts.find((item) => item.key === selection.contract) ?? null : contracts.find((item) => item.key === "M1") ?? null;
   const retry = () => {
     spreads.refresh();
@@ -268,8 +289,10 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
     regas.refresh();
   };
 
-  const detail = (sel: BoardSelection, height: number) => (
+  const detail = (sel: BoardSelection, height: number, frontWhenEmpty = false) => (
     <TraderDetail
+      frontWhenEmpty={frontWhenEmpty}
+      gcv={gcv}
       selection={sel}
       contracts={contracts}
       quotes={quotes}
@@ -299,16 +322,16 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
             t={t}
             tableId="desk-board"
             disabled={priced === 0}
-            getTable={() => ({
-              headers: [t("board.contract"), ...HUBS.flatMap((hub) => [`${hub} ${t("board.bid")} (${hubPriceUnit(hub)})`, `${hub} ${t("board.offer")} (${hubPriceUnit(hub)})`, `${hub} ${t("board.last")} (${hubPriceUnit(hub)})`, `${hub} ${t("board.chg")}`])],
-              rows: contracts.map((contract) => [
-                contract.label,
-                ...HUBS.flatMap((hub) => {
-                  const cell = cells[contract.key]?.[hub];
-                  if (!cell || cell.status === "no_source" || cell.status === "unit") return [null, null, null, null];
-                  return [cell.bid, cell.offer, cell.last, cell.change];
-                }),
-              ]),
+            getTable={() => boardExcelTable(contracts, cells, HUBS, {
+              title: t("board.prices_title"),
+              source: scope === "none" ? t("excel.source_live", { source: boardSourceName(cells) }) : t("excel.source_simulated"),
+              time: format(new Date().toISOString(), { date: "always" })?.text ?? new Date().toISOString(),
+              units: t("excel.units"),
+              contract: t("board.contract"),
+              bid: t("board.bid"),
+              offer: t("board.offer"),
+              last: t("board.last"),
+              chg: t("board.chg"),
             })}
           />
         </span>
@@ -323,6 +346,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
             <PriceBoard contracts={contracts} cells={cells} t={t} formatTime={formatTime} compact={compact} onSelect={choose} selected={chosen} loading={quotesLoading} withLast={layout !== "desk"} />
           </SimulatedScope>
         )}
+      </div>
+      {/* The selected contract's net sits under the board, outside its scroll, so no layout
+          clips it (B4: missing at 1440, cut at 1920 Comfortable). */}
         {canSeeBook ? (
           <PositionLine
             contract={chosenContract}
@@ -335,7 +361,6 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
             short={layout === "tablet"}
           />
         ) : null}
-      </div>
       <footer className="nx-pf">
         <span>{state === "stale" ? t("opp.prices.stale_foot") : priced === 0 ? t("board.foot_no_entitlement") : t("opp.prices.foot")}</span>
         <span>{t("opp.prices.hint")}</span>
@@ -370,6 +395,12 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       <header className="nx-ph">
         <h2 id="opp-spreads-title">{t("board.spreads_title")}</h2>
         <span className="nx-meta">{t("opp.spreads.meta")}</span>
+        {/* 1440 shows one tenor at a time; the front month's net is a click away (B4). */}
+        {layout === "desk" ? (
+          <span className="nx-ph-actions">
+            <Segmented label={t("opp.spreads.tenor")} value={spreadTenor} onChange={setSpreadTenor} options={[{ value: "da", label: t("board.spread.da") }, { value: "ma", label: t("board.spread.ma") }]} />
+          </span>
+        ) : null}
       </header>
       <div className="nx-pb">
         {spreads.loading && !spreads.data ? (
@@ -378,7 +409,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
           <ErrLine text={t("opp.error.spreads")} t={t} onRetry={spreads.refresh} />
         ) : (
           <SimulatedScope scope={spreadScope} notice={t("board.all_simulated")}>
-            <Spreads rows={spreadRows} time={time} t={t} compact={compact} onSelect={choose} selected={chosen} dayAheadOnly={layout === "desk"} timeUnitsInCaption />
+            <Spreads rows={spreadRows} time={time} t={t} compact={compact} onSelect={choose} selected={chosen} dayAheadOnly={layout === "desk"} tenor={spreadTenor} timeUnitsInCaption />
           </SimulatedScope>
         )}
       </div>
@@ -390,7 +421,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
       <header className="nx-ph">
         <h2 id="opp-chart-title" className="ds-visually-hidden">{t("board.detail.title")}</h2>
       </header>
-      <div className="nx-pb opp-chart-body" ref={chartBody}>{detail(selection, chartHeight)}</div>
+      <div className="nx-pb opp-chart-body" ref={chartBody}>{detail(selection, chartHeight, true)}</div>
       <footer className="nx-pf"><span>{t("opp.chart.foot")}</span></footer>
     </section>
   );
@@ -445,16 +476,19 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
           <>
             {calendar.error && !calendar.data ? <p className="nx-quiet" role="status">{t("opp.error.deadlines_partial")}</p> : null}
             <ul className="opp-deadline-list">
-              {deadlines.map((line) => {
+              {deadlines.map((line, index) => {
                 const figure = countdown(line.atMs, nowMs, line.timeZone, words);
+                // Passed lines are their own group under the coming ones, then drop (B3).
+                const firstPassed = line.passed && !deadlines[index - 1]?.passed;
                 return (
-                  <li key={line.key} data-deadline-kind={line.kind}>
+                  <li key={line.key} data-deadline-kind={line.kind} data-passed={line.passed ? "true" : undefined}>
+                    {firstPassed ? <span className="opp-group-head">{t("opp.group.passed")}</span> : null}
                     {/* Time and zone, then how long from now, so a mixed UK/CET list reads in order. */}
                     <span className="opp-deadline-at">
                       {figure?.at ?? ""}
-                      {figure?.left ? <span className={`opp-deadline-in nx-cd-${figure.tone}`}> · {words.inTime(figure.left)}</span> : null}
+                      {figure?.left && !line.passed ? <span className={`opp-deadline-in nx-cd-${figure.tone}`}> · {words.inTime(figure.left)}</span> : null}
                     </span>
-                    <span className="opp-deadline-text" title={line.text}>{line.text}</span>
+                    <span className="opp-deadline-text" title={deskDatesIn(line.text)}>{deskDatesIn(line.text)}</span>
                   </li>
                 );
               })}
@@ -516,11 +550,11 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
         onClose={() => setDrawer(null)}
         testId="opp-drawer-contract"
         actions={<Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "prices" })}>{t("opp.drawer.open_prices")}</Button>}
-        footer={<><Button size="sm" disabled title={t("opp.drawer.order_note")}>{t("opp.drawer.prepare_order")}</Button><span>{t("opp.drawer.order_note")}</span><span>{t("opp.drawer.keys")}</span></>}
+        footer={<><Button size="sm" disabled title={t("opp.drawer.no_execution_tool")} aria-describedby="opp-order-why">{t("opp.drawer.prepare_order")}</Button><span id="opp-order-why" data-order-why="">{t("opp.drawer.no_execution_tool")}</span><span>{t("opp.drawer.order_note")}</span><span>{t("opp.drawer.keys")}</span></>}
       >
         {drawer?.kind === "contract" ? (
           <>
-            <ContractFigures selection={drawer.selection} cells={cells} contracts={contracts} t={t} formatTime={formatTime} />
+            <ContractFigures selection={drawer.selection} cells={cells} contracts={contracts} t={t} formatTime={formatTime} loading={quotesLoading && !quotes.length} />
             {detail(drawer.selection, 260)}
             {canSeeBook && drawer.selection.kind === "price" ? (
               <ContractPosition
@@ -681,10 +715,12 @@ function PositionLine({ contract, position, loading, failed, t, onOpenBook, onOp
   );
 }
 
-function ContractFigures({ selection, cells, contracts, t, formatTime }: { selection: BoardSelection; cells: Record<string, Record<string, BoardCell>>; contracts: readonly BoardContract[]; t: Translate; formatTime: (iso: string | null) => string }) {
+function ContractFigures({ selection, cells, contracts, t, formatTime, loading = false }: { selection: BoardSelection; cells: Record<string, Record<string, BoardCell>>; contracts: readonly BoardContract[]; t: Translate; formatTime: (iso: string | null) => string; loading?: boolean }) {
   if (selection.kind !== "price") return null;
   const cell = cells[selection.contract]?.[selection.hub];
   const label = contracts.find((item) => item.key === selection.contract)?.label ?? selection.contract;
+  // Before the quotes answer the drawer says it is reading, never "no source" (B7).
+  if (loading && (!cell || cell.status !== "priced")) return <p className="nx-quiet" data-contract-figures="reading">{t("board.reading")}</p>;
   if (!cell || cell.status !== "priced") {
     return <p className="nx-quiet" data-contract-figures="none"><NoSource /> {t("board.no_source_long", { hub: selection.hub, contract: label })}</p>;
   }
@@ -773,16 +809,23 @@ function DueList({ lines, t, nowMs, words, loading, failed, onRetry, onOpen }: {
     <>
       {failed ? <p className="nx-quiet" role="status">{t("opp.error.due_partial")}</p> : null}
       <ul className="opp-due-list">
-        {lines.map((line) => {
-          const text = `${line.happened ? "" : `${t("opp.due.due")} · `}${line.text}`;
+        {lines.map((line, index) => {
+          const lead = line.passed ? t("opp.due.was_due") : line.happened ? "" : t("opp.due.due");
+          const text = `${lead ? `${lead} · ` : ""}${deskDatesIn(line.text)}`;
+          const group = line.passed ? "passed" : line.happened ? "happened" : "due";
+          const previous = lines[index - 1];
+          const previousGroup = previous ? (previous.passed ? "passed" : previous.happened ? "happened" : "due") : null;
+          const heads = group !== previousGroup && (previousGroup !== null || group !== "due");
           return (
             // Time, then the text on up to two lines, then where it is worked on under the text:
-            // the link never takes the text's width (review item 2).
-            <li key={line.key} data-due-where={line.where} data-due-happened={line.happened ? "true" : undefined}>
+            // the link never takes the text's width (review item 2). Groups: due, just happened,
+            // passed (review round 3, B3/B15).
+            <li key={line.key} data-due-where={line.where} data-due-happened={line.happened ? "true" : undefined} data-due-group={group} data-group-head={heads ? "true" : undefined}>
+              {heads ? <span className="opp-group-head">{t(`opp.group.${group}`)}</span> : null}
               <span className="opp-due-at">{line.atMs === null ? "" : countdown(line.atMs, nowMs, line.timeZone, words)?.at ?? ""}</span>
               <span className="opp-due-text" title={text}>
-                {line.happened ? null : <span className="nx-quiet">{t("opp.due.due")} · </span>}
-                {line.text}
+                {lead ? <span className="nx-quiet">{lead} · </span> : null}
+                {deskDatesIn(line.text)}
                 {line.simulated ? <SimTag t={t} /> : null}
               </span>
               <button type="button" className="nx-link opp-due-go" onClick={() => onOpen(line)}>{t(`opp.due.where.${line.where}`)}</button>
@@ -806,6 +849,56 @@ function SimTag({ t }: { t: Translate }) {
 
 /* ------------------------------------------------------------------ the list */
 
+/**
+ * The ranked list ends on a row boundary (review round 3, B4): its scroll box is cut to the last
+ * row that fits whole, and the count of rows below it is returned for an "N more" cue. Measured
+ * from the panel body (whose size does not depend on the cut), so it cannot feed back.
+ */
+function useRowBoundary(total: number, off: boolean): [RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [below, setBelow] = useState(0);
+  useLayoutEffect(() => {
+    const rows = ref.current;
+    const body = rows?.parentElement;
+    if (!rows || !body || off) return undefined;
+    const measure = () => {
+      rows.style.maxHeight = "";
+      const cue = body.querySelector<HTMLElement>(".opp-rows-more");
+      const limit = body.getBoundingClientRect().bottom - (cue?.offsetHeight ?? 0);
+      const top = rows.getBoundingClientRect().top;
+      const items = [...rows.querySelectorAll<HTMLElement>(".opp-row-item")];
+      let fitBottom = top;
+      let hidden = 0;
+      for (const item of items) {
+        const box = item.getBoundingClientRect();
+        if (box.bottom <= limit + 0.5) fitBottom = box.bottom;
+        else hidden += 1;
+      }
+      if (hidden > 0 && fitBottom > top) rows.style.maxHeight = `${Math.floor(fitBottom - top)}px`;
+      // Rows below the box's visible end, after a scroll too.
+      const end = rows.getBoundingClientRect().bottom;
+      setBelow(items.filter((item) => item.getBoundingClientRect().bottom > end + 0.5).length);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
+    observer?.observe(body);
+    // A row that grows as its figures arrive moves the boundary too.
+    const list = rows.querySelector(".opp-rows-list");
+    if (list) observer?.observe(list);
+    const onScroll = () => {
+      const end = rows.getBoundingClientRect().bottom;
+      setBelow([...rows.querySelectorAll<HTMLElement>(".opp-row-item")].filter((item) => item.getBoundingClientRect().bottom > end + 0.5).length);
+    };
+    rows.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer?.disconnect();
+      rows.removeEventListener("scroll", onScroll);
+      rows.style.maxHeight = "";
+    };
+  }, [total, off]);
+  return [ref, below];
+}
+
 function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, partial, readOnly, twoLine, administers, onOpen, onRetry, evaluatedAt, formatTime, words }: {
   items: readonly OppItem[];
   state: string;
@@ -826,6 +919,7 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
   words: CountdownWords;
 }) {
   const total = items.length;
+  const [rowsRef, below] = useRowBoundary(total, twoLine);
   return (
     <section className="nx-pnl opp-list" aria-labelledby="opp-list-title" data-opp-panel="opportunities" data-state={state}>
       <header className="nx-ph">
@@ -849,7 +943,8 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
             {total === 0 ? (
               partial ? null : <OppEmpty t={t} administers={administers} onOpen={onOpen} />
             ) : (
-              <div className={twoLine ? "opp-rows opp-rows-phone" : "opp-rows"} data-opp-rows={total}>
+              <>
+              <div ref={rowsRef} className={twoLine ? "opp-rows opp-rows-phone" : "opp-rows"} data-opp-rows={total}>
                 {!twoLine ? (
                   <div className="opp-row opp-row-head" aria-hidden="true">
                     <span>{t("opp.list.col.what")}</span>
@@ -871,6 +966,13 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
                   ))}
                 </ul>
               </div>
+              {/* The list ends on a row boundary; what is below says how many (B4). */}
+              {!twoLine ? (
+                <button type="button" className="nx-link opp-rows-more" data-opp-more={below} aria-hidden={below === 0 ? "true" : undefined} tabIndex={below === 0 ? -1 : 0} style={below === 0 ? { visibility: "hidden" } : undefined} onClick={() => rowsRef.current?.scrollBy({ top: rowsRef.current.clientHeight, behavior: "smooth" })}>
+                  {t("opp.list.more", { count: below })} ↓
+                </button>
+              ) : null}
+              </>
             )}
           </>
         )}
@@ -920,12 +1022,18 @@ function OppEmpty({ t, administers, onOpen }: { t: Translate; administers: boole
  * has passed) and one secondary line. Every time shows its zone (amendment 2).
  */
 /** A period such as "Sum-27/Win-27" breaks only after the slash, never at a contract's hyphen. */
+/** The board's sources by name, for the copy's header line. */
+function boardSourceName(cells: Record<string, Record<string, BoardCell>>): string {
+  const names = new Set<string>();
+  for (const row of Object.values(cells)) for (const cell of Object.values(row)) if (cell.status === "priced" && cell.source) names.add(sourceSystemLabel(cell.source));
+  return [...names].join(", ") || "–";
+}
+
 function periodText(period: string | null | undefined) {
   if (!period) return "–";
-  const parts = period.split("/");
-  return parts.map((part, index) => (
-    <span key={index} className="opp-nobreak">{part}{index < parts.length - 1 ? "/" : ""}{index < parts.length - 1 ? <wbr /> : null}</span>
-  ));
+  const text = deskPeriod(period);
+  // A pair is one unbroken unit (B4): never "Sum-27/" over "Win-27".
+  return text.includes("/") ? <span className="opp-nobreak opp-period-pair">{text}</span> : <span className="opp-nobreak">{text}</span>;
 }
 
 function DeadlineCell({ iso, nowMs, sub, timeZone, words, title }: { iso: string | null; nowMs: number; sub?: string; timeZone?: string; words: CountdownWords; title?: string }) {
@@ -1002,7 +1110,8 @@ function EngineRow({ row, nowMs, t, words, onOpen }: { row: OpportunityRowDTO; n
   const title = rowTitle(row);
   const dueText = dueOf(row, new Date(nowMs));
   const heading = t(title.key, { ...title.values, defaultValue: row.claim });
-  const claim = row.claim_key ? t(`claim.${row.claim_key}`, { ...(row.claim_fields ?? {}), defaultValue: row.claim }) : row.claim;
+  // Desk-form dates in the line (B5): "gas day Fri 4 Dec", "Dec-26", "3 Dec, 3 days".
+  const claim = deskDatesIn(row.claim_key ? t(`claim.${row.claim_key}`, { ...(row.claim_fields ?? {}), defaultValue: row.claim }) : row.claim);
   const dueWords = dueText ? t(dueText.key, { ...dueText.values, when: dueText.values.whenKey ? t(String(dueText.values.whenKey), { count: dueText.values.count }) : "" }) : undefined;
   const deadline = engineDeadline(row, nowMs);
   return (
@@ -1011,11 +1120,12 @@ function EngineRow({ row, nowMs, t, words, onOpen }: { row: OpportunityRowDTO; n
         <strong title={heading}>{heading}</strong>
         <span className="opp-line" title={claim}>{claim}</span>
       </span>
-      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit={row.headline.unit} marks={row.simulated ? <SimTag t={t} /> : null} />
+      {/* The figure carries its own unit ("15.39 TWh", "GBP 2,136"): no second unit under it (B6). */}
+      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit="" marks={row.simulated ? <SimTag t={t} /> : null} />
       {deadline.kind === "deadline" ? (
         <DeadlineCell iso={deadline.iso} nowMs={nowMs} timeZone={deskTimeZone(row.subject)} words={words} title={dueWords} />
       ) : deadline.kind === "under_way" ? (
-        <span className="opp-deadline" title={dueWords}><strong>{t("opp.deadline.under_way")}</strong><em>{row.period}</em></span>
+        <span className="opp-deadline" title={dueWords}><strong>{t("opp.deadline.under_way")}</strong><em>{deskPeriod(row.period)}</em></span>
       ) : deadline.kind === "delivery" ? (
         // An indication's validity months out is not a deadline: its delivery period is (item 4d).
         <span className="opp-deadline" title={dueWords}><strong>{periodText(row.period)}</strong><em>{t("opp.deadline.delivery")}</em></span>

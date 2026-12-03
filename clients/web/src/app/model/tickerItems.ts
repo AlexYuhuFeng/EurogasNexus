@@ -85,6 +85,12 @@ export interface StripTodayFacts {
   /** Hubs where the book has a position (the zone match for outages). */
   bookHubs: string[];
   limitCounts: { breach: number; watch: number } | null;
+  /**
+   * The tightest limit as Today reads it now (review round 3, A5): the strip states this
+   * percentage for the same line, so strip, desk line and Limits agree; an alert's evidence is
+   * the figure when it fired.
+   */
+  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number } | null;
   /** Day P&L change summed over hubs, when every hub has one in the same unit. */
   dayPnl: { value: number; unit: string } | null;
   simulated: boolean;
@@ -540,12 +546,13 @@ function qualifyOutages(inputs: SituationInputs, context: SituationContext, focu
 
 /* ------------------------------------------------------------------ limits and credit */
 
-function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boolean, becameMs: number): SituationItem {
+function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boolean, becameMs: number, live: StripTodayFacts["tightestLimit"] = null): SituationItem {
   const facts = evidence(alert);
   const credit = alert.alert_type === "credit";
   const name = String((credit ? facts.counterparty : facts.name || facts.trader) ?? "");
   const status = String(facts.status ?? alert.severity);
-  const used = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
+  const fired = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
+  const used = live && live.kind === (credit ? "credit" : "mandate") && live.name === name ? live.pct : fired;
   const books = stringList(facts.book_ids);
   const id = credit ? String(facts.counterparty_id ?? alert.entity_id) : String(facts.mandate_id ?? alert.entity_id);
   // A mandate is breached by a rule (a hub, a tenor, a product), not only by size: say which,
@@ -613,7 +620,7 @@ function qualifyLimits(inputs: SituationInputs, context: SituationContext): Situ
       if (breach) rule = "limit_breach";
     }
     if (!rule) continue;
-    items.push(limitItem(alert, rule, ownMandate || (books !== null && touchesBook), became));
+    items.push(limitItem(alert, rule, ownMandate || (books !== null && touchesBook), became, inputs.today?.tightestLimit ?? null));
   }
   return items;
 }
@@ -1238,6 +1245,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
     (row) => (row.position_today?.value ?? 0) !== 0 || (row.position_front_month?.value ?? 0) !== 0 || row.net_open_mwh !== 0,
   );
   const counts = keyFigures?.tightest_limit?.counts;
+  const tightest = keyFigures?.tightest_limit ?? null;
   const pnl = hubs.map((row) => row.day_pnl_change).filter((figure): figure is Extract<typeof figure, { value: number | null }> => "value" in figure);
   const units = new Set(pnl.map((figure) => figure.unit));
   const dayPnl =
@@ -1247,6 +1255,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
   return {
     bookHubs: hubs.map((row) => row.hub.toUpperCase()),
     limitCounts: counts ? { breach: counts.breach, watch: counts.watch } : null,
+    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct } : null,
     dayPnl,
     simulated: Boolean(today.simulated),
   };

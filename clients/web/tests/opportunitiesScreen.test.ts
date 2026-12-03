@@ -169,7 +169,12 @@ test("amendment 4: the desk line's P&L (an estimate), the largest mandate use or
   assert.deepEqual(line.pnl, [{ value: 1000, unit: "EUR", estimate: true, simulated: false, stale: true }]);
   assert.equal(line.mandate?.name, "NBP mandate");
   assert.equal(line.mandate?.breach, false);
-  assert.deepEqual(line.position, { contract: "Jan-27", hubs: [], value: -1200, unit: "MWh", selected: false, simulated: false, stale: false });
+  // Review round 3, A4: the server's front-month figure sums across hubs; the line never shows it.
+  assert.equal(line.position, null);
+  assert.equal(line.mandate?.kind, "mandate");
+  const front = deskLine(today, { contract: "Jan-27", nets: [{ hub: "NBP", net: 631797, unit: "th/d" }, { hub: "TTF", net: 667, unit: "MW" }], selected: false });
+  assert.equal(front.position?.selected, false);
+  assert.deepEqual(front.position?.hubs.map((item) => `${item.hub} ${item.value} ${item.unit}`), ["NBP 631797 th/d", "TTF 667 MW"]);
   const chosen = deskLine(today, { contract: "Q1-27", nets: [{ hub: "NBP", net: 15000, unit: "th/d" }, { hub: "TTF", net: 40, unit: "MW" }, { hub: "ZTP", net: null, unit: null }] });
   assert.deepEqual(chosen.position?.hubs, [{ hub: "NBP", value: 15000, unit: "th/d" }, { hub: "TTF", value: 40, unit: "MW" }]);
   assert.equal(chosen.position?.selected, true);

@@ -187,8 +187,10 @@
   .opp-screen[data-layout="ultra"] {
     grid-template-columns: 600px 452px 96px 348px minmax(0, 1fr) 440px;
     grid-template-rows: minmax(0, 512px) auto minmax(0, 1fr);
+    /* B14: the list takes the top right in full; the side column (due, deadlines) sits under
+       it beside the fundamentals, so no column stands mostly empty. */
     grid-template-areas:
-      "prices prices prices opps opps side"
+      "prices prices prices opps opps opps"
       "spreads spreads fund fund fund side"
       "chart chart fund fund fund side";
   }
@@ -713,14 +715,38 @@
 }
 
 @layer ds-components {
-  /* A delayed quote's age, beside its change: words, not colour alone (amendment 3). */
-  .trader-age {
-    margin-left: var(--ds-space-1);
+  /* The board's roving-focus wrapper takes no box of its own (B11). */
+  .trader-board-roving {
+    display: contents;
+  }
+
+  /* A delayed hub says its age once, in its head (review round 3, A2): never over a price. */
+  .trader-hub-delayed {
+    margin-left: var(--ds-space-2);
     color: var(--ds-status-watch);
     font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-regular);
+    white-space: nowrap;
   }
-  .trader-age::before {
-    content: "◷ ";
+
+  /* A delayed hub's quotes: the head says it and its age, the figures turn to the dim tone and
+     each cell's title gives its own age. No glyph per cell: at these column widths a mark can
+     only sit over the next figure. */
+  .opp-screen .opp-prices .trader-board-grid .ds-stale-mark {
+    display: none;
+  }
+
+  /* Where the hub's columns are narrow (1440), its age goes on a line under the hub's name. */
+  .opp-screen[data-layout="desk"] .trader-hub-head:has(.trader-hub-delayed) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+  }
+
+  .opp-screen[data-layout="desk"] .trader-hub-delayed {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: right;
   }
 }
 
@@ -796,7 +822,8 @@
   /* A panel's body never squeezes its tables under the next element (the spreads' last pair
      sat behind the transport note): its parts keep their height and the body scrolls. The
      ranked list is the exception: its rows scroll inside it, under the column heads. */
-  .opp-screen .nx-pb > * {
+  .opp-screen .nx-pb > *,
+  .opp-screen .nx-pb > .trader-board-roving > * {
     flex-shrink: 0;
   }
 
@@ -934,6 +961,12 @@
     white-space: nowrap;
   }
 
+  /* A season pair ("Sum-27/Win-27") never breaks (B4): one line, a step smaller if need be. */
+  .opp-deadline .opp-period-pair {
+    font-size: var(--ds-text-sm);
+    white-space: nowrap;
+  }
+
   /* The subject is never cut to one line (review: truncation that hides the subject): two lines,
      and in the 1920 and 2560 columns the figures' columns give the subject more room. */
   .opp-screen .opp-what strong {
@@ -942,7 +975,7 @@
 
   .opp-screen[data-layout="wide"] .opp-row,
   .opp-screen[data-layout="ultra"] .opp-row {
-    grid-template-columns: minmax(0, 1fr) 112px 108px 84px;
+    grid-template-columns: minmax(0, 1fr) 112px 124px 84px;
     gap: var(--ds-space-2);
   }
 
@@ -960,7 +993,8 @@
 
   /* 1920: the board's hint line gives its height to the selected contract's net position and
      to the spreads under it (the units and the quotation are in the board's own heads). */
-  .opp-screen[data-layout="wide"] .opp-prices > .nx-pf {
+  .opp-screen[data-layout="wide"] .opp-prices > .nx-pf,
+  .opp-screen[data-layout="desk"] .opp-prices > .nx-pf {
     display: none;
   }
 
@@ -970,5 +1004,56 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+@layer ds-components {
+  /* Due in other areas and Deadlines (review round 3, B3/B15): what has happened and what has
+     passed are their own groups, each under a small head. */
+  .opp-group-head {
+    grid-column: 1 / -1;
+    margin-top: var(--ds-space-1);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    text-transform: none;
+  }
+
+  .opp-screen .opp-due-list li[data-group-head] {
+    grid-template-areas:
+      "head head"
+      "at text"
+      ". go";
+  }
+
+  .opp-screen .opp-due-list li[data-group-head] > .opp-group-head {
+    grid-area: head;
+  }
+
+  .opp-due-list li[data-due-group="passed"],
+  .opp-deadline-list li[data-passed] {
+    color: var(--ds-text-3);
+  }
+}
+
+@layer ds-components {
+  /* Deadlines (B4): the subtitle wraps under the heading instead of being cut. */
+  .opp-screen .opp-deadlines .nx-ph {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .opp-screen .opp-deadlines .nx-ph .nx-meta {
+    white-space: normal;
+  }
+}
+
+@layer ds-components {
+  /* The list's "N more" cue under its last whole row (B4). */
+  .opp-screen .opp-rows-more {
+    flex: none;
+    align-self: flex-start;
+    margin-top: var(--ds-space-1);
+    font-size: var(--ds-text-sm);
   }
 }

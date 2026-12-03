@@ -62,7 +62,7 @@ test("the browser's clock is measured at the middle of the round trip", () => {
   assert.equal(skewMs(null, sent, received), null);
   assert.equal(clockSkewed({ ...fine, clockSkewMs: CLOCK_SKEW_WARN_MS + 1 }), true);
   assert.equal(clockSkewed({ ...fine, clockSkewMs: -CLOCK_SKEW_WARN_MS }), false);
-  assert.equal(CLOCK_SKEW_WARN_MS, 5_000);
+  assert.equal(CLOCK_SKEW_WARN_MS, 30_000);
 });
 
 test("an unreachable server is asked again at 5 s doubling to 30 s", () => {

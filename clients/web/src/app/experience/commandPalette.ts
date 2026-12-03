@@ -81,6 +81,10 @@ export interface PaletteCommand {
     readonly utility?: "access-identity" | "sign-out" | "brief-morning" | "brief-eod" | "report-problem" | "help";
     /** A cargo to open on Desk · Cargoes (QA-L-05). */
     readonly cargo?: string;
+    /** A board contract to open in Opportunities' contract drawer ("M1:TTF"; hub optional). */
+    readonly contract?: string;
+    /** A counterparty to open in Book · Limits. */
+    readonly counterparty?: string;
   };
   /** Found by a query only, never listed for an empty one (a glossary term, a cargo, a hub). */
   readonly findOnly?: boolean;
@@ -131,6 +135,57 @@ export function hubCommands(hubs: readonly string[]): PaletteCommand[] {
     placement: actionPlacement("read"),
     findOnly: true,
     target: { mode: "opportunities" as ModeId, modeTask: "prices", page: "market" as WorkspacePageId, view: "curves" },
+  }));
+}
+
+/**
+ * The board's contracts as palette results (review round 3, B10): "Jan-27" opens the contract
+ * on the board, "TTF Jan-27" opens its price drawer at that hub. Found by a query only.
+ */
+export function contractCommands(contracts: ReadonlyArray<{ key: string; label: string }>, hubs: readonly string[]): PaletteCommand[] {
+  const target = (contract: string) => ({ mode: "opportunities" as ModeId, modeTask: "board", page: "market" as WorkspacePageId, view: "board", contract });
+  return contracts.flatMap((contract) => [
+    {
+      id: `contract.${contract.key}`,
+      group: "navigate" as const,
+      kind: "task" as const,
+      labelKey: "nav.area.opportunities",
+      label: contract.label,
+      keywords: [contract.label, contract.label.replace("-", " ")],
+      consequence: "read" as const,
+      placement: actionPlacement("read"),
+      findOnly: true,
+      target: target(`${contract.key}:TTF`),
+    },
+    ...hubs.map((hub) => ({
+      id: `contract.${contract.key}.${hub}`,
+      group: "navigate" as const,
+      kind: "task" as const,
+      labelKey: "nav.area.opportunities",
+      label: `${hub} ${contract.label}`,
+      keywords: [`${hub} ${contract.label}`, `${hub} ${contract.label.replace("-", " ")}`],
+      consequence: "read" as const,
+      placement: actionPlacement("read"),
+      findOnly: true,
+      target: target(`${contract.key}:${hub}`),
+    })),
+  ]);
+}
+
+/** Counterparties as palette results (B10): a name opens Book · Limits at that counterparty. */
+export function counterpartyCommands(names: readonly string[]): PaletteCommand[] {
+  return names.map((name) => ({
+    id: `counterparty.${name}`,
+    group: "navigate" as const,
+    kind: "task" as const,
+    labelKey: "nav.area.book",
+    label: name,
+    subLabelKey: "palette.counterparty",
+    keywords: [name],
+    consequence: "read" as const,
+    placement: actionPlacement("read"),
+    findOnly: true,
+    target: { mode: "book" as ModeId, modeTask: "limits", page: "contracts" as WorkspacePageId, view: "exposure", counterparty: name },
   }));
 }
 

@@ -12,7 +12,7 @@ import {
   compositionFromProfile,
   compositionSeesAdministration,
 } from "@/app/experience/experienceProfile";
-import { BrandMark, LiveIndicator, UK_TIME_ZONE, WorkspaceTabs, useCountdownWords, zonedClock } from "@/components/ui";
+import { BrandMark, UK_TIME_ZONE, WorkspaceTabs, useCountdownWords, zonedClock } from "@/components/ui";
 import { MARKET_TIME_ZONE } from "@/app/time/timeFormat";
 import type { WorkspacePageId } from "@/workspaceNavigation";
 import { useApiStore, type ApiState } from "@/stores/api";
@@ -30,13 +30,14 @@ import { heldApprovalSources } from "./PublicSourceApprovals";
 import { HeaderPreferencesMenu } from "./HeaderPreferencesMenu";
 import { ReportProblemDialog } from "./ReportProblemDialog";
 import { TopBarStatus, dataHealth } from "./TopBarStatus";
-import { ViewFreshnessNote } from "./ViewFreshnessNote";
+// Registers the response-meta observer the pill's "updating" reads (side effect only).
+import "./ViewFreshnessNote";
 import { requestFeedback, requestProblemReport } from "@/app/model/supportReport";
 import { resolveComposition } from "@/app/experience/roleComposition";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { focusFigure } from "./TodayScreen";
 import { canAcknowledgeAlerts } from "@/app/model/tickerItems";
-import { BOARD_HUBS, boardContracts, boardDelayedHubs, buildBoard, delayedSourceCount, gasDayOf } from "@/app/model/traderBoardModel";
+import { BOARD_HUBS, boardContracts, boardDelayedHubs, boardSimulation, buildBoard, delayedSourceCount, gasDayOf } from "@/app/model/traderBoardModel";
 import { useNow } from "@/app/data/connection";
 import "./WorkspaceTopBar.css";
 import { Icon } from "@/components/ui/Icon";
@@ -229,15 +230,19 @@ export function WorkspaceTopBar({
   const shortcutLabel = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘K" : "Ctrl K";
   // A deployment valued on simulated prices: its static store's figures are not counted stale.
   // Each simulated figure carries its own source mark; the shell adds no badge for it.
-  const simulatedPrices = useApiStore((state) => state.runtimeRelease?.demo_marks === true) || deskToday.today?.simulated === true;
+  const simulatedDeployment = useApiStore((state) => state.runtimeRelease?.demo_marks === true) || deskToday.today?.simulated === true;
   const storeSources = useApiStore((state) => state.sources);
   // The same staleness the board shows (review item 9): hubs whose prices carry an age mark.
   const marketQuotes = useApiStore((state) => state.marketQuotes);
   const boardNow = useNow(60_000);
-  const delayedHubs = useMemo(() => {
-    if (!seesCommercial || !marketQuotes?.length) return [];
-    return boardDelayedHubs(buildBoard(marketQuotes, boardContracts(gasDayOf(boardNow)), BOARD_HUBS, boardNow));
+  const board = useMemo(() => {
+    if (!seesCommercial || !marketQuotes?.length) return { delayedHubs: [] as string[], simulated: false };
+    const cells = buildBoard(marketQuotes, boardContracts(gasDayOf(boardNow)), BOARD_HUBS, boardNow);
+    return { delayedHubs: boardDelayedHubs(cells), simulated: boardSimulation(cells)[0] === true };
   }, [seesCommercial, marketQuotes, boardNow]);
+  const delayedHubs = board.delayedHubs;
+  // Any figure on screen simulated: the deployment, Today's read or a price on the board (A1).
+  const simulatedPrices = simulatedDeployment || board.simulated;
   const delayedSources = seesCommercial ? delayedSourceCount(delayedHubs, deskToday.today?.stale_figures ?? []) : 0;
   const heldSources = heldApprovalSources(storeSources ?? []).length;
   const closeDrawer = () => {
@@ -400,16 +405,12 @@ export function WorkspaceTopBar({
             onAcknowledge={monitoring.acknowledgeMonitoringAlert}
             onAnalyze={monitoring.analyzeMonitoringAlert}
           />
-          {/* Live updates: a quiet "Live" while they arrive, the age of the last one when not. */}
-          <LiveIndicator t={t} delayedSources={delayedSources} simulated={simulatedPrices} />
           {!compact ? <TopBarClocks t={t} /> : null}
           {gasDayText && !compact ? (
             <span className="topbar-gas-day" data-gas-day={gasDay ?? undefined}>
               {t("topbar.gas_day", { day: gasDayText })}
             </span>
           ) : null}
-          {/* Said while figures on screen are a kept result being recomputed (meta.view). */}
-          <ViewFreshnessNote t={t} />
           {/* One data-status chip; the store, the push connection and the source counts
               are in the panel it opens, not on the bar a trader reads all day. */}
           <TopBarStatus
@@ -430,6 +431,7 @@ export function WorkspaceTopBar({
             onRetry={onRetryEndpoints}
             onOpenDataSources={seesAdministration ? onOpenDataSources : undefined}
             heldSources={heldSources}
+            delayedSources={delayedSources}
             onReportProblem={currentUser ? () =>
               requestProblemReport({
                 category: "data",

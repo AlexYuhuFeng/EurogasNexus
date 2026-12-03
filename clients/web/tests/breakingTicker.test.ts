@@ -431,7 +431,7 @@ test("Today's read gives the book's hubs, the limit counts and the day's P&L cha
       { key: "fundamentals" },
     ],
   } as unknown as DeskTodayDTO;
-  assert.deepEqual(todayFacts(today), { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 3 }, dayPnl: { value: 12_000, unit: "GBP" }, simulated: true });
+  assert.deepEqual(todayFacts(today), { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 3 }, tightestLimit: null, dayPnl: { value: 12_000, unit: "GBP" }, simulated: true });
 });
 
 /* ------------------------------------------------------------------ the component */
@@ -582,4 +582,15 @@ test("the second item on the line carries its own simulated mark (review item 4)
   assert.equal(marks(await renderStrip(situation(false, true))), 1, "a simulated second item is marked");
   assert.equal(marks(await renderStrip(situation(true, true))), 2, "each simulated item has its own mark");
   assert.equal(marks(await renderStrip(situation(false, false))), 0);
+});
+
+test("review round 3 A5: the strip states the live percentage Today and Limits read for the same line", () => {
+  const live = inputs({ alerts: [creditBreach(["NBP"])], today: { bookHubs: ["NBP"], limitCounts: { breach: 1, watch: 0 }, tightestLimit: { kind: "credit", name: "Rhinmark", pct: 121.4 }, dayPnl: null, simulated: true } });
+  const item = buildSituation(live, context("trader")).items.find((entry) => entry.id === "credit:CP-1");
+  assert.ok(item);
+  assert.equal(item.magnitude, 121.4);
+  assert.equal(item.headline.values?.used, "121%");
+  // A different line (or a mandate of that name) keeps the alert's own figure.
+  const other = inputs({ alerts: [creditBreach(["NBP"])], today: { bookHubs: ["NBP"], limitCounts: null, tightestLimit: { kind: "mandate", name: "Rhinmark", pct: 50 }, dayPnl: null, simulated: true } });
+  assert.equal(buildSituation(other, context("trader")).items.find((entry) => entry.id === "credit:CP-1")?.magnitude, 112);
 });

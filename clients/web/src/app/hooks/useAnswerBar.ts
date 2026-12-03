@@ -32,6 +32,8 @@ import { routeQuery, type Route } from "@/app/answer/route";
 import { fxHeldFrom, type FxHeld } from "@/app/answer/units";
 import { useLiveTopics } from "@/app/hooks/useLive";
 import { useAiAvailability } from "@/app/model/aiAvailability";
+import { useApiStore } from "@/stores/api";
+import { canReadUpstreamContracts } from "@/stores/workspaceReadScope";
 
 export const LOOKUP_DEBOUNCE_MS = 250;
 const READ_TTL_MS = 60_000;
@@ -171,7 +173,8 @@ const reads = (
   outages: () => shared("outages", () => api.outages(14).then((r) => r.data)),
   ladder: () => shared("ladder", () => api.positionLadder(12).then((r) => r.data)),
   credit: () => shared("credit", () => api.creditExposure().then((r) => r.data)),
-  contracts: () => shared("contracts", () => api.upstreamContracts().then((r) => r.data)),
+  // Not asked of a role the server refuses the terms (review round 3, B12): none held then.
+  contracts: () => (canReadUpstreamContracts(useApiStore.getState().currentUser) ? shared("contracts", () => api.upstreamContracts().then((r) => r.data)) : Promise.resolve([])),
   normalise: (body) => shared(`normalise:${JSON.stringify(body)}`, () => api.normaliseMarket(body).then((r) => r.data)),
   units,
   fx,

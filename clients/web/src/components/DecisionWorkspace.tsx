@@ -1,3 +1,5 @@
+import { readOnlyForRole } from "@/stores/workspaceReadScope";
+import { useApiStore } from "@/stores/api";
 import { useModeHeader } from "@/app/navigation/useModeHeader";
 import { PRODUCT_MODES } from "@/app/navigation/modeNavigation";
 import { tradingContextControlsFor } from "@/components/TradingContextControls";
@@ -155,6 +157,7 @@ export function DecisionWorkspace({ controller }: { controller: AppController })
   return (
     <div className="commercial-workspace">
       <WorkspaceHeader
+        readOnlyNote={readOnlyForRole(useApiStore.getState().currentUser) ? t("role.read_only") : null}
         title={mode.parked?.title ?? mode.title ?? t("nav.area.operations")}
         back={mode.parked?.back ?? null}
         taskLabel={t(`decision.task.${task}`)}

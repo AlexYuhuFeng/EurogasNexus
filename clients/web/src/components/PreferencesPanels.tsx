@@ -126,6 +126,14 @@ const BUILT_IN: Record<ChoiceKey, string> = {
   strip_quiet_line: STRIP_BUILT_IN.strip_quiet_line,
 };
 
+/**
+ * What "Use organisation default (X)" names: the organisation's value, else the product's
+ * built-in default; never the reader's own effective value (review round 3, B13).
+ */
+export function organisationDefaultValue(key: ChoiceKey, organisationDefaults: Partial<Record<PreferenceKey, string | null>>): string {
+  return organisationDefaults[key] ?? BUILT_IN[key];
+}
+
 function optionLabel(t: Translate, choice: { value: string; labelKey?: string; label?: string; labelValue?: string }): string {
   if (choice.label) return choice.label;
   return t(choice.labelKey ?? choice.value, choice.labelValue !== undefined ? { value: choice.labelValue } : undefined);
@@ -290,7 +298,7 @@ export function PersonalPreferencesPanel({ t, principalId, group = "personal" }:
                 >
                   <option value="">
                     {t("preferences.use_default", {
-                      value: choiceLabel(t, key, state.organisation_defaults[key] ?? state.effective[key] ?? BUILT_IN[key]),
+                      value: choiceLabel(t, key, organisationDefaultValue(key, state.organisation_defaults)),
                     })}
                   </option>
                   {options.map((choice) => (

@@ -977,3 +977,14 @@
 .desk-line-item[data-breach="true"] .desk-line-name::before {
   content: "▲ ";
 }
+
+/* Below 1280 the desk line wraps onto a second row rather than cutting its last figure (B4). */
+@layer ds-components {
+@media (max-width: 1279px) {
+  .desk-line {
+    flex-wrap: wrap;
+    row-gap: 0;
+    overflow-x: visible;
+  }
+}
+}

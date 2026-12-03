@@ -6,6 +6,7 @@ import { idFromName } from "@/components/ui/recordPickerModel";
 import { counterpartyOptions, gasYearOptions } from "@/app/model/recordOptions";
 import { useCachedRead } from "@/app/data/readCache";
 import { useApiStore } from "@/stores/api";
+import { canCreateContract } from "@/stores/workspaceReadScope";
 import { useStagedProgress } from "@/app/hooks/useWorkProgress";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode, RefObject } from "react";
@@ -294,6 +295,8 @@ export function ContractWorkbench({
   const deliveryHub = hubOfPoint(contract.delivery_point_name);
   const creditRead = useCachedRead("/portfolio/credit-exposure", () => api.creditExposure());
   const lngTerminals = useApiStore((state) => state.lng);
+  // "New contract" and "Import" are offered only to a role the server lets save one (B12).
+  const mayCreate = useApiStore((state) => canCreateContract(state.currentUser));
   // Counterparties the firm holds a credit line for, by name (a contract records the name).
   const counterpartyChoices = useMemo(
     () => counterpartyOptions(creditRead.data?.data.rows ?? []).map((item) => ({ ...item, id: item.label })),
@@ -650,11 +653,13 @@ export function ContractWorkbench({
           <option value="">{t("contracts.list.all_kinds")}</option>
           {kindsHeld.map((kind) => <option key={kind} value={kind}>{t(`contracts.kind.${kind}`)}</option>)}
         </select>
-        <div className="contract-command-actions" tabIndex={0}>
-          <button type="button" className={buttonClass("primary", "md")} data-page-action="contract-new" onClick={startNewDraft}>{t("contracts.action.new")}</button>
-          <button type="button" className="secondary-button" data-hint-anchor="contract-import" onClick={() => contractImportRef.current?.click()}>{t("contracts.action.import")}</button>
-          <input ref={contractImportRef} className="contract-import-input" type="file" accept=".pdf,application/pdf" hidden onChange={importContractDraftFile} />
-        </div>
+        {mayCreate ? (
+          <div className="contract-command-actions" tabIndex={0}>
+            <button type="button" className={buttonClass("primary", "md")} data-page-action="contract-new" onClick={startNewDraft}>{t("contracts.action.new")}</button>
+            <button type="button" className="secondary-button" data-hint-anchor="contract-import" onClick={() => contractImportRef.current?.click()}>{t("contracts.action.import")}</button>
+            <input ref={contractImportRef} className="contract-import-input" type="file" accept=".pdf,application/pdf" hidden onChange={importContractDraftFile} />
+          </div>
+        ) : null}
       </section>
 
       {contractImportBusy && <ContractImportProgress t={t} />}

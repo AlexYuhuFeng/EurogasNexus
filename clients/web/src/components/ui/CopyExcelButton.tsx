@@ -6,7 +6,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 interface CopyExcelButtonProps {
   t: Translate;
-  getTable: () => { headers: readonly string[]; rows: readonly (readonly ExcelCellValue[])[] };
+  getTable: () => { headers: readonly string[]; rows: readonly (readonly ExcelCellValue[])[]; preamble?: readonly string[] };
   disabled?: boolean;
   /** Optional hook for automated tests and analytics. */
   tableId?: string;
@@ -25,8 +25,8 @@ export function CopyExcelButton({ t, getTable, disabled = false, tableId }: Copy
   }, []);
 
   const onClick = () => {
-    const { headers, rows } = getTable();
-    void copyTableForExcel(headers, rows).then((ok) => {
+    const { headers, rows, preamble = [] } = getTable();
+    void copyTableForExcel(headers, rows, 6, preamble).then((ok) => {
       if (!ok) return;
       setCopied(true);
       if (timer.current !== null) window.clearTimeout(timer.current);

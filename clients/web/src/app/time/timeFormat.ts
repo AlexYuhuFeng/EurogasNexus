@@ -175,3 +175,55 @@ export function formatDeliveryMonth(month: string | null | undefined): string {
 export function deskMonthsIn(text: string | null | undefined): string {
   return String(text ?? "").replace(/\b(\d{4})-(0[1-9]|1[0-2])\b(?!-\d)/g, (whole) => formatDeliveryMonth(whole));
 }
+
+const DESK_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function isoDay(text: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return Number.isNaN(date.getTime()) || date.getUTCDate() !== Number(match[3]) ? null : date;
+}
+
+/**
+ * Desk-form dates (review round 3, B5), the one formatter for a day, a gas day and a period in
+ * every list and line: "2026-12-03" → "3 Dec"; with the weekday → "Thu 3 Dec".
+ */
+export function deskDay(day: string | null | undefined, weekday = false): string {
+  const date = isoDay(String(day ?? "").trim());
+  if (!date) return String(day ?? "");
+  const text = `${date.getUTCDate()} ${DESK_MONTHS[date.getUTCMonth()]}`;
+  return weekday ? `${DESK_WEEKDAYS[date.getUTCDay()]} ${text}` : text;
+}
+
+/** "2026-12-04" → "gas day Fri 4 Dec". */
+export function deskGasDay(day: string | null | undefined): string {
+  const text = deskDay(day, true);
+  return text === String(day ?? "") ? text : `gas day ${text}`;
+}
+
+/**
+ * A period as the desk writes it: "2026-12" → "Dec-26", "2026-12-04" → "Fri 4 Dec",
+ * "2026-12-03+3d" → "3 Dec, 3 days", "Sum-27/Win-27" as is.
+ */
+export function deskPeriod(period: string | null | undefined): string {
+  const text = String(period ?? "").trim();
+  const span = /^(\d{4}-\d{2}-\d{2})\+(\d+)d$/.exec(text);
+  if (span) return `${deskDay(span[1])}, ${span[2]} ${Number(span[2]) === 1 ? "day" : "days"}`;
+  if (isoDay(text)) return deskDay(text, true);
+  return deskMonthsIn(text);
+}
+
+/**
+ * Every ISO date inside a text written in desk form: "gas day 2026-12-04" → "gas day Fri 4 Dec",
+ * "close of 2026-12-02" → "close of 2 Dec", "2026-12-03+3d" → "3 Dec, 3 days", "TTF 2027-01" →
+ * "TTF Jan-27".
+ */
+export function deskDatesIn(text: string | null | undefined): string {
+  return deskMonthsIn(
+    String(text ?? "")
+      .replace(/\b(\d{4}-\d{2}-\d{2})\+(\d+)d\b/g, (whole) => deskPeriod(whole))
+      .replace(/\bgas day (\d{4}-\d{2}-\d{2})\b/gi, (_whole, day: string) => deskGasDay(day))
+      .replace(/\b(\d{4}-\d{2}-\d{2})\b(?!T)/g, (whole) => deskDay(whole)),
+  );
+}

@@ -2934,6 +2934,11 @@
     font-size: var(--ds-text-sm);
   }
 
+  /* The counterparty Ctrl K found (B10). */
+  .risk-limits-panel tr[data-focused="true"] > * {
+    background: var(--ds-accent-soft);
+  }
+
   .risk-limits-panel h3 {
     margin: var(--ds-space-3) 0 var(--ds-space-1);
     font-size: var(--ds-text-sm);
@@ -3389,6 +3394,37 @@
   .topbar-status.is-down .topbar-status-chip i { background: var(--ds-negative); }
   .topbar-status.is-demo .topbar-status-chip i { background: var(--ds-status-simulated); }
   .topbar-status.is-down .topbar-status-chip { color: var(--ds-text-1); }
+
+  /* The one data-status pill (review round 3, A1): its tone over the store's dot colour. A
+     simulated desk is purple whatever else holds; delayed and incomplete are amber. */
+  .topbar-status.is-pill-simulated .topbar-status-chip {
+    border-color: var(--ds-status-simulated);
+    background: var(--ds-status-simulated-soft);
+    color: var(--ds-status-simulated);
+  }
+  .topbar-status.is-pill-simulated .topbar-status-chip i { background: var(--ds-status-simulated); }
+  .topbar-status.is-pill-watch .topbar-status-chip {
+    background: var(--ds-status-watch-soft);
+    color: var(--ds-text-1);
+  }
+  .topbar-status.is-pill-watch .topbar-status-chip i { background: var(--ds-status-watch); }
+  .topbar-status.is-pill-ok .topbar-status-chip i { background: var(--ds-positive); }
+  .topbar-status.is-pill-neutral .topbar-status-chip i { background: var(--ds-text-3); }
+  .topbar-status.is-pill-down .topbar-status-chip i { background: var(--ds-negative); }
+
+  .topbar-clock-skew {
+    margin-left: var(--ds-space-1);
+    color: var(--ds-status-watch);
+    font-size: var(--ds-text-xs);
+    cursor: help;
+  }
+
+  .topbar-status-short { display: none; }
+
+  @media (max-width: 719px) {
+    .topbar-status-label { display: none; }
+    .topbar-status-short { display: inline; }
+  }
 
   .topbar-status-panel {
     position: absolute;

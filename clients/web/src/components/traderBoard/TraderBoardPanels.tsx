@@ -4,7 +4,9 @@
  */
 import { tenorTitle } from "@/app/model/tenorTerms";
 import { countdownWords, quoteAge, type CountdownWords } from "@/components/ui/countdownModel";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useRovingGrid } from "@/components/ui/useRovingGrid";
+import { useNow } from "@/app/data/connection";
 
 import type { DealPnlDTO } from "@/api/deals";
 import { formatMeasure } from "@/app/time/valueFormat";
@@ -12,6 +14,7 @@ import { sourceSystemLabel } from "@/app/model/enumLabels";
 import { boardReasonText } from "@/app/model/spreadsBoard";
 import {
   BOARD_HUBS,
+  hubDelayedSince,
   hubPositionUnit,
   hubPriceUnit,
   priceDecimals,
@@ -118,6 +121,19 @@ export { quoteAge } from "@/components/ui/countdownModel";
 /** Contracts down, hubs across; Bid | Offer | Last | Chg under each hub, in its quotation. */
 export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso) => iso ?? "", compact = false, onSelect, selected = null, loading = false, withLast = true }: PriceBoardProps) {
   const rows = useMemo<BoardRow[]>(() => contracts.map((contract) => ({ contract, cells: cells[contract.key] ?? {} })), [contracts, cells]);
+  // A delayed quote's age is said once, in its hub's head ("TTF · delayed 4 min") and on hover,
+  // never written over a price (review round 3, A2). Re-read each half minute.
+  const nowMs = useNow(30_000);
+  const delayedAges = useMemo(() => {
+    const words = countdownWords(t);
+    const out: Record<string, string> = {};
+    for (const hub of hubs) {
+      const since = hubDelayedSince(cells, hub);
+      if (since) out[hub] = quoteAge(since, nowMs, words);
+    }
+    return out;
+  }, [cells, hubs, nowMs, t]);
+  const delayedKey = JSON.stringify(delayedAges);
   const columns = useMemo<DataGridColumn<BoardRow>[]>(() => {
     const out: DataGridColumn<BoardRow>[] = [
       {
@@ -136,7 +152,14 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
       },
     ];
     for (const hub of hubs) {
-      const headLabel = <span className="trader-hub-head">{hub}<span className="ds-grid-unit">{hubPriceUnit(hub)}</span></span>;
+      const delayedAge = delayedAges[hub];
+      const headLabel = (
+        <span className="trader-hub-head">
+          {hub}
+          <span className="ds-grid-unit">{hubPriceUnit(hub)}</span>
+          {delayedAge ? <span className="trader-hub-delayed" data-hub-delayed={hub}>{t("board.hub_delayed", { age: delayedAge })}</span> : null}
+        </span>
+      );
       const group = {
         id: hub,
         header: onSelect ? (
@@ -151,7 +174,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
             {headLabel}
           </button>
         ) : headLabel,
-        title: t("board.hub_unit", { hub, unit: hubPriceUnit(hub) }),
+        title: delayedAge ? `${t("board.hub_unit", { hub, unit: hubPriceUnit(hub) })} · ${t("board.hub_delayed", { age: delayedAge })}` : t("board.hub_unit", { hub, unit: hubPriceUnit(hub) }),
       };
       const cellOf = (row: BoardRow) => row.cells[hub];
       const title = (row: BoardRow) => {
@@ -159,11 +182,12 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
         if (!cell || cell.status === "no_source") return t("board.no_source_long", { hub, contract: row.contract.label });
         if (cell.status === "unit") return t("board.unit_long");
         if (cell.published) return publishedTitle(cell, t);
-        return t("board.cell_title", {
+        const text = t("board.cell_title", {
           source: cell.simulated ? t("board.simulated_source", { source: sourceSystemLabel(cell.source ?? "") }) : sourceSystemLabel(cell.source ?? ""),
           time: formatTime(cell.observedAt),
           unit: cell.unit,
         });
+        return cell.stale ? `${text} · ${t("board.hub_delayed", { age: delayedAges[hub] ?? "" })}` : text;
       };
       const priced = (row: BoardRow) => cellOf(row)?.status === "priced";
       out.push(
@@ -224,7 +248,8 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
             if (cell.published) return <span className="trader-published-kind">{t(`board.published.kind.${cell.published.kind}`)}</span>;
             return price(cell.offer, hub);
           },
-          // The quote's own stale mark, once per hub and contract, in the offer's glyph place.
+          // The quote's own stale mark, once per hub and contract, in the offer's reserved glyph
+          // place; its age is on hover and in the hub's head, never over a figure.
           staleLabel: (row) => (priced(row) && cellOf(row)?.stale ? t("stale.value_since", { time: formatTime(cellOf(row)!.observedAt) }) : null),
           flash: true,
           flashTone: "direction",
@@ -265,8 +290,6 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
                 {change(cell.change, hub)}
                 <DirectionMark direction={directionOf(cell.change)} />
                 {cell.simulated ? <SimMark t={t} /> : null}
-                {/* A delayed quote says its age in words, not by colour alone (amendment 3). */}
-                {cell.stale ? <span className="trader-age" data-age>{quoteAge(cell.observedAt, Date.now(), countdownWords(t))}</span> : null}
               </>
             );
           },
@@ -280,8 +303,13 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
       );
     }
     return out;
-  }, [hubs, t, formatTime, onSelect, selected, loading, withLast]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- delayedKey stands for delayedAges
+  }, [hubs, t, formatTime, onSelect, selected, loading, withLast, delayedKey]);
+  // The board is one tab stop: arrows move between prices, Enter opens one (B11).
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  useRovingGrid(boardRef, ".trader-cell-button", `${selected}|${rows.length}|${loading}`);
   return (
+    <div ref={boardRef} className="trader-board-roving" data-roving-grid="">
     <DataGrid
       id="trader-board"
       label={t("board.prices_title")}
@@ -297,6 +325,7 @@ export function PriceBoard({ contracts, cells, hubs = HUBS, t, formatTime = (iso
       rowAttributes={(row) => ({ "data-record": "board-contract", "data-record-id": row.contract.key })}
       rowClassName={(row) => (selected?.startsWith(`price:${row.contract.key}:`) ? "trader-row-chosen" : undefined)}
     />
+    </div>
   );
 }
 
@@ -333,14 +362,16 @@ export interface SpreadsProps {
   compact?: boolean;
   onSelect?: (selection: BoardSelection) => void;
   selected?: string | null;
-  /** Day-ahead only: where the column is narrow (Opportunities at 1440, as in the design). */
+  /** One tenor only: where the column is narrow (Opportunities at 1440, as in the design). */
   dayAheadOnly?: boolean;
+  /** With `dayAheadOnly`, the tenor shown: day-ahead (default) or the front month (B4). */
+  tenor?: "da" | "ma";
   /** The time spreads' units once in a caption, not in each hub's header (narrow columns). */
   timeUnitsInCaption?: boolean;
 }
 
 /** Hub spreads net of transport, and the time spreads at each hub. */
-export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect, selected = null, dayAheadOnly = false, timeUnitsInCaption = false }: SpreadsProps) {
+export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect, selected = null, dayAheadOnly = false, tenor = "da", timeUnitsInCaption = false }: SpreadsProps) {
   const pairColumns = useMemo<DataGridColumn<HubSpreadRow>[]>(() => {
     const tenorColumns = (tenor: "da" | "ma"): DataGridColumn<HubSpreadRow>[] => {
       const group = { id: tenor, header: t(`board.spread.${tenor}`) };
@@ -365,10 +396,9 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
         ),
         cellTitle: (row) => (row.route ? t("board.spread.route", { route: row.route }) : undefined),
       },
-      ...tenorColumns("da"),
-      ...(dayAheadOnly ? [] : tenorColumns("ma")),
+      ...(dayAheadOnly ? tenorColumns(tenor) : [...tenorColumns("da"), ...tenorColumns("ma")]),
     ];
-  }, [t, dayAheadOnly]);
+  }, [t, dayAheadOnly, tenor]);
   const timeRows = useMemo(() => TIME_SPREAD_KEYS.map((key) => ({ key, cells: time[key] ?? {} })), [time]);
   const timeColumns = useMemo<DataGridColumn<{ key: TimeSpreadKey; cells: Record<string, TimeSpreadCell> }>[]>(
     () => [
