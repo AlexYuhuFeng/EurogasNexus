@@ -438,11 +438,13 @@ def _terminal(cargo: CargoResult, offer: CargoOffer, option: TerminalOption) -> 
     keep = 1 - option.gas_in_kind_pct.value / _HUNDRED
     sent_out = q_del_mwh * keep
 
-    others = sum((item.total for item in option.other_items), Decimal(0))
+    # ``other_total`` (one unnamed total) and ``other_items`` (each named) are both further
+    # costs at the terminal: the netback, its steps and the delivered view all take both.
+    others = option.other_total + sum((item.total for item in option.other_items), Decimal(0))
 
     def netback(hub_price: Decimal) -> Decimal:
         revenue = sent_out * (hub_price - option.entry.value)
-        return (revenue - option.regas_total.value - option.other_total - others) / q_del_mwh
+        return (revenue - option.regas_total.value - others) / q_del_mwh
 
     value = netback(option.hub_price.value)
     margin = value - cost
@@ -476,6 +478,12 @@ def _terminal(cargo: CargoResult, offer: CargoOffer, option: TerminalOption) -> 
             Leg(item.key, item.label, item.total / q_del_mwh, unit, item.input_class, item.source)
             for item in option.other_items
         ),
+        *(
+            (Leg("other", "Other costs", option.other_total / q_del_mwh, unit,
+                 InputClass.ASSUMPTION, ""),)
+            if option.other_total
+            else ()
+        ),
         Leg("netback", "Netback at the ship's rail", value, unit, InputClass.DERIVED, ""),
         Leg("margin", "Margin", margin, unit, InputClass.DERIVED, ""),
     )
@@ -487,6 +495,11 @@ def _terminal(cargo: CargoResult, offer: CargoOffer, option: TerminalOption) -> 
         ("entry", -option.entry.value * keep, "delta"),
         ("regas", -regas_per_mwh, "delta"),
         *((item.key, -item.total / q_del_mwh, "delta") for item in option.other_items),
+        *(
+            (("other", -option.other_total / q_del_mwh, "delta"),)
+            if option.other_total
+            else ()
+        ),
         ("netback", value, "total"),
     ]
     delivered = arb = fob_netback = None
