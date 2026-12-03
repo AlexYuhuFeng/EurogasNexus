@@ -35,6 +35,7 @@ from eurogas_nexus.db.repositories.identity import (
     create_identity_api_key,
     create_identity_principal,
 )
+from tests.support.clock import freeze_module_clock
 
 PUBLIC_TOKEN = "test-public-api-token"
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
@@ -69,6 +70,12 @@ def _setup(tmp_path, monkeypatch):
             who[name] = {"X-Eurogas-Api-Key": PUBLIC_TOKEN, "X-Eurogas-Identity": bearer}
         session.commit()
     monkeypatch.setenv("RUNTIME_STORE_DATABASE_URL", url)
+    # The case's deadlines (auction close 2 Dec, offer expiry 2 Dec 18:00) are stated dates: the
+    # service must read the same day as the fixture, or the test fails from 2 Dec 2026 on (it
+    # did, on main). Same remedy as the LNG disruption test of 2026-11-27.
+    from eurogas_nexus.application import regas_auction as regas_service
+
+    freeze_module_clock(monkeypatch, regas_service, NOW)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DEAL_FORMATS_DIR", raising=False)
