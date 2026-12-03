@@ -16,7 +16,7 @@ from eurogas_nexus.domain.ontology.provenance import is_simulated, is_simulated_
 ROOT = Path(__file__).resolve().parents[2] / "src" / "eurogas_nexus"
 HAND_CHECK = re.compile(r"""endswith\(["']_Sim["']\)""")
 #: Hand-written suffix checks still in the code on 2026-11-26.
-ALLOWED = 39
+ALLOWED = 38
 
 
 def test_no_new_hand_written_simulated_check() -> None:

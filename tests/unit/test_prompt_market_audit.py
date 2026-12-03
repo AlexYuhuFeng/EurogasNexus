@@ -99,3 +99,17 @@ def test_a_trade_in_another_currency_is_not_marked(market) -> None:
     assert trade["vs_decision_mid"] is None
     assert result["performance"]["day_pnl"] == 0.0
     assert any("T-1" in text and "not marked" in text for text in result["warnings"])
+
+
+def test_a_marked_demo_trade_is_simulated_by_the_shared_rule(market) -> None:
+    # The marked row used to test the "_Sim" suffix by hand, so a demo-source trade (marked
+    # like any other) read as real while its unmarked twin said simulated.
+    order = _order(29.9, "GBP", "GBP/MWh")
+    order.source_system = "demo"
+    market.append(order)
+    result = module.prompt_market(_NoTrades(), object(), "NBP", now=NOW)
+    trade = result["performance"]["trades"][0]
+
+    assert trade["pnl"] is not None
+    assert trade["simulated"] is True
+    assert result["performance"]["simulated"] is True

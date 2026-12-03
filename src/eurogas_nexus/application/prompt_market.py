@@ -243,7 +243,7 @@ def prompt_market(session, who: Any, hub: str, *, now: datetime | None = None,
             "vs_decision_mid": better(decision_mid),
             "slippage_vs_touch": None if touch is None else _round(sign * (touch - price), 4),
             "pnl": None if trade_pnl is None else round(trade_pnl, 2),
-            "simulated": str(order.source_system).endswith("_Sim"),
+            "simulated": is_simulated(order.source_system),
         })
     performance = {
         "trades": trades,
