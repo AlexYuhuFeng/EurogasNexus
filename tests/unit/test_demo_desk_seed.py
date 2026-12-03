@@ -978,3 +978,32 @@ def test_a_demo_outage_stated_in_mcm_carries_no_invented_energy_figure():
         assert row.unit == "mcm/d"
         assert row.unavailable_mcm_d == row.unavailable_capacity
         assert row.unavailable_gwh_d is None
+
+
+def test_the_demo_regas_case_is_live_priced_and_marked_simulated(tmp_path, monkeypatch):
+    # Acceptance 2026-12-03, finding 6: the demo had no auction case; the tester's cases were
+    # priced by hand at 30.60 EUR/MWh. The demo now opens one case whose prices come from the
+    # demo market (simulated: an illustration, not a bid level), none typed by hand.
+    from eurogas_nexus.application.caller import firm_caller
+    from eurogas_nexus.application.regas_auction import case_answer
+
+    url = f"sqlite+pysqlite:///{tmp_path / 'desk.sqlite'}"
+    monkeypatch.setenv("RUNTIME_STORE_DATABASE_URL", url)
+    monkeypatch.setenv("EUROGAS_NEXUS_DEMO_MARKS", "true")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    seed = _load()
+    now = datetime.now(UTC)
+    with Session(engine) as db:
+        seed.seed(db, now, history_days=40)
+        db.commit()
+        data = case_answer(db, firm_caller(), seed.DEMO_REGAS_CASE_ID, now=now)
+    answer = data["answer"]
+    assert not any(name.startswith("price:") for name in answer["hand_entered"])
+    assert answer["simulated"] is True and answer["state"] == "illustration"
+    assert answer["hand_price_checks"] == []
+    assert answer["days"] and all(day["class"] == "simulated" for day in answer["days"])
+    # A slot weeks ahead has no gas-day price: each day reads its month's one price, said so.
+    assert all("the month's price for gas day" in day["source"] for day in answer["days"])

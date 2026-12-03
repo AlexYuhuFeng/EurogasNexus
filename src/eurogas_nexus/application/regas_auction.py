@@ -811,12 +811,28 @@ HAND_PRICE_FAR_PCT = Decimal(10)
 def _reader_price(reader, hub: str, label: str, period):
     """The reader's price per MWh for one hub and day: (valued, item, native quotation)."""
 
+    from eurogas_nexus.domain.valuation.periods import DeliveryPeriod
+
+    item = reader.price(hub, period)
+    if not item.held and getattr(period, "kind", "") == "day":
+        # No price for the gas day itself (a slot weeks ahead trades as its month): the
+        # month's one price, said so in the source (acceptance 2026-12-03: a forward slot could
+        # only be priced by hand, so every demo case was).
+        month = DeliveryPeriod.month(period.start.year, period.start.month)
+        monthly = reader.price(hub, month)
+        if monthly.held:
+            valued = _from_input(monthly, f"{hub} {label}")
+            valued = Valued(valued.value, valued.input_class,
+                            f"{valued.source} (the month's price for gas day {label})")
+            return _per_mwh_of(valued, monthly, _native(monthly), hub, label)
+    valued = _from_input(item, f"{hub} {label}")
+    return _per_mwh_of(valued, item, _native(item), hub, label)
+
+
+def _per_mwh_of(valued: Valued, item, native, hub: str, label: str):
     from eurogas_nexus.domain.lng.price_terms import price_per_mwh
     from eurogas_nexus.domain.market.units import UnitConversionError
 
-    item = reader.price(hub, period)
-    valued = _from_input(item, f"{hub} {label}")
-    native = _native(item)
     # The reader gives prices per MWh; a reader that ever gives another quotation is converted
     # by the unit authority, and a unit it does not know is not read as per MWh.
     quoted = str(getattr(item, "unit", "") or "")

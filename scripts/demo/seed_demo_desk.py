@@ -975,7 +975,57 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     seed_demo_market(session, now, history_days)
     if _load_demo_market().d1_planted(today):
         seed_lng_disruption_case(session, now)
+    seed_demo_regas_case(session, now)
     return sizing
+
+
+#: The demo's regas auction case: one cargo's slot at the Rotterdam terminal for the TTF book.
+DEMO_REGAS_CASE_ID = "rac-demo-gate"
+
+
+def seed_demo_regas_case(session, now: datetime) -> str:
+    """One open regas auction case, live-priced (acceptance 2026-12-03, finding 6).
+
+    No hub price is entered by hand: the answer reads the demo market (simulated, so it is an
+    illustration, never a bid level), and the cargo is offered at a TTF formula, so the case
+    stays coherent with the board on any day. Its dates move with ``now`` on every seed; the
+    owner is the demo's own counterparty Rhinmark. Invented figures, labelled demo.
+    """
+
+    from eurogas_nexus.application.regas_auction import _apply, load_definition, normalise
+    from eurogas_nexus.db.models import RegasAuctionCaseRecord
+
+    first = _month_start(now.date(), 2) + timedelta(days=9)
+    values = {
+        "title": "Gate slot (demo case)",
+        "terminal": {"terminal_id": "gate-terminal", "name": "Gate (Rotterdam)", "hub": "TTF"},
+        "slot": {"first_day": first.isoformat(),
+                 "last_day": (first + timedelta(days=3)).isoformat(),
+                 "quantity": "1000", "unit": "GWh"},
+        "auction": {"format": "rising_rounds",
+                    "opens_at": (now - timedelta(days=1)).isoformat(),
+                    "closes_at": (now + timedelta(days=2)).isoformat(),
+                    "time_zone": "Europe/Amsterdam", "quotation": "per_mwh", "level": "0.40"},
+        "owner": {"counterparty_id": "RHM", "name": "Rhinmark Handel GmbH"},
+        "offer": {"kind": "formula", "index_hub": "TTF", "slope": "1", "constant": "-2.00",
+                  "constant_unit": "MWh", "tolerance_pct": "5",
+                  "expires_at": (now + timedelta(days=2, hours=2)).isoformat()},
+        "costs": {"regas_fee": {"value": "450000"}, "losses": {"value": "1"},
+                  "berthing": {"value": "120000"}, "entry": {"value": "0.50"}},
+    }
+    inputs = normalise(values, definition=load_definition(), previous=None, actor="demo-seed",
+                       now=now)
+    row = session.get(RegasAuctionCaseRecord, DEMO_REGAS_CASE_ID)
+    if row is None:
+        row = RegasAuctionCaseRecord(case_id=DEMO_REGAS_CASE_ID, book_id="demo-nl-ttf",
+                                     state="open", version=1, created_by="demo-seed",
+                                     created_at_utc=now, updated_by="demo-seed",
+                                     updated_at_utc=now)
+        session.add(row)
+    row.state, row.updated_at_utc = "open", now
+    _apply(row, inputs)
+    session.flush()
+    return row.case_id
 
 
 #: LNG-3 planted case D1 (``demo_market.PLANTED_CASES``): the LNG book, its cargoes, slots
