@@ -746,7 +746,8 @@ def _solve_min_cost_flow(
         quantity = initial_capacity - graph[source_node][arc_index].capacity
         if quantity <= _TOLERANCE:
             continue
-        pnl = round(bid.margin * quantity, 4)
+        # PnL from the unrounded margin (the 4-decimal margin is for display and ranking).
+        pnl = round((bid.option.sale_price_gbp_mwh - bid.total_cost) * quantity, 4)
         allocations.append(
             PortfolioAllocation(
                 resource_id=bid.resource.resource_id,

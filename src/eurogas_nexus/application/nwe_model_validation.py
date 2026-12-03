@@ -42,7 +42,7 @@ def validate_weather_model(payload: ValidationRequest, checkpoint=lambda: None) 
         raise ValueError("duplicate historical day or weather feature")
     features = {r.day: r for r in payload.features}
     truth = {r.day: r for r in payload.history if r.available_at <= payload.validation_as_of}
-    folds, omitted = [], []
+    folds, omitted, negative = [], [], []
     for day, origin in sorted(payload.fold_origins.items()):
         checkpoint()
         if origin > payload.validation_as_of or origin.date() != day:
@@ -67,9 +67,11 @@ def validate_weather_model(payload: ValidationRequest, checkpoint=lambda: None) 
             omitted.append(day.isoformat())
             continue
         predicted = model.call(point.hdd, day)
+        # A negative call is a candidate failure, and it is scored as one. Leaving such a day
+        # out (as before) dropped the candidate's worst predictions from its own out-of-sample
+        # error, a selection on the model's output that flattered the comparison.
         if predicted < 0:
-            omitted.append(day.isoformat())
-            continue
+            negative.append(day.isoformat())
         measured = actual.norway_gwh + actual.lng_gwh + actual.storage_net_withdrawal_gwh
         baseline = mean(row.call_gwh for row in history[-28:])
         folds.append(
@@ -88,6 +90,7 @@ def validate_weather_model(payload: ValidationRequest, checkpoint=lambda: None) 
             "status": "INSUFFICIENT_OOS",
             "folds": folds,
             "omitted": omitted,
+            "negative_predictions": negative,
             "engine_version": VERSION,
             "eligible_for_shadow": False,
         }
@@ -124,6 +127,7 @@ def validate_weather_model(payload: ValidationRequest, checkpoint=lambda: None) 
         "test_days": len(test),
         "folds": folds,
         "omitted": omitted,
+        "negative_predictions": negative,
         "eligible_for_shadow": improvement >= payload.minimum_relative_improvement,
         "validation_basis": "DECLARED_POINT_IN_TIME_RESEARCH",
         "validation_input_hash": content_hash(payload.model_dump(mode="json")),

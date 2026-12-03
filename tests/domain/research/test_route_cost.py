@@ -17,7 +17,9 @@ def test_route_cost_sums_components() -> None:
         route_km=200.0,
     ))
     assert result.total_cost_eur_mwh == 2.35
-    assert result.total_cost_boe == round(2.35 * 0.1706, 4)
+    # EUR/boe = EUR/MWh x 1.6998 MWh/boe (5.8 MMBtu / 3.41214163 MMBtu/MWh): 2.35 -> 3.9946.
+    # It was round(2.35 * 0.1706, 4) = 0.4009, the boe in one MMBtu used as a per-boe factor.
+    assert result.total_cost_boe == 3.9946
     assert result.research_only is True
     assert not result.is_partial
 

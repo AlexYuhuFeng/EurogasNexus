@@ -41,6 +41,7 @@ from eurogas_nexus.domain.ontology.identity import resolve_hub
 from eurogas_nexus.domain.route_cost.route_cost_service import calculate_route_cost
 from eurogas_nexus.domain.route_cost.schemas import RouteCostScenario, RouteTariffLeg
 from eurogas_nexus.domain.route_cost.tariff_models import CapacityTariff
+from eurogas_nexus.domain.route_cost.tariff_units import per_mwh
 from eurogas_nexus.optimization.models import NetworkEdge, SaleOption, SupplyResource
 from eurogas_nexus.optimization.network_flow import (
     FlowDemand,
@@ -1275,6 +1276,12 @@ def _money_to_gbp_mwh(
         return None, {}, "TARIFF_CAPACITY_BILLING_REQUIRED"
     if not compact_unit.endswith("/MWH"):
         return None, {}, f"TARIFF_UNIT_UNSUPPORTED:{unit}"
+    # The unit's own money token is read (``p/MWh`` is pence: GBP / 100), and it must be the
+    # row's currency; a unit naming another currency is not read (no guessed scale).
+    read = per_mwh(value, unit, on=asof_date, currency=currency_code or None)
+    if read is None or read.currency != currency_code:
+        return None, {}, f"TARIFF_UNIT_UNSUPPORTED:{unit}"
+    value = read.value
 
     if currency_code == "GBP":
         return round(value, 4), {}, None

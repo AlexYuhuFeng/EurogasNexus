@@ -91,12 +91,16 @@ def bookings_as_of(
     return query.order_by(B.first_gas_day, B.booking_id).all()
 
 
+def _gas_days(first: date, last: date) -> list[date]:
+    return [date.fromordinal(n) for n in range(first.toordinal(), last.toordinal() + 1)]
+
+
 def held_from_record(record: Any, *, load_factor: float = 1.0) -> precedence.Held:
     """A booking as the split holds it: quantity per gas day in MWh/d (or slots), contracted
     cost per MWh/d of capacity a gas day (or per slot); ``None`` when no price is recorded or
     its unit is not understood."""
 
-    from eurogas_nexus.domain.route_cost.tariff_units import per_mwh
+    from eurogas_nexus.domain.route_cost.tariff_units import parse_unit, per_mwh, period_days
 
     slots = record.quantity_unit == "slot"
     quantity = float(record.quantity) * (1.0 if slots else _TO_MWH_PER_DAY.get(
@@ -110,16 +114,36 @@ def held_from_record(record: Any, *, load_factor: float = 1.0) -> precedence.Hel
         if slots:
             unit_cost = float(record.price)
         else:
-            read = per_mwh(
-                float(record.price),
-                record.price_unit,
-                on=record.first_gas_day,
-                load_factor=load_factor,
-                anniversary=record.first_gas_day,
-                currency=record.currency,
-            )
-            if read is not None:
-                unit_cost, currency = read.value * load_factor, read.currency
+            # A price per month, quarter or year is spread over the days of the period each
+            # gas day falls in, so a booking spanning several periods costs the price once
+            # per period (February's 28 days and March's 31 at one monthly price cost two
+            # monthly prices). The split takes one cost per booking: the mean over its days,
+            # which gives the booking's exact total over its whole period.
+            # A day's read depends on the day only through the length of its period, so each
+            # distinct length is read once (a 15-year booking was 5,479 unit parses, 44 ms,
+            # inside Today's route-capacity read).
+            parsed = parse_unit(record.price_unit)
+            by_length: dict[float, Any] = {}
+            reads = []
+            for day in _gas_days(record.first_gas_day, record.last_gas_day):
+                length = (
+                    period_days(parsed.period or "d", day, anniversary=record.first_gas_day)
+                    if parsed is not None and parsed.is_capacity
+                    else 0.0
+                )
+                if length not in by_length:
+                    by_length[length] = per_mwh(
+                        float(record.price),
+                        record.price_unit,
+                        on=day,
+                        load_factor=load_factor,
+                        anniversary=record.first_gas_day,
+                        currency=record.currency,
+                    )
+                reads.append(by_length[length])
+            if reads and all(read is not None for read in reads):
+                unit_cost = sum(read.value for read in reads) / len(reads) * load_factor
+                currency = reads[0].currency
     return precedence.Held(
         booking_id=record.booking_id,
         first=record.first_gas_day,

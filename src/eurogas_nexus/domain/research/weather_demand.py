@@ -1017,6 +1017,12 @@ def _location_metrics(
         )
         / covered_seconds
     )
+    # A day the policy accepts as complete may still have uncovered seconds (an allowed
+    # gap, min_covered_fraction < 1). The daily mean already averages over the covered
+    # seconds only; the integral must make the same assumption for the gap, otherwise
+    # it shrinks with every missing hour (21 of 24 h covered at a constant 8 C, base 18:
+    # 8.75 instead of 10.0) and a model reads a data gap as warmer weather.
+    day_scale = duration_seconds / covered_seconds
     heating_degree_seconds = math.fsum(
         (end - start).total_seconds()
         * max(0.0, policy.heating_base_c - interval.mean_temperature_c)
@@ -1036,8 +1042,8 @@ def _location_metrics(
         mean_temperature_c=mean_temperature,
         daily_mean_hdd=max(0.0, policy.heating_base_c - mean_temperature),
         daily_mean_cdd=max(0.0, mean_temperature - policy.cooling_base_c),
-        heating_degree_day_integral=heating_degree_seconds / 86_400.0,
-        cooling_degree_day_integral=cooling_degree_seconds / 86_400.0,
+        heating_degree_day_integral=heating_degree_seconds * day_scale / 86_400.0,
+        cooling_degree_day_integral=cooling_degree_seconds * day_scale / 86_400.0,
         complete=True,
         missing_reason=None,
         source_refs=source_refs,

@@ -94,7 +94,20 @@ def resolve_cost_observations(
         effective_ts = _as_utc(observation.effective_from_utc).timestamp()
         applicable.append((priority, effective_ts, observation))
 
-    applicable.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    # A superseded observation gives way to the observation that replaced it wherever that
+    # one applies too; where the replacement is not yet effective (an as-of read before it)
+    # the superseded value still stands.
+    applicable_ids = {row[2].observation_id for row in applicable}
+    applicable = [
+        row for row in applicable
+        if not (row[2].superseded_by and row[2].superseded_by in applicable_ids)
+    ]
+    # Highest priority, then the latest effective start; on a full tie an active row before a
+    # superseded one, then the observation id, so the answer never depends on input order.
+    applicable.sort(
+        key=lambda row: (row[0], row[1], row[2].status == "ACTIVE", row[2].observation_id),
+        reverse=True,
+    )
 
     if not applicable:
         return CostResolution(

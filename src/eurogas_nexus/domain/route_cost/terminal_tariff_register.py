@@ -13,6 +13,12 @@ cargo and a charge per MWh unloaded, or one total per cargo class); the charge f
 the per-class total of the smallest class that holds it, else the sum of the per-cargo figures
 and the per-MWh figures times the cargo. Gas retained in kind and anything the figure excludes
 (port fees, entry tariff) are reported, not added. Pure and DB-free.
+
+The register keeps every document it has read and states no end date for a figure, so an older
+document's figures stay "in force" after a newer one starts. Of the figures of one status and
+product in force for the month, only those from the latest start date price the cargo (a newer
+tariff supersedes the older one; summing both charged the cargo twice). Two different figures
+for one charge basis from the same start date cannot be told apart and are not priced.
 """
 
 from __future__ import annotations
@@ -72,6 +78,26 @@ def _month_start(arrival_month: str) -> date:
     return date(int(year), int(month), 1)
 
 
+def _current_figures(rows: list[PublicTariff]) -> list[PublicTariff] | None:
+    """The figures of the latest tariff in force (one per charge basis), or None when two
+    different figures for one charge basis start on the same day."""
+
+    latest = max((row.valid_from or date.min) for row in rows)
+    current = [row for row in rows if (row.valid_from or date.min) == latest]
+    by_basis: dict[str, PublicTariff] = {}
+    for row in current:
+        seen = by_basis.get(row.charge_basis)
+        if seen is None:
+            by_basis[row.charge_basis] = row
+        elif (seen.amount, seen.currency, seen.by_cargo_class) != (
+            row.amount,
+            row.currency,
+            row.by_cargo_class,
+        ):
+            return None
+    return list(by_basis.values())
+
+
 def public_charge(rows: list[PublicTariff], cargo_mwh: float) -> float | None:
     """The charge for one cargo from the figures of one product, or None if it cannot land."""
 
@@ -118,6 +144,7 @@ def resolve_terminal_charge(
             )
     day = _month_start(arrival_month)
     rows = [row for row in public if row.terminal_id == terminal_id and in_force(row, day)]
+    ambiguous = False
     for status, basis, indicative in (
         (REVIEWED, "reviewed_public", False),
         (CANDIDATE, "candidate_public", True),
@@ -125,6 +152,10 @@ def resolve_terminal_charge(
         for wanted in (product, "term", "spot"):
             chosen = [row for row in rows if row.review_status == status and row.product == wanted]
             if not chosen:
+                continue
+            chosen = _current_figures(chosen)
+            if chosen is None:
+                ambiguous = True
                 continue
             charge = public_charge(chosen, cargo_mwh)
             if charge is None:
@@ -143,6 +174,8 @@ def resolve_terminal_charge(
         reason = "needs_firm_terms"
     elif not rows:
         reason = "no_tariff_in_force"
+    elif ambiguous:
+        reason = "conflicting_tariffs_in_force"
     else:
         reason = "cargo_class_not_offered"
     return TerminalCharge(terminal_id, "missing", None, None, False, reason=reason)

@@ -254,7 +254,9 @@ def select_fixing_rates(
 
     Averaging follows LNG practice: per pair, the arithmetic mean of the daily
     fixes published inside ``[average_from, average_to]``; EUR-based rates are then
-    derived from the averaged pairs.
+    derived from the averaged pairs. A pair not published on every fixing day of the
+    window is left out (``incomplete_pairs``), so a rate is never an average over fewer
+    days than it states.
 
     Returns:
         ``{"eur_rates": {...}, "value_dates": [...], "fixings_used": n}``; empty
@@ -291,11 +293,19 @@ def select_fixing_rates(
         for day in window:
             for pair, rate in by_date[day].items():
                 sums.setdefault(pair, []).append(rate)
-        pairs = {pair: sum(values) / len(values) for pair, values in sums.items()}
+        # A pair missing on some fixing days of the window is not averaged: its mean would be
+        # over fewer days than ``value_dates`` states, and a rate crossed from it would mix two
+        # windows. It is named in ``incomplete_pairs`` instead.
+        pairs = {
+            pair: sum(values) / len(values)
+            for pair, values in sums.items()
+            if len(values) == len(window)
+        }
         return {
             "eur_rates": eur_rates_from_pairs(pairs),
             "value_dates": window,
             "fixings_used": len(window),
+            "incomplete_pairs": sorted(pair for pair in sums if pair not in pairs),
         }
     if on is not None:
         chosen = on.isoformat() if on.isoformat() in by_date else None

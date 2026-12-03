@@ -9,10 +9,14 @@ Two instants matter to a desk that has to leave every gas day balanced:
 
 Where the firm holds no declared window for the hub's market area these are the network-code
 defaults of the EU balancing code (Regulation (EU) 312/2014): nominations by 13:00 UTC on D-1 in
-winter and 12:00 UTC in summer, which is sixteen hours before the gas day starts in both seasons,
-and renominations until three hours before the end of the gas day. A default is always returned
-as an **assumption** with its basis in words, never as a market fact; a declared window from
-``nomination_window_masters`` replaces it and names its source.
+winter and 12:00 UTC in summer, which is 14:00 CET/CEST on D-1, and renominations until three
+hours before the end of the gas day. The season is the one in force on D-1 at the deadline, not on
+D: on the Saturday before the spring change the deadline is 13:00 UTC although gas day D (the
+Sunday) starts at 04:00 UTC, and on the Saturday before the autumn change it is 12:00 UTC although
+D starts at 05:00 UTC. A fixed lead before the start of D would be an hour off on both.
+
+A default is always returned as an **assumption** with its basis in words, never as a market
+fact; a declared window from ``nomination_window_masters`` replaces it and names its source.
 
 燃气日截止时间：日前提名截止与最后一次再提名（网络规范默认值，明确标注为假设）。
 """
@@ -20,17 +24,21 @@ as an **assumption** with its basis in words, never as a market fact; a declared
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from eurogas_nexus.domain.market.gas_day import gas_day_start_for_date
 
-#: Regulation (EU) 312/2014: nomination deadline 13:00 UTC (winter) / 12:00 UTC (summer) on D-1.
-NOMINATION_LEAD = timedelta(hours=16)
+#: Regulation (EU) 312/2014: nomination deadline 13:00 UTC (winter) / 12:00 UTC (summer) on D-1,
+#: that is 14:00 on the CET/CEST clock of D-1.
+NOMINATION_LOCAL_TIME = time(14)
+_CET = ZoneInfo("Europe/Berlin")
 #: Regulation (EU) 312/2014: the renomination period ends no earlier than 3 h before D ends.
 LAST_RENOMINATION_BEFORE_END = timedelta(hours=3)
 DEFAULT_BASIS = (
-    "Network-code default (EU balancing code, Regulation 312/2014): nominations 16 hours "
-    "before the gas day starts, renominations until 3 hours before it ends"
+    "Network-code default (EU balancing code, Regulation 312/2014): nominations by 13:00 UTC "
+    "(winter) or 12:00 UTC (summer) the day before, renominations until 3 hours before the gas "
+    "day ends"
 )
 
 
@@ -52,9 +60,14 @@ def gas_day_end(gas_day: date) -> datetime:
 
 
 def nomination_deadline(gas_day: date) -> datetime:
-    """The default day-ahead nomination deadline for ``gas_day`` (an assumption)."""
+    """The default day-ahead nomination deadline for ``gas_day`` (an assumption).
 
-    return gas_day_start_for_date(gas_day) - NOMINATION_LEAD
+    13:00 UTC in winter, 12:00 UTC in summer, on D-1: 14:00 on the CET/CEST clock of D-1, whose
+    season decides (see the module docstring for the two weekends a fixed lead gets wrong).
+    """
+
+    local = datetime.combine(gas_day - timedelta(days=1), NOMINATION_LOCAL_TIME, tzinfo=_CET)
+    return local.astimezone(UTC)
 
 
 def last_renomination(gas_day: date) -> datetime:

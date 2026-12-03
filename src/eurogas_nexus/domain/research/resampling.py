@@ -172,11 +172,21 @@ def bounded_resample(
             result.append(None)
             continue
         if policy.carry_forward_policy is MissingDataPolicy.CARRY_FORWARD:
-            age = (target_utc - _utc(latest.timestamp)).total_seconds()
+            # Carry the last *observed* value inside the bound. The latest record
+            # here is itself a gap marker (or an upstream imputation), so its own
+            # value is a placeholder: carrying it used to fill the gap with that
+            # placeholder (often 0.0) and date the age from the gap, not from the
+            # observation the value would have to come from.
+            observed = [item for item in eligible if item.is_observed]
+            if not observed:
+                result.append(None)
+                continue
+            source = max(observed, key=lambda item: _utc(item.timestamp))
+            age = (target_utc - _utc(source.timestamp)).total_seconds()
             result.append(
                 ResampledValue(
                     timestamp=target,
-                    value=latest.value,
+                    value=source.value,
                     is_observed=False,
                     is_imputed=True,
                     imputation_method="carry_forward",

@@ -123,9 +123,19 @@ def compute_allocation(input_: AllocationInput) -> AllocationOutput:
     if not input_.candidates:
         missing.append("At least one candidate is required.")
 
-    eligible = [
-        c for c in input_.candidates if c.eligible
-    ]
+    eligible = []
+    for c in input_.candidates:
+        if not c.eligible:
+            continue
+        if not c.capacity_available_boe_d >= 0:  # also refuses NaN
+            # A negative capacity would "allocate" a negative volume and push the same
+            # amount onto the next candidate beyond the demand it was given.
+            missing.append(
+                f"candidate {c.candidate_id}: capacity_available_boe_d must be "
+                "non-negative; it was not allocated."
+            )
+            continue
+        eligible.append(c)
     if not eligible and input_.candidates:
         warnings.append("No eligible candidates; nothing can be allocated.")
 

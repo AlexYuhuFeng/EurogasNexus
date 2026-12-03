@@ -205,9 +205,10 @@ def _daily_rows(
         SQLAlchemyError: when the runtime store is unavailable.
     """
 
+    import json
     from datetime import UTC, datetime, time, timedelta
 
-    from sqlalchemy import and_, func, or_
+    from sqlalchemy import Text, and_, cast, func, or_
 
     from eurogas_nexus.application.projections.market_reads import _entitled_observation_sources
     from eurogas_nexus.db.models import MarketObservationRecord
@@ -254,7 +255,10 @@ def _daily_rows(
             MarketObservationRecord.currency,
             MarketObservationRecord.observed_at_utc,
             MarketObservationRecord.source_system,
-            MarketObservationRecord.metadata_json,
+            # The stored JSON text, decoded below once per distinct text: a contract's rows
+            # repeat one metadata text (hub, tenor, settlement), and the driver's per-row JSON
+            # decoding was half of a 57 000-row curve read (2026-12-03, about 240 of 480 ms).
+            cast(MarketObservationRecord.metadata_json, Text).label("metadata_text"),
             MarketObservationRecord.period_start_utc,
             MarketObservationRecord.period_end_utc,
         ).filter(
@@ -314,17 +318,29 @@ def _daily_rows(
             raise ObservationWindowTooLarge(MAX_OBSERVATION_ROWS)
         rows = []
         resolved: dict[str, Any] = {}
+        # Per (metadata text, product): the row's hub, tenor and flags. A contract's rows
+        # repeat one metadata text, so each is decoded and resolved once (see the query).
+        described: dict[tuple[str | None, str], tuple[str, bool, str, bool, bool]] = {}
         for record in records:
-            metadata = record.metadata_json or {}
-            stated = metadata.get("hub") or record.product
-            resolution = resolved.get(stated)
-            if resolution is None:
-                resolution = resolved[stated] = resolve_hub(stated)
-            # An unresolved product keeps its stated text as its series name (the spread
-            # lab lists it) and is marked unresolved, so nothing values a hub with it. No
-            # first word is taken as a hub (ONT-02).
-            hub = resolution.hub or str(stated).strip().upper()
-            tenor = str(metadata.get("tenor") or record.product).lower()
+            text = record.metadata_text
+            about = described.get((text, record.product))
+            if about is None:
+                metadata = (json.loads(text) if text else None) or {}
+                stated = metadata.get("hub") or record.product
+                resolution = resolved.get(stated)
+                if resolution is None:
+                    resolution = resolved[stated] = resolve_hub(stated)
+                # An unresolved product keeps its stated text as its series name (the spread
+                # lab lists it) and is marked unresolved, so nothing values a hub with it. No
+                # first word is taken as a hub (ONT-02).
+                about = described[(text, record.product)] = (
+                    resolution.hub or str(stated).strip().upper(),
+                    resolution.resolved,
+                    str(metadata.get("tenor") or record.product).lower(),
+                    bool(metadata.get("settlement")),
+                    bool(metadata.get("simulated")),
+                )
+            hub, hub_resolved, tenor, settlement, simulated = about
             unit = _price_unit(record.currency, record.unit)
             scale = _unit_scale(unit)
             if scale is None:
@@ -333,7 +349,7 @@ def _daily_rows(
             rows.append(
                 {
                     "hub": hub,
-                    "hub_resolved": resolution.resolved,
+                    "hub_resolved": hub_resolved,
                     "tenor": tenor,
                     "source_system": record.source_system,
                     "currency": record.currency,
@@ -342,12 +358,11 @@ def _daily_rows(
                     "observed_at_utc": record.observed_at_utc,
                     "period_start_utc": record.period_start_utc,
                     "period_end_utc": record.period_end_utc,
-                    "settlement": bool(metadata.get("settlement")),
+                    "settlement": settlement,
                     "price": raw_price,
                     "price_mwh": raw_price * scale[0],
                     "unit_mwh": scale[1],
-                    "simulated": bool(metadata.get("simulated"))
-                    or record.source_system.endswith("_Sim"),
+                    "simulated": simulated or record.source_system.endswith("_Sim"),
                 }
             )
 
