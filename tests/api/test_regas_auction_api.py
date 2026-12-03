@@ -76,6 +76,11 @@ def _setup(tmp_path, monkeypatch):
     from eurogas_nexus.application import regas_auction as regas_service
 
     freeze_module_clock(monkeypatch, regas_service, NOW)
+    # The calendar route reads the clock itself; without this the stated close (2 Dec 2026)
+    # drops out of the calendar a day after it, and the test fails by the date it is run on.
+    from eurogas_nexus.api.routes.public import publications as publications_route
+
+    freeze_module_clock(monkeypatch, publications_route, NOW)
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DEAL_FORMATS_DIR", raising=False)
