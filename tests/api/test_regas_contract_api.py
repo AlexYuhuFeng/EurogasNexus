@@ -329,3 +329,29 @@ def test_a_late_ship_moving_send_out_past_the_slot_is_said(desk):
     planned = _answer(client, who["trader.a"], _open(client, who["trader.a"])["case_id"])
     assert planned["window_note"] is None
     assert {r["offset"]: r["outside_window_days"] for r in planned["timing"]["rows"]}[0] == 0
+
+
+def test_a_partial_bid_limit_keeps_what_the_template_measures_it_against(desk):
+    """{"template": ..., "bid_limit": {"minimum": ...}} used to drop the template's
+    ``measured_against`` and ``basis``: the case then asked whose minimum it was although the
+    template says so. The section merges one level deeper; a field given still wins."""
+
+    _engine, who, client = desk
+    template = _template(client, who["trader.a"], "agency_fixed_fee")
+    assert template["bid_limit"]["measured_against"]
+    case = _open(client, who["trader.a"], offer={"kind": "none"},
+                 costs={"regas_fee": {"value": "450000"}}, contract={
+        "template": "agency_fixed_fee", "bid_limit": {"minimum": "28.50"}})
+    stored = case["inputs"]["contract"]["bid_limit"]
+    assert stored["measured_against"] == template["bid_limit"]["measured_against"]
+    assert stored["basis"] == template["bid_limit"]["basis"]
+    assert stored["minimum"]["value"] == "28.50"
+    answer = _answer(client, who["trader.a"], case["case_id"])
+    assert answer["state"] != "bid_limit_undefined"
+    assert answer["contract"]["bid_limit"]["measured_against"] == (
+        template["bid_limit"]["measured_against"])
+    silent = _open(client, who["trader.a"], offer={"kind": "none"},
+                   costs={"regas_fee": {"value": "450000"}}, contract={
+        "template": "agency_fixed_fee",
+        "bid_limit": {"minimum": "28.50", "measured_against": ""}})
+    assert silent["inputs"]["contract"]["bid_limit"]["measured_against"] == ""

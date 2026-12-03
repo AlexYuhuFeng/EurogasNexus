@@ -395,7 +395,13 @@ def _contract_terms(raw: Any, previous: dict | None, *, actor: str, now: datetim
         # A template named with some of its sections: each section given replaces the
         # template's, the others are the template's (never a contract that keeps the template's
         # name and loses its terms).
-        terms = {**{k: v for k, v in template.items() if k != "template"}, **terms}
+        base = {k: v for k, v in template.items() if k != "template"}
+        given_limit = terms.get("bid_limit")
+        terms = {**base, **terms}
+        if isinstance(given_limit, dict) and isinstance(base.get("bid_limit"), dict):
+            # One level deeper for the bid limit: a partial section (a minimum without what it
+            # is measured against) keeps the template's other fields.
+            terms["bid_limit"] = {**base["bid_limit"], **given_limit}
     elif not terms:
         raise RegasAuctionCaseError("contract_invalid", "choose a template or give the terms")
     if not (terms.get("element") or terms.get("elements")):
