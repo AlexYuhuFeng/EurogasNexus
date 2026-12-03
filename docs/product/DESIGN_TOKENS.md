@@ -28,7 +28,7 @@ between themes.
 These follow the review's M.2 scale. Where it left a choice: `md` is 15 px for panel titles and
 `h3` takes the body size at semibold (a sixth size for sub-headings would break the six-size
 budget); badges keep a 20 px chip height of their own because a badge is not a control; the
-spacing step 20 px is retired (the old `--ds-space-5` alias now resolves to 16).
+spacing step 20 px is retired (the old `--ds-space-5` name is gone with the other aliases).
 
 ## Typeface
 
@@ -93,6 +93,7 @@ to be deleted.
 | Chart series | `--ds-series-1` … `--ds-series-8`, each at least 3:1 against the surface; neighbours, and any two of the first four, at least CIEDE2000 10 apart under normal vision and simulated deuteranopia, protanopia and tritanopia (Machado 2009) |
 | Dark neutrals | the surfaces, lines and secondary text keep the zinc lightness steps but lean to the brand navy (OKLCH hue about 263, chroma 0.006 to 0.012): the dark theme reads as Eurogas without colouring any data |
 | Brand | `--ds-brand-navy`, `--ds-brand-navy-deep` (the installer, splash and sign-in panel), `--ds-brand-blue` (`#1d4ed8`, the light theme's accent) and `--ds-brand-blue-light` (`#6ea8fe`, the dark theme's accent), `--ds-on-brand*` (text on navy). Fixed in both themes: they colour the mark, not the interface. See [BRAND_MARK.md](BRAND_MARK.md) |
+| Map | `--ds-map-{pipeline,route,hub,lng,interconnector,node,context,power,water,land}`, `--ds-map-intensity-{1..4}` (quiet to busy), `--ds-map-standard` (a candidate route's legend dot), `--ds-badge-*` (route-state pills). The live map paints only these and the roles above: MapLibre cannot read a CSS variable, so `app/mapPalette.ts` repeats each value under its token name and every layer looks its colour up there by role; the layer chips and legend swatches use the same tokens in CSS. A generic network point is neutral (`--ds-map-node`) because blue on the map means the firm's own positions. `tests/mapPalette.test.ts` holds the copies to `tokens.css` and fails on a colour literal in a map module |
 
 Simulated has its own colour (violet), so a simulated-price banner is never read as a warning
 about a real price (UX_REFERENCE rule 10).
@@ -106,9 +107,12 @@ is a recorded choice, not an oversight.
 
 ## Older names
 
-`tokens.css` keeps the earlier names (`--eg-*`, `--space-*`, `--text-meta`, `--radius-control`,
-`--ds-text-lg`, `--ds-radius-lg`, …) as aliases pointing at the nearest role or step, so
-stylesheets not yet converted already follow the scales. Converted files may not use them.
+The earlier names (`--eg-*`, `--space-*`, `--text-meta`, `--radius-control`, `--ds-text-lg`,
+`--ds-radius-lg`, …) are no longer declared: every stylesheet uses the roles, so the aliases
+that pointed at them were removed. The lint fails on any of them, `tests/tokenFoundation.test.ts`
+fails if one is declared again, and it also fails on a `var()` that reads a variable no file
+declares and gives no fallback. (`--eg-page-gutter`, `--eg-left-rail` and `--eg-right-rail`
+are layout variables the stylesheets declare for themselves, not aliases, and stay.)
 
 ## The lint
 

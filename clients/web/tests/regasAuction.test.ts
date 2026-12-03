@@ -92,8 +92,8 @@ test("a new case body carries only what the trader entered, and says what is sti
   const filled = {
     ...draft,
     book_id: "desk-a",
-    terminal_id: "gate-terminal",
-    terminal_name: "Gate (Rotterdam)",
+    terminal_id: "north-quay",
+    terminal_name: "North Quay (Northport)",
     hub: "TTF",
     first_day: "2027-01-10",
     last_day: "2027-01-13",
@@ -109,14 +109,14 @@ test("a new case body carries only what the trader entered, and says what is sti
   assert.equal(body.auction.closes_at, "2026-12-02T16:00:00Z");
   assert.deepEqual(body.costs, { berthing: { value: "120000", link: "https://example.org/t" } });
   assert.equal(body.prices, undefined, "no hand price unless one is typed");
-  assert.equal(body.terminal.terminal_id, "gate-terminal");
+  assert.equal(body.terminal.terminal_id, "north-quay");
 });
 
 test("changing a stored case keeps its version and every hand entry", () => {
   const inputs: RegasCaseInputsDTO = {
     schema: 1,
-    title: "Gate slot",
-    terminal: { terminal_id: "gate-terminal", name: "Gate", hub: "TTF", by_hand: false },
+    title: "North Quay slot",
+    terminal: { terminal_id: "north-quay", name: "North Quay", hub: "TTF", by_hand: false },
     slot: { first_day: "2027-01-10", last_day: "2027-01-13", quantity: "1000", unit: "GWh", factor: null, factor_source: null },
     auction: { format: "rising_rounds", opens_at: null, closes_at: "2026-12-02T16:00:00Z", time_zone: "Europe/Amsterdam", quotation: "per_mwh", level: { value: "0.40", by: "a", at: "x" }, level_history: [], notice_key: null, link: null },
     owner: { counterparty_id: "owner-1", name: "Owner", by_hand: false },
@@ -207,10 +207,10 @@ test("every regas string has English and Chinese", () => {
 test("a fetched slot offer fills the case: window, slot days, size in m³ LNG and the terminal", () => {
   const draft = emptyDraft(undefined);
   const notice = {
-    notice_key: "fluxys-lng-zeebrugge-slots:zeebrugge:ht901:2027-03-03",
-    title: "Zeebrugge regasification slot HT901",
-    facility_id: "zeebrugge",
-    facility_name: "Zeebrugge",
+    notice_key: "example-operator-slots:south-quay:ht901:2027-03-03",
+    title: "South Quay regasification slot HT901",
+    facility_id: "south-quay",
+    facility_name: "South Quay",
     opens_at_utc: "2027-01-14T10:00:00+00:00",
     closes_at_utc: null,
     offers_from: "2027-03-03",
@@ -219,9 +219,9 @@ test("a fetched slot offer fills the case: window, slot days, size in m³ LNG an
     quantity_unit: "m3_lng",
     source_url: "https://operator.example/news/x",
   };
-  const terminals = [{ terminal_id: "zeebrugge", name: "Zeebrugge", hub: "ZTP", operator: null, country: "BE", link_only: false, firm_terms: false }];
+  const terminals = [{ terminal_id: "south-quay", name: "South Quay", hub: "ZTP", operator: null, country: "BE", link_only: false, firm_terms: false }];
   const filled = draftFromNotice(draft, notice, terminals);
-  assert.equal(filled.terminal_id, "zeebrugge");
+  assert.equal(filled.terminal_id, "south-quay");
   assert.equal(filled.hub, "ZTP");
   assert.equal(filled.unit, "m3_lng");
   assert.equal(filled.quantity, "99000");

@@ -5,6 +5,7 @@ import type {
   MapSituationDTO,
   NodeDTO,
 } from "@/api/client";
+import { sceneColours } from "./mapPalette.ts";
 
 /**
  * The map scene (MAP-1), flat: terminals and storage sites as points sized by their published
@@ -42,16 +43,13 @@ type Line = { type: "LineString"; coordinates: LonLat[] };
 const fc = <G>(features: Array<Feature<G>>): FC<G> => ({ type: "FeatureCollection", features });
 
 /**
- * Colours for the scene's own marks: the design system's series tokens (tokens.css; MapLibre
- * cannot read CSS variables, so the values are repeated here and in the key's swatches by
- * token). LNG terminals `--ds-series-5` (violet), storage `--ds-series-6` (olive), apart from the
- * map's existing meanings (blue: our positions, red and amber: outages, teal: flows) and from
- * each other under the common colour-vision deficiencies.
+ * Colours for the scene's own marks: the design system's series tokens (app/mapPalette.ts, the
+ * same tokens the key's swatches use). LNG terminals `--ds-series-5` (violet), storage
+ * `--ds-series-6` (olive), apart from the map's existing meanings (blue: our positions, red and
+ * amber: outages, teal: flows) and from each other under the common colour-vision deficiencies;
+ * no published capacity is `--ds-text-disabled`.
  */
-export const SCENE_COLOURS = {
-  light: { lng: "#7c3aed", storage: "#4d7c0f", noCapacity: "#a1a1aa" },
-  dark: { lng: "#a78bfa", storage: "#a3e635", noCapacity: "#71717a" },
-} as const;
+export const SCENE_COLOURS = { light: sceneColours("light"), dark: sceneColours("dark") } as const;
 
 // ---------------------------------------------------------------------------------------------
 // Geometry helpers
