@@ -1,5 +1,5 @@
 import type { MarketQuoteDTO } from "@/api/client";
-import { BOARD_HUBS } from "../masterData/hubs.ts";
+import { CORE_EUROPEAN_HUBS } from "../masterData/hubs.ts";
 
 /**
  * The market ladder: products as rows (nearest delivery first), a Bid Vol | Bid | Offer |
@@ -179,5 +179,4 @@ export function formatLadderVolume(sideValue: LadderSide | null): string {
   return Math.round(sideValue.volume).toLocaleString("en-GB");
 }
 
-/** Opens on the desk's own five hubs, the board's rows (page mock-up: Prices); any other hub is one add away. */
-export const LADDER_DEFAULT_HUBS: readonly string[] = BOARD_HUBS;
+export const LADDER_DEFAULT_HUBS: readonly string[] = CORE_EUROPEAN_HUBS;
