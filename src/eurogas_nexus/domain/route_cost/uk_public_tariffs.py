@@ -357,7 +357,7 @@ def _tariff(
     """Build one CapacityTariff row with provenance and review flags.
 
     组装单条费率记录：固定 firm-daily 产品、GBP/p/kWh/day 单位、
-    10 月 1 日生效；非 FINAL 状态强制 manual_review_required。
+    10 月 1 日生效、次年 9 月 30 日止；非 FINAL 状态强制 manual_review_required。
     """
 
     return CapacityTariff(
@@ -378,8 +378,9 @@ def _tariff(
         tariff_value=value,
         currency="GBP",
         unit="p/kWh/day",
-        effective_from=date(int("20" + gas_year[:2]), 10, 1),
-        effective_to=None,
+        # Each figure is the reserve price for its own gas year: 1 October to 30 September.
+        effective_from=date(int(gas_year[:4]), 10, 1),
+        effective_to=date(int(gas_year[:4]) + 1, 9, 30),
         tariff_status=TariffStatus(status),
         source_table=source_table,
         source_page=page,
