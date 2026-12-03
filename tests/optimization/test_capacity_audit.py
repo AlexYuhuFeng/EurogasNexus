@@ -98,3 +98,21 @@ def test_costs_are_summed_as_typed_decimals() -> None:
     )
 
     assert result.total_cost_gbp == 0.3
+
+
+def test_a_product_set_too_large_to_enumerate_is_refused_with_the_bound() -> None:
+    import pytest
+
+    from eurogas_nexus.optimization.capacity import MAX_CAPACITY_PRODUCTS
+
+    products = [
+        CapacityProduct(f"p{i:02d}", 1.0, float(i)) for i in range(MAX_CAPACITY_PRODUCTS + 1)
+    ]
+    with pytest.raises(ValueError, match=f"at most {MAX_CAPACITY_PRODUCTS}"):
+        optimize_capacity_bookings(products, 5.0)
+    # Excluded interruptible products are not enumerated, so they do not count.
+    products[-1] = CapacityProduct("p99", 1.0, 1.0, firmness="interruptible")
+    result = optimize_capacity_bookings(products, 5.0, allow_interruptible=False)
+    # The five cheapest firm products, fixed 0 + 1 + 2 + 3 + 4 = 10 GBP.
+    assert result.selected_product_ids == ("p00", "p01", "p02", "p03", "p04")
+    assert result.total_cost_gbp == 10.0
