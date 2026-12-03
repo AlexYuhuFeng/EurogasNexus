@@ -391,10 +391,16 @@ def _contract_terms(raw: Any, previous: dict | None, *, actor: str, now: datetim
             raise RegasAuctionCaseError("contract_template_unknown",
                                         f"no contract template {key!r}")
     terms = {k: v for k, v in raw.items() if k != "template"}
-    if not terms:
-        if template is None:
-            raise RegasAuctionCaseError("contract_invalid", "choose a template or give the terms")
-        terms = {k: v for k, v in template.items() if k != "template"}
+    if template is not None:
+        # A template named with some of its sections: each section given replaces the
+        # template's, the others are the template's (never a contract that keeps the template's
+        # name and loses its terms).
+        terms = {**{k: v for k, v in template.items() if k != "template"}, **terms}
+    elif not terms:
+        raise RegasAuctionCaseError("contract_invalid", "choose a template or give the terms")
+    if not (terms.get("element") or terms.get("elements")):
+        raise RegasAuctionCaseError("contract_invalid", "a contract declares its costs (at least "
+                                    "one element): choose a template or give the elements")
     origin = f"desk template {template['template']['file']}" if template else "the contract"
     try:
         stored = stamp_terms(terms, previous, template, actor=actor, at=_iso(now), origin=origin)
@@ -642,6 +648,18 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
         if link and not link.startswith(("https://", "http://")):
             raise RegasAuctionCaseError("link_invalid", "a link starts with https://")
         costs[key] = _stamp(value, prev_costs.get(key), actor, now, link=link or None)
+    in_kind = sum((Decimal(entry["value"]) for key, entry in costs.items()
+                   if known[key].basis == "percent_of_energy"), Decimal(0))
+    if contract is not None:
+        for element in contract.get("element") or []:
+            figure = element.get("value")
+            figure = figure.get("value") if isinstance(figure, dict) else figure
+            if (element.get("measure") == "percent_in_kind" and element.get("source") == "contract"
+                    and figure not in (None, "") and str(element.get("key")) not in costs):
+                in_kind += Decimal(str(figure))
+    if in_kind >= 100:
+        raise RegasAuctionCaseError("number_invalid", f"the gas kept in kind adds up to {in_kind} "
+                                    "%: it must stay under 100 % of the energy unloaded")
 
     prev_prices = prev.get("prices") or {}
     prices: dict[str, Any] = {}
@@ -972,28 +990,34 @@ def build(session, caller, inputs: dict[str, Any], *, book_id: str | None = None
     level = _entered(level_entry, "auction level") if level_entry else None
     weights = inputs["profile"].get("weights")
     hedging = next((e for e in contract.elements if e.measure == "hedge_spread"), None)
-    case = SlotCase(
-        hub=hub,
-        currency=currency,
-        energy_mwh=energy_valued,
-        days=days,
-        weights=tuple(Decimal(w) for w in weights) if weights else tuple(Decimal(1) for _ in days),
-        cargo=cargo,
-        cost_lines=tuple(lines),
-        quotation=inputs["auction"]["quotation"],
-        level=level,
-        at_limit_within_pct=definition.at_limit_within_pct,
-        delay_days=int(inputs.get("delay_days") or 0),
-        financing_days=definition.days_tied,
-        day_count=definition.day_count,
-        rate_pct=rate,
-        cargo_fx=cargo_fx,
-        index_fx=index_fx,
-        index_currency=index_currency,
-        hedge_default_half_spread=hedging.default if hedging and hedging.default is not None
-        else Decimal("0.05"),
-        settlement=Settlement(contract),
-    )
+    try:
+        case = SlotCase(
+            hub=hub,
+            currency=currency,
+            energy_mwh=energy_valued,
+            days=days,
+            weights=tuple(Decimal(w) for w in weights) if weights
+            else tuple(Decimal(1) for _ in days),
+            cargo=cargo,
+            cost_lines=tuple(lines),
+            quotation=inputs["auction"]["quotation"],
+            level=level,
+            at_limit_within_pct=definition.at_limit_within_pct,
+            delay_days=int(inputs.get("delay_days") or 0),
+            financing_days=definition.days_tied,
+            day_count=definition.day_count,
+            rate_pct=rate,
+            cargo_fx=cargo_fx,
+            index_fx=index_fx,
+            index_currency=index_currency,
+            hedge_default_half_spread=hedging.default if hedging and hedging.default is not None
+            else Decimal("0.05"),
+            settlement=Settlement(contract),
+        )
+    except RegasAuctionError as exc:
+        # A stored case the calculation cannot use (gas kept in kind of 100 % or more from
+        # the register, a profile of zero): said so, never a server error.
+        raise RegasAuctionCaseError("case_invalid", str(exc)) from exc
     return case, Market(prices, spreads), reads, reader, meta
 
 
@@ -1243,9 +1267,19 @@ def _contract_answer(case: SlotCase, market: Market, result, inputs: dict,
     elif result.state == "bid_limit_unbound":
         out["question"] = {
             "key": "bid_limit_unbound",
-            "text": f"The slot price does not change the {contract.bid_limit.measured_against}'s "
-                    "account under this contract, so it sets no bid limit. Check who pays the "
-                    "slot, or what the limit is measured against.",
+            "text": f"Under this contract the {contract.bid_limit.measured_against} keeps its "
+                    "minimum whatever the slot costs, so the slot price sets no limit. Check who "
+                    "pays the slot, or what the limit is measured against.",
+            "options": [],
+        }
+    if core is not None and core.limit_reason == "minimum_unreachable":
+        basis = {"total": "", "per_mwh_sent_out": " per MWh sent out",
+                 "per_mwh_unloaded": " per MWh unloaded"}[contract.bid_limit.basis]
+        out["question"] = {
+            "key": "minimum_unreachable",
+            "text": f"Stop: at no slot price does the {contract.bid_limit.measured_against} net "
+                    f"the minimum of {contract.bid_limit.minimum.value}{basis} under this "
+                    "contract. Check the minimum, the remuneration and the costs.",
             "options": [],
         }
     if core is None:
@@ -1860,8 +1894,9 @@ _TEXT: dict[str, tuple[str, str]] = {
     "state.missing_inputs": ("Not computed: inputs missing", "未计算：缺少输入"),
     "state.bid_limit_undefined": ("No bid: the contract does not say what the limit is "
                                   "measured against", "无出价：合同未说明出价上限的衡量对象"),
-    "state.bid_limit_unbound": ("No bid: the slot price does not move the measured party",
-                                "无出价：档期价格不影响所衡量的一方"),
+    "state.bid_limit_unbound": ("No limit: the measured party keeps its minimum whatever the "
+                                "slot costs",
+                                "无上限：无论档期价格如何，所衡量的一方均保有其最低所得"),
     "contract": ("The contract: who gets what", "合同：各方所得"),
     "risks": ("What the desk keeps", "交易台承担的风险"),
     "timing": ("Arrival early or late", "提前或延迟到港"),

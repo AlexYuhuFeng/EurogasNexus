@@ -84,6 +84,28 @@ LIMIT_BASES = ("total", "per_mwh_sent_out", "per_mwh_unloaded")
 DELIVERY_TERMS = ("DES", "FOB", "")
 
 
+#: How large a contract may be: a real one has a handful of each.
+MAX_ELEMENTS = 40
+MAX_FIXED_FEES = 8
+MAX_NOTES = 20
+MAX_KEY_LENGTH = 40
+#: The most days a timing count (free days, days charged) or a fee period may hold.
+MAX_DAYS = 366
+#: The smallest share of a result a contract can pay (percent); below it a share is refused.
+MIN_SHARE_PCT = Decimal("0.01")
+#: Fields each section of the terms may carry.
+_SECTION_FIELDS = {
+    "delivery": {"term", "shipping_borne_by"},
+    "cargo": {"purchase"},
+    "revenue": {"desk_share_pct"},
+    "slot": {"bearer", "desk_share_pct"},
+    "remuneration": {"paid_by", "fixed", "share", "floor", "cap"},
+    "share": {"pct", "of", "above_per_mwh", "include_slot"},
+    "fixed": {"amount", "basis", "period_days"},
+    "bid_limit": {"measured_against", "minimum", "basis"},
+}
+
+
 class ContractError(RegasAuctionError):
     """A contract the calculation cannot use, with what to change."""
 
@@ -225,9 +247,39 @@ def term(raw: Any, label: str, origin: str) -> Valued:
 
 def _word(raw: Any, where: str) -> str:
     key = str(raw or "").strip()
-    if not key or not key.replace("_", "").isalnum():
+    if not key or not key.replace("_", "").isalnum() or not key.isascii():
         raise ContractError(f"{where}: key must be a word (letters, digits, _)")
+    if len(key) > MAX_KEY_LENGTH:
+        raise ContractError(f"{where}: key of at most {MAX_KEY_LENGTH} characters")
     return key
+
+
+def _days(raw: Any, where: str, *, minimum: int = 0) -> int:
+    """A whole number of days from ``minimum`` to :data:`MAX_DAYS`."""
+
+    value = _dec(raw or 0, where)
+    if value != value.to_integral_value() or not minimum <= value <= MAX_DAYS:
+        raise ContractError(f"{where}: a whole number of days, {minimum} to {MAX_DAYS}")
+    return int(value)
+
+
+def _section(raw: Any, name: str) -> Mapping[str, Any]:
+    """A section of the terms, with only the fields it may carry."""
+
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ContractError(f"{name}: a set of fields")
+    extra = set(raw) - _SECTION_FIELDS[name]
+    if extra:
+        raise ContractError(f"{name}: unknown field(s) {', '.join(sorted(map(str, extra)))[:200]}")
+    return raw
+
+
+def _not_negative(value: Valued, where: str) -> Valued:
+    if value.held and value.value < 0:
+        raise ContractError(f"{where}: not below zero")
+    return value
 
 
 def _choice(raw: Any, allowed: Iterable[str], where: str, default: str) -> str:
@@ -263,14 +315,22 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
              "element", "elements", "remuneration", "bid_limit", "notes"}
     unknown = set(data) - known
     if unknown:
-        raise ContractError(f"unknown term(s) {', '.join(sorted(unknown))}")
-    delivery = data.get("delivery") or {}
-    cargo = data.get("cargo") or {}
-    revenue = data.get("revenue") or {}
-    slot = data.get("slot") or {}
+        raise ContractError(f"unknown term(s) {', '.join(sorted(map(str, unknown)))[:200]}")
+    delivery = _section(data.get("delivery"), "delivery")
+    cargo = _section(data.get("cargo"), "cargo")
+    revenue = _section(data.get("revenue"), "revenue")
+    slot = _section(data.get("slot"), "slot")
+    raw_elements = data.get("element") or data.get("elements") or []
+    if not isinstance(raw_elements, list):
+        raise ContractError("element: a list of costs")
+    if len(raw_elements) > MAX_ELEMENTS:
+        raise ContractError(f"at most {MAX_ELEMENTS} cost elements")
+    notes = data.get("notes") or ()
+    if isinstance(notes, str) or len(notes) > MAX_NOTES:
+        raise ContractError(f"notes: a list of at most {MAX_NOTES}")
     elements: list[Element] = []
     seen: set[str] = set()
-    for index, item in enumerate(data.get("element") or data.get("elements") or [], start=1):
+    for index, item in enumerate(raw_elements, start=1):
         where = f"element {index}"
         if not isinstance(item, Mapping):
             raise ContractError(f"{where}: a set of fields")
@@ -301,7 +361,12 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
         when = _choice(item.get("when"), WHEN, f"{where} when", "always")
         capacity = None
         if measure == "capacity_x_tariff":
-            capacity = term(item.get("capacity"), f"{label} capacity (MWh/d)", origin)
+            capacity = _not_negative(term(item.get("capacity"), f"{label} capacity (MWh/d)",
+                                          origin), f"{where} capacity")
+        value = term(item.get("value"), label, origin) if source == "contract" else None
+        if value is not None and measure == "percent_in_kind" and value.held \
+                and not 0 <= value.value < _HUNDRED:
+            raise ContractError(f"{where}: gas in kind is 0 to under 100 %")
         elements.append(Element(
             key=key, label=label, measure=measure, source=source, figure=figure,
             published_by=str(item.get("published_by") or "")[:120],
@@ -310,12 +375,12 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
                                 Decimal(50) if bearer == "shared" else Decimal(100)),
             pass_through=bool(item.get("pass_through", False)),
             when=when,
-            free_days=int(_dec(item.get("free_days") or 0, f"{where} free days")),
-            days=int(_dec(item.get("days") or 0, f"{where} days")),
+            free_days=_days(item.get("free_days"), f"{where} free days"),
+            days=_days(item.get("days"), f"{where} days"),
             capacity=capacity,
             financing_on=_choice(item.get("financing_on"), FINANCING_ON,
                                  f"{where} financing on", "cargo_payment"),
-            value=term(item.get("value"), label, origin) if source == "contract" else None,
+            value=value,
             default=None if item.get("default") in (None, "")
             else _dec(item["default"], f"{where} default"),
             note=str(item.get("note") or "")[:300],
@@ -325,26 +390,35 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
     if sum(e.measure == "hedge_spread" for e in elements) > 1 or sum(
             e.measure == "financing" for e in elements) > 1:
         raise ContractError("at most one hedging cost and one financing cost")
+    in_kind = sum((e.value.value for e in elements if e.measure == "percent_in_kind"
+                   and e.value is not None and e.value.held), Decimal(0))
+    if in_kind >= _HUNDRED:
+        raise ContractError(f"gas in kind adds up to {in_kind} %: under 100 %")
 
     remuneration = None
-    rem = data.get("remuneration")
+    rem = _section(data.get("remuneration"), "remuneration")
     if rem:
         fixed = []
         raw_fixed = rem.get("fixed") or []
         if isinstance(raw_fixed, Mapping):
             raw_fixed = [raw_fixed]
+        if not isinstance(raw_fixed, list) or len(raw_fixed) > MAX_FIXED_FEES:
+            raise ContractError(f"remuneration: at most {MAX_FIXED_FEES} fixed fees")
         for index, fee in enumerate(raw_fixed, start=1):
+            fee = _section(fee, "fixed")
             basis = _choice(fee.get("basis"), FEE_BASES, f"fixed fee {index} basis", "per_cargo")
-            period = int(_dec(fee.get("period_days") or 0, f"fixed fee {index} period"))
-            if basis == "per_period" and period <= 0:
-                raise ContractError(f"fixed fee {index}: a per-period fee names its days")
+            period = (_days(fee.get("period_days"), f"fixed fee {index} period", minimum=1)
+                      if basis == "per_period" else 0)
             fixed.append(FixedFee(term(fee.get("amount"), f"fixed fee {index}", origin),
                                   basis, period))
         share = None
-        raw_share = rem.get("share")
+        raw_share = _section(rem.get("share"), "share")
         if raw_share:
+            pct = term(raw_share.get("pct"), "profit share %", origin)
+            if pct.held and pct.value != 0 and not MIN_SHARE_PCT <= pct.value <= _HUNDRED:
+                raise ContractError(f"profit share: 0, or {MIN_SHARE_PCT} to 100 %")
             share = Share(
-                pct=term(raw_share.get("pct"), "profit share %", origin),
+                pct=pct,
                 of=_choice(raw_share.get("of"), SHARE_OF, "profit share of", "payer_net"),
                 above_per_mwh=(Valued(Decimal(0), InputClass.DERIVED, "no base")
                                if "above_per_mwh" not in raw_share
@@ -354,17 +428,24 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
             )
         if not fixed and share is None:
             raise ContractError("remuneration: a fixed fee, a share, or both")
+        floor = (_not_negative(term(rem["floor"], "remuneration floor", origin),
+                               "remuneration floor") if "floor" in rem else None)
+        cap = (_not_negative(term(rem["cap"], "remuneration cap", origin), "remuneration cap")
+               if "cap" in rem else None)
+        if floor is not None and cap is not None and floor.held and cap.held \
+                and cap.value < floor.value:
+            raise ContractError(f"remuneration: the cap ({cap.value}) is below the floor "
+                                f"({floor.value})")
         remuneration = Remuneration(
             paid_by=_choice(rem.get("paid_by"), PARTIES, "remuneration paid by", "owner"),
-            fixed=tuple(fixed), share=share,
-            floor=term(rem["floor"], "remuneration floor", origin) if "floor" in rem else None,
-            cap=term(rem["cap"], "remuneration cap", origin) if "cap" in rem else None,
+            fixed=tuple(fixed), share=share, floor=floor, cap=cap,
         )
 
-    limit = data.get("bid_limit") or {}
+    limit = _section(data.get("bid_limit"), "bid_limit")
     against = _choice(limit.get("measured_against"), (*PARTIES, ""), "bid_limit measured against",
                       "")
-    minimum = (term(limit.get("minimum"), "minimum the measured party keeps", origin)
+    minimum = (_not_negative(term(limit.get("minimum"), "minimum the measured party keeps",
+                                  origin), "bid_limit minimum")
                if "minimum" in limit else Valued(Decimal(0), InputClass.DERIVED, "no minimum"))
     slot_bearer = _choice(slot.get("bearer"), BEARERS, "slot bearer", "desk")
     return Contract(
@@ -384,7 +465,7 @@ def parse_contract(data: Mapping[str, Any], *, origin: str = "the contract") -> 
         remuneration=remuneration,
         bid_limit=BidLimit(against, minimum,
                            _choice(limit.get("basis"), LIMIT_BASES, "bid_limit basis", "total")),
-        notes=tuple(str(n)[:300] for n in data.get("notes") or ()),
+        notes=tuple(str(n)[:300] for n in notes),
     )
 
 
@@ -564,16 +645,22 @@ class Settlement:
                 points.append((p0 - (bound.value - fixed) / pct) / k)
         return points
 
-    def limit(self, case: SlotCase, core: _Core) -> Decimal | None:
+    def solve(self, case: SlotCase, core: _Core) -> tuple[Decimal | None, str]:
+        """The bid limit, or None and why: the contract is silent on what it is measured
+        against (``""``), the slot price sets no limit, or the minimum is out of reach."""
+
         against = self.measured_against
         if not against:
-            return None
+            return None, ""
         target = self.target(core)
 
         def account(slot_cost: Decimal) -> Decimal:
             return self.accounts(case, core, slot_cost).total(against)
 
-        return solve_decreasing(account, target, self._breakpoints(case, core))
+        return solve_limit(account, target, self._breakpoints(case, core))
+
+    def limit(self, case: SlotCase, core: _Core) -> Decimal | None:
+        return self.solve(case, core)[0]
 
     def waterfall(self, case: SlotCase, core: _Core) -> list[tuple[str, str, Decimal]]:
         """The measured party's account at the maximum bid, adding up to the bid."""
@@ -602,29 +689,54 @@ class Settlement:
         return rows
 
 
-def solve_decreasing(f: Callable[[Decimal], Decimal], target: Decimal,
-                     breakpoints: Iterable[Decimal]) -> Decimal | None:
-    """The ``x`` where a continuous, non-increasing, piecewise-linear ``f`` equals ``target``.
+#: Why a bid limit has no number: the measured party keeps its minimum whatever the slot costs
+#: (the slot price sets no limit), or at no slot price at all (stop: the minimum is out of reach).
+NO_LIMIT = "no_limit"
+UNREACHABLE = "minimum_unreachable"
+
+
+def solve_limit(f: Callable[[Decimal], Decimal], target: Decimal,
+                breakpoints: Iterable[Decimal]) -> tuple[Decimal | None, str]:
+    """The highest ``x`` where a continuous, non-increasing, piecewise-linear ``f`` is at least
+    ``target``, or None with the reason (:data:`NO_LIMIT`, :data:`UNREACHABLE`).
 
     Between breakpoints ``f`` is a straight line, so two exact evaluations give the line and the
-    root on the segment that holds it: no iteration, no tolerance. None when ``f`` never moves.
+    root on the segment that holds it: no iteration, no tolerance. Where ``f`` is flat at the
+    target the highest such ``x`` is the answer (the right end of the flat piece), because the
+    party still nets its minimum there. The segments are walked from the right.
     """
 
     points = sorted(set(breakpoints)) or [Decimal(0)]
-    segments = [(points[0] - 1, points[0])] + list(zip(points, points[1:], strict=False)) + [
-        (points[-1], points[-1] + 1)]
-    last = len(segments) - 1
-    for index, (a, b) in enumerate(segments):
-        fa, fb = f(a), f(b)
-        slope = (fb - fa) / (b - a)
-        if slope == 0:
-            if fa == target:
-                return a
-            continue
-        root = a + (target - fa) / slope
-        if (index == 0 or root >= a) and (index == last or root <= b):
-            return root
-    return None
+
+    def step(at: Decimal) -> Decimal:
+        # A unit step, or one large enough to move a far breakpoint at the context's precision.
+        return max(Decimal(1), abs(at))
+
+    right = points[-1]
+    f_right = f(right)
+    tail = f(right + step(right)) - f_right
+    if f_right >= target:
+        if tail >= 0:
+            return None, NO_LIMIT
+        return right + (target - f_right) / (tail / step(right)), ""
+    for a, b in reversed(list(zip(points, points[1:], strict=False))):
+        fa = f(a)
+        if fa >= target:
+            fb = f(b)
+            return a + (target - fa) * (b - a) / (fb - fa), ""
+    left = points[0]
+    head = f_right if len(points) == 1 else f(left)
+    rise = f(left - step(left)) - head
+    if rise <= 0:
+        return None, UNREACHABLE
+    return left - (target - head) / (rise / step(left)), ""
+
+
+def solve_decreasing(f: Callable[[Decimal], Decimal], target: Decimal,
+                     breakpoints: Iterable[Decimal]) -> Decimal | None:
+    """:func:`solve_limit`'s number alone (None when there is none, for either reason)."""
+
+    return solve_limit(f, target, breakpoints)[0]
 
 
 # ----------------------------------------------------------------------------- around it
@@ -828,6 +940,8 @@ def profile_errors(mwh: list[Decimal], slot_mwh: Decimal, *, minimum: Decimal | 
 
 __all__ = [
     "MEASURES",
+    "NO_LIMIT",
+    "UNREACHABLE",
     "SOURCES",
     "Accounts",
     "BidLimit",
@@ -847,6 +961,7 @@ __all__ = [
     "profile_errors",
     "risks",
     "solve_decreasing",
+    "solve_limit",
     "term",
     "timing",
 ]

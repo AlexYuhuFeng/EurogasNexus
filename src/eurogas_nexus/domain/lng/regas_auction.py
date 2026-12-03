@@ -236,6 +236,12 @@ class SlotCase:
             raise RegasAuctionError("one send-out weight per day")
         if any(w < 0 for w in self.weights) or sum(self.weights) <= 0:
             raise RegasAuctionError("send-out weights are positive")
+        in_kind = sum((line.value.value for line in self.cost_lines
+                       if line.basis == "percent_of_energy" and line.value.held), Decimal(0))
+        if in_kind >= _HUNDRED:
+            # Nothing would be sent out: every per-MWh figure would divide by zero.
+            raise RegasAuctionError(f"the gas kept in kind adds up to {in_kind} %: it must stay "
+                                    "under 100 % of the energy unloaded")
 
 
 @dataclass(frozen=True)
@@ -291,6 +297,9 @@ class _Core:
     margin_before_slot: Decimal = Decimal(0)
     #: Money effect of each in-kind line (key, amount), sharing ``gross - revenue``.
     in_kind: tuple[tuple[str, Decimal], ...] = ()
+    #: Why ``max_bid`` is None under a contract: ``no_limit`` (the slot price sets none),
+    #: ``minimum_unreachable`` (no slot price leaves the measured party its minimum), or "".
+    limit_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -513,7 +522,8 @@ def _core(case: SlotCase, market: Market) -> _Core:
         in_kind=in_kind,
     )
     if case.settlement is not None:
-        core = replace(core, max_bid=case.settlement.limit(case, core))
+        bid, reason = case.settlement.solve(case, core)
+        core = replace(core, max_bid=bid, limit_reason=reason)
     return core
 
 
@@ -571,11 +581,16 @@ def evaluate(
     core = _core(case, market)
     quoted = _quoted(case, core)
     if core.max_bid is None:
-        # The contract does not say what the bid is measured against, or the slot price does
-        # not move the party it is measured against: no maximum bid is given.
+        # The contract does not say what the bid is measured against; or the measured party
+        # keeps its minimum whatever the slot costs (the slot price sets no limit); or it keeps
+        # it at no slot price at all, which is a stop, not an open question.
         unbound = case.settlement is not None and case.settlement.measured_against
+        if core.limit_reason == "minimum_unreachable":
+            state = "illustration" if simulated else "stop"
+        else:
+            state = "bid_limit_unbound" if unbound else "bid_limit_undefined"
         return Answer(computed=True,
-                      state="bid_limit_unbound" if unbound else "bid_limit_undefined",
+                      state=state,
                       simulated=simulated, hand_entered=tuple(hand), defaults=tuple(defaults),
                       grade=weakest(classes), core=core, inputs=tuple(needed),
                       level=case.level.value if case.level is not None and case.level.held
@@ -729,6 +744,7 @@ def serialise(case: SlotCase, answer: Answer) -> dict[str, object]:
     out.update(
         {
             "max_bid_total": money(core.max_bid),
+            "limit_reason": core.limit_reason or None,
             "max_bid_quoted": unit(answer.quoted) if case.quotation == "per_mwh"
             else money(answer.quoted),
             "max_bid_per_mwh": None if core.max_bid is None else unit(core.max_bid / per),

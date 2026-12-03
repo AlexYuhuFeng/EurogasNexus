@@ -259,3 +259,58 @@ def test_an_agency_case_is_not_fleet_optimiser_input(desk):
     data = plan.json()["data"]
     assert data["usable"] is False and data["reason"] == "desk_does_not_buy", data
     assert data["body"] is None
+
+
+def test_a_template_named_with_some_sections_keeps_the_rest_of_the_template(desk):
+    """{"template": "agency_fixed_fee", "bid_limit": {...}} used to replace the whole template:
+    the case became "the desk buys, keeps 100 % of the revenue and pays the slot" while still
+    labelled agency."""
+
+    _engine, who, client = desk
+    case = _open(client, who["trader.a"], offer={"kind": "none"},
+                 costs={"regas_fee": {"value": "450000"}}, contract={
+        "template": "agency_fixed_fee",
+        "bid_limit": {"measured_against": "owner", "minimum": "28.50",
+                      "basis": "per_mwh_unloaded"}})
+    stored = case["inputs"]["contract"]
+    template = _template(client, who["trader.a"], "agency_fixed_fee")
+    assert stored["role"] == "agency" and stored["cargo"]["purchase"] is False
+    assert stored["revenue"] == template["revenue"] and stored["slot"] == template["slot"]
+    assert [e["key"] for e in stored["element"]] == [e["key"] for e in template["element"]]
+    assert stored["remuneration"]["paid_by"] == template["remuneration"]["paid_by"]
+    assert stored["bid_limit"]["minimum"]["value"] == "28.50"
+
+
+def test_a_contract_with_no_costs_is_refused(desk):
+    _engine, who, client = desk
+    refused = client.post("/api/desk/regas-auctions", headers=who["trader.a"], json=_body(
+        contract={"role": "agency", "cargo": {"purchase": False},
+                  "bid_limit": {"measured_against": "owner", "minimum": "1"}}))
+    assert refused.status_code == 422, refused.text
+    assert "at least one element" in refused.text
+
+
+def test_contract_figures_out_of_bounds_are_refused_not_a_server_error(desk):
+    _engine, who, client = desk
+    headers = who["trader.a"]
+    share = _template(client, headers, "agency_profit_share")
+    share["remuneration"]["share"].update(pct="1E-30", above_per_mwh="28.50")
+    share["remuneration"]["floor"] = "50000"
+    share["bid_limit"]["minimum"] = "29.00"
+    capped = _template(client, headers, "agency_profit_share")
+    capped["remuneration"].update(floor="50000", cap="10000")
+    for terms, key, word in ((share, "agency_profit_share", "profit share"),
+                             (capped, "agency_profit_share", "below the floor")):
+        refused = client.post("/api/desk/regas-auctions", headers=headers, json=_body(
+            contract={"template": key, **terms}, offer={"kind": "none"}))
+        assert refused.status_code == 422, refused.text
+        assert word in refused.text
+    # Gas kept in kind adding up to 100 %: nothing would be sent out.
+    terms = _template(client, headers, "principal_des")
+    terms["element"].append({"key": "boil_off", "label": "Boil-off", "measure": "percent_in_kind",
+                             "source": "hand", "bearer": "desk"})
+    refused = client.post("/api/desk/regas-auctions", headers=headers, json=_body(
+        contract={"template": "principal_des", **terms},
+        costs={"gas_in_kind": {"value": "60"}, "boil_off": {"value": "40"}}))
+    assert refused.status_code == 422, refused.text
+    assert "under 100 %" in refused.text

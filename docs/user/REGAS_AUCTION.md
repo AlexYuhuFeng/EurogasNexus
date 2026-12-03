@@ -89,9 +89,15 @@ The bid limit is the B at which the measured party nets exactly its minimum:
   the owner's minimum (per MWh unloaded, per MWh sent out, or a total).
 
 A profit share, a floor or a cap makes the party's account a broken line in B; the limit is solved
-exactly on each straight piece (no search, no rounding). When the slot price does not change the
-measured party's account at all (for example the owner pays the slot but the limit is the desk's
-fixed fee), the answer says "The slot price sets no limit" and asks to check the contract.
+exactly on each straight piece (no search, no rounding). Where the account is flat at the minimum
+(a 100 % share, say), the limit is the highest slot price at which the party still nets it. Two
+cases give no number, and the answer says which:
+
+- the measured party keeps its minimum **whatever the slot costs** (for example the owner pays the
+  slot and the limit is the desk's fixed fee): "The slot price sets no limit", with a request to
+  check who pays the slot and what the limit is measured against;
+- the measured party reaches its minimum **at no slot price** (the desk's fee is below the desk's
+  minimum, say): **Stop**, with the minimum that cannot be reached.
 
 ### Worked examples, one per template
 
@@ -189,8 +195,12 @@ early with `free_days`, `days` for a fixed number of days, `capacity` for capaci
 A figure left as `""` is "set by the contract": the case asks for it and does not compute until
 it is entered.
 
-A contract the calculation cannot use (an unknown key, a share over 100 %, a fee with no basis) is
-refused with what to change.
+A contract the calculation cannot use is refused with what to change: an unknown key or field, a
+key longer than 40 characters, more than 40 elements, 8 fixed fees or 20 notes, a share other than
+0 or 0.01 to 100 %, a cap below the floor, a negative minimum, floor or cap, free days or days
+that are not a whole number from 0 to 366, a fee period of no days, gas in kind adding up to
+100 % or more, or a contract with no cost elements at all. A case that names a template and gives
+only some sections (`bid_limit`, say) keeps the template's other sections.
 
 ### Cases from before contracts
 

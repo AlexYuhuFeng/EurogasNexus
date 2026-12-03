@@ -537,3 +537,109 @@ def test_a_contract_that_cannot_be_used_says_what_to_change():
                                      "bearer": "desk", "pass_through": True}]})
     with pytest.raises(ContractError, match="unknown term"):
         parse_contract({"hedge_automatically": True})
+
+
+# ----------------------------------------------------------------------------- review fixes
+
+
+def _hand(key: str, measure: str = "per_cargo", **fields) -> dict:
+    return {"key": key, "measure": measure, "source": "hand", **fields}
+
+
+@pytest.mark.parametrize(("terms", "said"), [
+    ({"element": [_hand("x")], "remuneration": {"fixed": [{"amount": "1"}], "floor": "500",
+                                                 "cap": "100"}}, "below the floor"),
+    ({"element": [_hand("x", when="late", free_days="-1")]}, "whole number of days"),
+    ({"element": [_hand("x", when="late", free_days="1.5")]}, "whole number of days"),
+    ({"element": [_hand("x", "per_day", days="400")]}, "whole number of days"),
+    ({"element": [_hand("x")], "bid_limit": {"measured_against": "owner", "minimum": "-1"}},
+     "not below zero"),
+    ({"element": [_hand("x")], "remuneration": {"fixed": [{"amount": "1"}], "floor": "-5"}},
+     "not below zero"),
+    ({"element": [_hand("k" * 41)]}, "at most 40 characters"),
+    ({"element": [_hand(f"x{i}") for i in range(41)]}, "at most 40 cost elements"),
+    ({"element": [_hand("x")], "remuneration": {"fixed": [{"amount": "1"}] * 9}},
+     "at most 8 fixed fees"),
+    ({"element": [_hand("x")], "notes": ["n"] * 21}, "at most 20"),
+    ({"element": [_hand("x")], "remuneration": {"fixed": [{"amount": "1", "basis": "per_period",
+                                                           "period_days": "0"}]}},
+     "whole number of days, 1"),
+    ({"element": [_hand("x")], "remuneration": {"share": {"pct": "1E-30"}, "floor": "50000"}},
+     "profit share"),
+    ({"element": [_hand("x")], "remuneration": {"share": {"pct": "101"}}}, "profit share"),
+    ({"element": [_hand("x")], "bid_limit": {"measured_against": "desk", "limit": "1"}},
+     "unknown field"),
+    ({"element": [{"key": "fuel", "measure": "percent_in_kind", "source": "contract",
+                   "value": "100"}]}, "under 100"),
+    ({"element": [{"key": "fuel", "measure": "percent_in_kind", "source": "contract",
+                   "value": "60"},
+                  {"key": "boil_off", "measure": "percent_in_kind", "source": "contract",
+                   "value": "40"}]}, "under 100"),
+])
+def test_a_contract_out_of_bounds_is_refused_with_what_to_change(terms, said):
+    with pytest.raises(ContractError, match=said):
+        parse_contract(terms)
+
+
+def test_gas_in_kind_of_a_hundred_percent_or_more_is_not_a_case():
+    """Nothing would be sent out: every per-MWh figure would divide by zero (a server error)."""
+
+    from eurogas_nexus.domain.lng.regas_auction import RegasAuctionError
+
+    terms = template("principal_des", demurrage="40000")
+    terms["element"].append({"key": "boil_off", "label": "Boil-off", "measure": "percent_in_kind",
+                             "source": "hand", "bearer": "desk"})
+    with pytest.raises(RegasAuctionError, match="under 100 %"):
+        case_for(terms, {**COMMON, "gas_in_kind": "60", "boil_off": "40", "port_dues": "1"})
+
+
+def _share_without_floor(pct: str, minimum: str) -> SlotCase:
+    terms = template("agency_profit_share", **{"remuneration.share.pct": pct,
+                                               "remuneration.share.above_per_mwh": "28.50",
+                                               "bid_limit.minimum": minimum})
+    terms["remuneration"].pop("floor", None)
+    return case_for(terms, {**COMMON, "balancing": "0.03"}, level="0.15")
+
+
+def test_a_limit_flat_at_the_minimum_is_its_highest_slot_price():
+    """A 100 % share above 28.50 leaves the owner exactly 28.50 x E for any slot price up to
+    799,500 (the profit reaches zero there): the owner still nets the minimum at 799,500, so
+    that is the limit (the left end of the flat piece, 799,499, was given before)."""
+
+    case = _share_without_floor("100", "28.50")
+    answer = evaluate(case, market())
+    assert answer.core.max_bid == D(799_500)
+    accounts = case.settlement.accounts(case, answer.core, D(799_500))
+    assert accounts.total("owner") == D(28_500_000)
+
+
+def test_a_minimum_no_slot_price_reaches_is_a_stop_not_an_open_question():
+    """The desk earns 0.12 EUR/MWh sent out less 0.03 balancing = 89,100 whatever the slot
+    costs (the owner pays it). A desk minimum of 100,000 is out of reach: stop. A minimum of
+    50,000 is always kept: the slot price sets no limit."""
+
+    def desk_fee(minimum: str) -> SlotCase:
+        terms = template("agency_fixed_fee", **{"remuneration.fixed.amount": "0.12",
+                                                "bid_limit.minimum": minimum})
+        terms["bid_limit"].update(measured_against="desk", basis="total")
+        return case_for(terms, {**COMMON, "port_dues": "1", "balancing": "0.03"})
+
+    stop = evaluate(desk_fee("100000"), market())
+    assert stop.computed and stop.state == "stop"
+    assert stop.core.max_bid is None and stop.core.limit_reason == "minimum_unreachable"
+    assert serialise(desk_fee("100000"), stop)["limit_reason"] == "minimum_unreachable"
+    kept = evaluate(desk_fee("50000"), market())
+    assert kept.state == "bid_limit_unbound" and kept.core.limit_reason == "no_limit"
+
+
+def test_the_solver_names_why_there_is_no_number():
+    from eurogas_nexus.domain.lng.regas_contract import NO_LIMIT, UNREACHABLE, solve_limit
+
+    assert solve_limit(lambda x: D(5), D(1), []) == (None, NO_LIMIT)
+    assert solve_limit(lambda x: D(5), D(9), []) == (None, UNREACHABLE)
+    assert solve_limit(lambda x: D(5), D(5), []) == (None, NO_LIMIT)
+    # Flat at the target up to 10, falling after: the highest slot price is 10.
+    assert solve_limit(lambda x: D(5) - max(x - 10, D(0)), D(5), [D(10)]) == (D(10), "")
+    # A breakpoint far beyond the context's precision does not break the arithmetic.
+    far = D("5E+36")
+    assert solve_limit(lambda x: D(100) - min(x, far) * D("1E-34"), D(99), [far])[0] == D(10**34)
