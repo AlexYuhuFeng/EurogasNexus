@@ -72,3 +72,49 @@ def test_two_different_figures_starting_the_same_day_are_not_priced() -> None:
 def test_the_same_figure_read_twice_counts_once() -> None:
     again = [*NEW, _row("new-fixed-again", "per_cargo", 420_000.0, date(2026, 1, 1))]
     assert _charge("2026-03", again).charge == 970_000.0
+
+
+def test_a_newer_document_restating_one_charge_keeps_the_others() -> None:
+    """A newer document that restates only the fixed charge does not drop the per-MWh charge
+    of the older one: 420,000 + 0.50 x 1,000,000 = 920,000 (it used to price 420,000)."""
+
+    restated = [_row("new-fixed", "per_cargo", 420_000.0, date(2026, 1, 1),
+                     source_url="https://example.org/tariff-2026.pdf")]
+    older = [_row(r.tariff_id, r.charge_basis, r.amount, r.valid_from,
+                  source_url="https://example.org/tariff-2025.pdf") for r in OLD]
+    charge = _charge("2026-03", older + restated)
+    assert charge.charge == 920_000.0
+    assert {(c.charge_basis, c.tariff_id, c.source_url, c.valid_from) for c in charge.charges} == {
+        ("per_cargo", "new-fixed", "https://example.org/tariff-2026.pdf", "2026-01-01"),
+        ("per_mwh_unloaded", "old-var", "https://example.org/tariff-2025.pdf", "2025-01-01"),
+    }
+
+
+def test_a_document_that_replaces_the_whole_schedule_drops_older_charges() -> None:
+    whole = [_row("new-fixed", "per_cargo", 420_000.0, date(2026, 1, 1),
+                  replaces_schedule=True)]
+    charge = _charge("2026-03", OLD + whole)
+    assert charge.charge == 420_000.0
+    assert [c.tariff_id for c in charge.charges] == ["new-fixed"]
+
+
+def test_an_ended_charge_is_not_carried_and_an_older_one_does_not_come_back() -> None:
+    # The 2025 per-MWh charge ends on 2025-12-31: a 2026 cargo pays the fixed charge only.
+    ended = [_row("old-fixed", "per_cargo", 400_000.0, date(2025, 1, 1)),
+             _row("old-var", "per_mwh_unloaded", 0.5, date(2025, 1, 1),
+                  valid_to=date(2025, 12, 31))]
+    restated = [_row("new-fixed", "per_cargo", 420_000.0, date(2026, 1, 1))]
+    charge = _charge("2026-03", ended + restated)
+    assert charge.charge == 420_000.0 and charge.tariff_ids == ("new-fixed",)
+    # A newer statement of a charge that ends does not let the older statement return.
+    capped = OLD + [_row("new-var", "per_mwh_unloaded", 0.55, date(2026, 1, 1),
+                         valid_to=date(2026, 6, 30))]
+    later = _charge("2026-09", capped)
+    assert later.charge == 400_000.0 and later.tariff_ids == ("old-fixed",)
+
+
+def test_a_newer_per_class_schedule_replaces_older_per_cargo_and_per_mwh_figures() -> None:
+    by_class = [_row("new-class", "per_cargo_class", None, date(2026, 1, 1),
+                     by_cargo_class={"med_max": 300_000.0, "standard": 600_000.0})]
+    charge = _charge("2026-03", OLD + by_class)
+    assert charge.charge == 600_000.0 and charge.tariff_ids == ("new-class",)

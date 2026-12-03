@@ -139,7 +139,9 @@ function priceUnit(raw: string, reference: UnitsReferenceDTO): PriceUnit | null 
   }
   const slash = text.indexOf("/");
   if (slash <= 0) return null;
-  const money = MONEY_ALIASES[text.slice(0, slash).toLowerCase()];
+  // "GBp" is pence and "GBP" pounds: the case decides before any lower-casing.
+  const moneyText = text.slice(0, slash);
+  const money = moneyText === "GBp" ? MONEY_ALIASES.p : MONEY_ALIASES[moneyText.toLowerCase()];
   const energy = ENERGY_ALIASES[text.slice(slash + 1).toLowerCase()];
   if (!money || !energy || reference.energy_in_mwh[energy] === undefined) return null;
   const label = money.divisor === 100 && money.currency === "GBP"
@@ -306,7 +308,9 @@ function looksLikePriceUnit(raw: string): boolean {
   }
   const slash = text.indexOf("/");
   if (slash <= 0) return false;
-  const money = MONEY_ALIASES[text.slice(0, slash).toLowerCase()];
+  // "GBp" is pence and "GBP" pounds: the case decides before any lower-casing.
+  const moneyText = text.slice(0, slash);
+  const money = moneyText === "GBp" ? MONEY_ALIASES.p : MONEY_ALIASES[moneyText.toLowerCase()];
   const energy = ENERGY_ALIASES[text.slice(slash + 1).toLowerCase()];
   return Boolean(money && energy);
 }

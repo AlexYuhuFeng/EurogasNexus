@@ -160,8 +160,8 @@ def parse_settlements(
         if market.commodity in (Commodity.NATURAL_GAS, Commodity.LNG):
             try:
                 unit = canonical_price_unit(unit)
-                if unit == "GBp/th":
-                    price, unit = round(convert_price(price, "GBp/th", "GBP/MWh"), 6), "GBP/MWh"
+                if unit in ("GBp/th", "GBP/th"):  # pence or pounds per therm
+                    price, unit = round(convert_price(price, unit, "GBP/MWh"), 6), "GBP/MWh"
             except UnitConversionError as exc:
                 raise SettlementImportError(f"line {line}: {exc}") from exc
         product = (cell(record, "product") or "").strip()
