@@ -572,7 +572,12 @@ class StorageExtrinsicDeltaDTO(BaseModel):
 
 
 class StorageExtrinsicResultDTO(BaseModel):
-    """Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation."""
+    """Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation.
+
+    ``total_value_gbp`` is the leg named by ``headline_method`` (rolling intrinsic) and the
+    ``path_value_p*`` fields are its percentiles. Each leg carries its own percentiles and
+    standard error; use the LSMC leg only when ``lsmc_converged`` is True.
+    """
 
     model_config = ConfigDict(extra="allow")
 
@@ -592,7 +597,20 @@ class StorageExtrinsicResultDTO(BaseModel):
     rolling_intrinsic_paths: int
     inventory_grid_points: int
     solve_ms: float
-    method: str = "highs_rolling_intrinsic_and_lsmc_v1"
+    rolling_intrinsic_p10_gbp: float = 0.0
+    rolling_intrinsic_p50_gbp: float = 0.0
+    rolling_intrinsic_p90_gbp: float = 0.0
+    rolling_intrinsic_std_error_gbp: float = 0.0
+    lsmc_p10_gbp: float = 0.0
+    lsmc_p50_gbp: float = 0.0
+    lsmc_p90_gbp: float = 0.0
+    lsmc_std_error_gbp: float = 0.0
+    lsmc_zero_vol_value_gbp: float = 0.0
+    lsmc_converged: bool = False
+    lsmc_grid_aligned: bool = False
+    lsmc_inventory_levels: int = 0
+    headline_method: str = "rolling_intrinsic"
+    method: str = "highs_rolling_intrinsic_headline_lsmc_check_v2"
 
 
 def optimize_storage_extrinsic(
