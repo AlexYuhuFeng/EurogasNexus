@@ -167,10 +167,10 @@ def test_s1_leaves_its_gas_days_open_and_the_schedule_balances_every_other_day()
     Hand-worked, a fresh seed at 09:00 UTC, tomorrow's lines with the demo outages in force
     (Haldor 52 of 70 mcm/d out all day; the Kestrel line 9 of 40 out for 22 of 24 hours),
     every book's band 2 % of its larger side:
-      UK at NBP: 24,000 x 18/70 = 6,171.4 + 10,000 Brae + 4,000 BBL in; 6,000 sold +
-        14,200 offtake out: -28.6 (band 403.4), balanced; 9,000 offtake: +5,171.4, long.
-      NL at TTF: 18,000 x (1 - 9/40 x 22/24) = 14,287.5 + 4,800 send-out in; 14,000 +
-        5,100 injection out: -12.5 (band 382.0), balanced; 7,000 injection: -1,912.5, short.
+      UK at NBP: 2,400 x 18/70 = 617.1 + 1,000 Brae + 400 BBL in; 600 sold +
+        1,420 offtake out: -2.9 (band 40.3), balanced; 900 offtake: +517.1, long.
+      NL at TTF: 1,800 x (1 - 9/40 x 22/24) = 1,428.75 + 480 send-out in; 1,400 +
+        510 injection out: -1.25 (band 38.2), balanced; 700 injection: -191.25, short.
     """
 
     days = [date(2026, 12, 1) + timedelta(days=n) for n in range(31)]
@@ -187,35 +187,35 @@ def test_s1_leaves_its_gas_days_open_and_the_schedule_balances_every_other_day()
         assert mwh[(suffix, planted)] == MARKET.S1_OPEN_MWH.get(suffix, volume[suffix])
 
     def uk_nbp(day):
-        into = 24_000 * 18 / 70 + 10_000 + mwh[("uk-bbl-import", day)]
-        out = 6_000 + mwh[("uk-offtake", day)]
+        into = 2_400 * 18 / 70 + 1_000 + mwh[("uk-bbl-import", day)]
+        out = 600 + mwh[("uk-offtake", day)]
         return into - out, 0.02 * max(into, out)
 
     def nl_ttf(day):
-        into = 18_000 * (1 - 9 / 40 * 22 / 24) + 4_800
+        into = 1_800 * (1 - 9 / 40 * 22 / 24) + 480
         out = mwh[("nl-offtake", day)] + mwh[("nl-storage", day)]
         return into - out, 0.02 * max(into, out)
 
-    assert uk_nbp(balanced)[0] == pytest.approx(-28.6, abs=0.1)
-    assert nl_ttf(balanced)[0] == pytest.approx(-12.5, abs=0.1)
+    assert uk_nbp(balanced)[0] == pytest.approx(-2.86, abs=0.01)
+    assert nl_ttf(balanced)[0] == pytest.approx(-1.25, abs=0.01)
     for net, band in (uk_nbp(balanced), nl_ttf(balanced)):
         assert abs(net) <= band
-    assert uk_nbp(planted)[0] == pytest.approx(5_171.4, abs=0.1)
-    assert nl_ttf(planted)[0] == pytest.approx(-1_912.5, abs=0.1)
+    assert uk_nbp(planted)[0] == pytest.approx(517.14, abs=0.01)
+    assert nl_ttf(planted)[0] == pytest.approx(-191.25, abs=0.01)
     for net, band in (uk_nbp(planted), nl_ttf(planted)):
         assert abs(net) > band
 
 
 def test_r1_cuts_the_aldermoor_nomination_on_its_gas_days_only():
-    """R1 (SCHED-1): on gas days 11 and 12 of a month the demo TSO confirms 4,800 of the
-    6,000 MWh nominated out to Aldermoor (the lesser rule): 6,000 - 4,800 = 1,200 MWh cut."""
+    """R1 (SCHED-1): on gas days 11 and 12 of a month the demo TSO confirms 480 of the
+    600 MWh nominated out to Aldermoor (the lesser rule): 600 - 480 = 120 MWh cut."""
 
     days = [date(2026, 12, 1) + timedelta(days=n) for n in range(31)]
     assert [day.day for day in days if MARKET.r1_planted(day)] == [11, 12]
-    assert MARKET.R1_ALDERMOOR_MWH - MARKET.R1_COUNTERPARTY_MWH == 1_200
+    assert MARKET.R1_ALDERMOOR_MWH - MARKET.R1_COUNTERPARTY_MWH == 120
     assert not any(MARKET.r1_planted(day) and MARKET.s1_planted(day) for day in days)
     (case,) = [case for case in MARKET.PLANTED_CASES if case.case_id.startswith("R1-")]
-    assert "1,200 MWh cut" in case.description
+    assert "120 MWh cut" in case.description
 
 
 def test_t1_only_cegh_winter_over_summer_exceeds_storage_cost(store):

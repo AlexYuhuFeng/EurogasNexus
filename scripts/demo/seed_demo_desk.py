@@ -259,7 +259,7 @@ CONTRACTS = (
         "Haldor supply (Easington)",
         "NBP Easington",
         "NBP",
-        24_000.0,
+        2_400.0,
         29.50,
         "GBP",
         "open",
@@ -271,7 +271,7 @@ CONTRACTS = (
         "Brae North supply (St Fergus)",
         "NBP St Fergus",
         "NBP",
-        10_000.0,
+        1_000.0,
         30.20,
         "GBP",
         "current",
@@ -283,7 +283,7 @@ CONTRACTS = (
         "Kestrel supply (TTF)",
         "TTF",
         "TTF",
-        18_000.0,
+        1_800.0,
         36.80,
         "EUR",
         "current",
@@ -321,8 +321,8 @@ COUNTERPARTIES = (
         "BBB",
         "EUR",
         1.12,
-        2_000_000.0,
-        "breach: the TTF curve rallied after the line was set; a 2m letter of credit is held",
+        200_000.0,
+        "breach: the TTF curve rallied after the line was set; a 200k letter of credit is held",
     ),
 )
 
@@ -789,7 +789,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             "NBP",
             "GBP",
             33.10,
-            6_000 * 60,
+            600 * 60,
             front - timedelta(days=40),
             60,
             "demo-uk-nbp",
@@ -803,7 +803,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
         "NBP",
         "GBP",
         33.40,
-        12_000 * 30,
+        1_200 * 30,
         front,
         30,
         "demo-uk-nbp",
@@ -817,7 +817,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
         "TTF",
         "EUR",
         38.20,
-        8_000 * 31,
+        800 * 31,
         front,
         31,
         "demo-nl-ttf",
@@ -844,7 +844,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             fx=lambda source, target_currency: 1.0 if source == target_currency else None,
         )
         net = exposure.net_exposure
-        limit = max(500_000.0, round(net / target / 250_000) * 250_000)
+        limit = max(50_000.0, round(net / target / 25_000) * 25_000)
         sizing[cpty] = {"name": name, "net": round(net), "limit": limit, "why": why}
         session.add(
             CreditLineRecord(
@@ -875,7 +875,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             display_name="NBP desk trader",
             book_ids=["demo-uk-nbp"],
             hubs=["NBP"],
-            max_net_mwh_per_month=1_400_000,
+            max_net_mwh_per_month=140_000,
             max_tenor_months=24,
             physical_allowed=True,
             financial_allowed=True,
@@ -895,7 +895,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             # The continental desk may place its TTF gas at the neighbouring hubs, so a
             # locational opportunity out of TTF passes the mandate's hub check.
             hubs=["TTF", "THE", "ZTP", "PEG"],
-            max_net_mwh_per_month=600_000,
+            max_net_mwh_per_month=60_000,
             max_tenor_months=12,
             physical_allowed=True,
             financial_allowed=True,
@@ -1301,8 +1301,10 @@ def seed_typed_contracts(session, now: datetime, today: date) -> None:
         {**examples.cargo_terms(today), "delivery_term": "FOB", "discharge_terminal": None,
          "terminal_hub": None},
     )
+    # A two-person desk's tender: tens of thousands of therms a day (about 0.5 GWh/d).
     tender_terms = kinds.parse_terms(
-        "UPSTREAM_TENDER", {**examples.tender_terms(today), **no_line}
+        "UPSTREAM_TENDER", {**examples.tender_terms(today), **no_line, "dcq": 17_000.0,
+                            "min_dcq": 13_600.0, "max_dcq": 20_400.0}
     )
     demo = CONTRACT_NOTE
     rows = (
@@ -1353,7 +1355,7 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
             resource_type="PIPELINE_IMPORT",
             delivery_point_name="TTF",
             gas_year=label,
-            delivery_quantity_mwh_per_day=6_000.0,
+            delivery_quantity_mwh_per_day=600.0,
             contract_price_gbp_mwh=34.10,
             contract_price_currency="EUR",
             settlement_frequency="monthly",
@@ -1363,8 +1365,8 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
             nomination_tolerance_pct=2.0,
             tolerance_risk_allowance_gbp_mwh=None,
             annual_financing_rate_pct=5.0,
-            owned_entry_capacity_mwh_per_day=6_600.0,
-            owned_exit_capacity_mwh_per_day=6_600.0,
+            owned_entry_capacity_mwh_per_day=660.0,
+            owned_exit_capacity_mwh_per_day=660.0,
             allowed_exit_points=["NBP"],
             # Bought to be sold at NBP: no local sale at TTF, so the optimiser routes it.
             eligible_sale_modes=["TARGET_MARKET_SALE"],
@@ -1393,7 +1395,7 @@ def _seed_cross_border_position(session, now: datetime, today: date) -> None:
                     "point_name": "Bacton (BBL)",
                     "direction": "EXIT",
                     "point_key": "ITP-00207",
-                    "available_capacity_mwh_per_day": 6_600.0,
+                    "available_capacity_mwh_per_day": 660.0,
                     "capacity_product": "ANNUAL",
                     "firmness": "FIRM",
                 }
@@ -1453,9 +1455,9 @@ def seed_demo_storage_and_assumptions(session, now: datetime) -> dict[str, int]:
                 market_hub="CEGH",
                 country="AT",
                 minimum_inventory_mwh=0.0,
-                maximum_inventory_mwh=1_000_000.0,
-                maximum_injection_mwh=10_000.0,
-                maximum_withdrawal_mwh=12_000.0,
+                maximum_inventory_mwh=100_000.0,
+                maximum_injection_mwh=1_000.0,
+                maximum_withdrawal_mwh=1_200.0,
                 injection_efficiency=0.995,
                 withdrawal_efficiency=0.995,
                 # The column is named in GBP; the demo states its fees in GBP accordingly.
@@ -1526,22 +1528,23 @@ def seed_demo_storage_and_assumptions(session, now: datetime) -> dict[str, int]:
 #: The demo gas day (Today → My gas day): what the schedule holds each day at the demo hubs.
 #: (suffix, book, hub, direction, kind, label, point, MWh). Fictional; marked simulated.
 #: The volumes balance each book within its band on a freshly seeded gas day, with the two
-#: demo outages in force (Haldor capped to 18/70 of 24,000 MWh/d; Kestrel to 31/40 over most
-#: of the day): UK at NBP 6,171.4 + 10,000 + 4,000 in, 6,000 sold + 14,200 offtake out; NL at
-#: TTF about 14,290 + 4,800 send-out in, 14,000 + 5,100 out. On the planted S1 gas days
-#: (``demo_market.S1_OPEN_MWH``) the offtake and the injection leave the book open instead.
+#: demo outages in force (Haldor capped to 18/70 of 2,400 MWh/d; Kestrel to 31/40 over most
+#: of the day): UK at NBP 617.1 + 1,000 + 400 in, 600 sold + 1,420 offtake out; NL at
+#: TTF about 1,429 + 480 send-out in, 1,400 + 510 out (a two-person desk's scale). On the
+#: planted S1 gas days (``demo_market.S1_OPEN_MWH``) the offtake and the injection leave
+#: the book open instead.
 #: The UK book's TTF line keeps what BBL does not export (the TTF desk's split, below).
 DEMO_GAS_DAY_SCHEDULE = (
     ("uk-offtake", "demo-uk-nbp", "NBP", "out", "customer_offtake",
-     "Teesside industrial offtake", "Teesside", 14_200.0),
+     "Teesside industrial offtake", "Teesside", 1_420.0),
     ("uk-bbl-import", "demo-uk-nbp", "NBP", "in", "import",
-     "BBL import on held capacity", "Bacton (BBL)", 4_000.0),
+     "BBL import on held capacity", "Bacton (BBL)", 400.0),
     ("uk-bbl-export", "demo-uk-nbp", "TTF", "out", "export",
-     "BBL export to NBP on held capacity", "Julianadorp (BBL)", 4_000.0),
+     "BBL export to NBP on held capacity", "Julianadorp (BBL)", 400.0),
     ("nl-offtake", "demo-nl-ttf", "TTF", "out", "customer_offtake",
-     "Groningen city-gate offtake", "Groningen", 14_000.0),
+     "Groningen city-gate offtake", "Groningen", 1_400.0),
     ("nl-storage", "demo-nl-ttf", "TTF", "out", "storage_injection",
-     "NL storage", None, 5_100.0),
+     "NL storage", None, 510.0),
 )
 
 
@@ -1554,7 +1557,7 @@ def demo_gas_day_mwh(suffix: str, day: date, mwh: float) -> float:
     return mwh
 #: The demo's delegated split: the TTF desk clears the part of the UK book's TTF delivery that
 #: is not exported through BBL (inside its mandate: DEMO-NL-1 holds TTF).
-DEMO_GAS_DAY_SPLIT_MWH = 2_000.0
+DEMO_GAS_DAY_SPLIT_MWH = 200.0
 #: Who nominates each demo contract's gas (fictional names; a beach supply through an agent).
 DEMO_NOMINATION_AGENTS = {
     "demo-haldor-24": "North Sea nominations agent",
@@ -1613,7 +1616,7 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
     # My gas day reads the contract quantity for it, and says so).
     rng = random.Random(f"demo-gas-day-{today.isoformat()}")
     for cid, _name, point, _hub, dcq, *_rest in (*CONTRACTS, (CROSS_BORDER_CONTRACT, None,
-                                                              "TTF", "TTF", 6_000.0)):
+                                                              "TTF", "TTF", 600.0)):
         if session.get(UpstreamResourceContractRecord, cid) is None:
             continue
         if session.get(ContractDeliveryRecord, (cid, today)) is not None:
@@ -1683,7 +1686,7 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
             terminal_lat=None, terminal_lon=None,
             window_start_utc=gas_day_start_for_date(tomorrow),
             window_end_utc=gas_day_start_for_date(tomorrow + timedelta(days=1)),
-            send_out_gwh_d=4.8, energy_gwh=4.8, cargo_id=None, book_id="demo-nl-ttf",
+            send_out_gwh_d=0.48, energy_gwh=0.48, cargo_id=None, book_id="demo-nl-ttf",
             source_system="DEMO_Sim", source_reference="demo:regas-slot", updated_at_utc=now,
         ))
         counts["gas_day_slots"] += 1
