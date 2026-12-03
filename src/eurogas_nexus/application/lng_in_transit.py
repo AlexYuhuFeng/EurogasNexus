@@ -106,11 +106,43 @@ def _terminal(session, name: str | None) -> _Resolved | None:
     return _Resolved(hub, 0.0, f"hub mapped from {name!r}; no terminal terms or tariff held")
 
 
+def cargo_boil_off(session, cargo_id: str, contract=None) -> dict[str, Any]:
+    """The cargo's own boil-off and where it was read, as ``_inputs`` keywords.
+
+    First found wins, in the order of the LNG-4 demurrage terms (``lng_demurrage``): the
+    cargo's Confirmation Notice, then its voyage terms (``lng_voyage_terms``, from the desk or
+    the ETRM cargo schedule). Neither held: ``None``, and ``_boil_off`` goes on to the approved
+    assumption and the desk standard. The in-transit plan and the disruption engine both read
+    the cargo through this, so one cargo has one delivered energy.
+    """
+
+    from eurogas_nexus.db.models import LngVoyageTermsRecord
+
+    notice = None if contract is None else contract[1]
+    rate = getattr(notice, "boil_off_pct_per_day", None)
+    if rate is not None:
+        return {
+            "contract_boil_off": float(rate),
+            "contract_boil_off_source": f"cargo contract terms ({contract[0]})",
+        }
+    held = session.get(LngVoyageTermsRecord, cargo_id)
+    if held is not None and held.boil_off_pct_per_day is not None:
+        return {
+            "contract_boil_off": float(held.boil_off_pct_per_day),
+            "contract_boil_off_source": f"voyage terms ({held.source_reference})",
+        }
+    return {"contract_boil_off": None}
+
+
 def _boil_off(
-    session, book_id: str | None, day: date, contract_rate: float | None = None
+    session,
+    book_id: str | None,
+    day: date,
+    contract_rate: float | None = None,
+    contract_source: str = "cargo contract terms",
 ) -> tuple[float, str]:
     if contract_rate is not None:
-        return contract_rate, "cargo contract terms"
+        return contract_rate, contract_source
     from eurogas_nexus.db.repositories.commercial_assumptions import resolve_assumption_version
 
     resolved = resolve_assumption_version(session, day=day, book_id=book_id)
@@ -218,6 +250,7 @@ def _inputs(
     laytime_hours: float = 36.0,
     demurrage_per_day: float | None = None,
     contract_boil_off: float | None = None,
+    contract_boil_off_source: str = "cargo contract terms",
 ) -> tuple[CargoInTransit, list[dict[str, str]]]:
     """The domain inputs for a cargo state, and where each came from."""
 
@@ -263,7 +296,7 @@ def _inputs(
         sources.append({"input": "hub and gas in kind", "source": terminal.source})
 
     boil_off, boil_source = _boil_off(
-        session, state.get("book_id"), now.date(), contract_boil_off
+        session, state.get("book_id"), now.date(), contract_boil_off, contract_boil_off_source
     )
     sources.append({"input": "boil-off", "source": boil_source})
     hedges = tuple(
@@ -272,6 +305,24 @@ def _inputs(
     )
     sources.append(
         {"input": "hedges", "source": f"{len(hedges)} leg(s) the desk recorded on the cargo"}
+    )
+    # The plan's demurrage runs on typed figures, not the cargo's held terms: say so, and say
+    # when the laytime is the 36 h default rather than a figure the request gave.
+    sources.append(
+        {
+            "input": "laytime",
+            "source": f"typed: {laytime_hours:g} h"
+            + (" (the default when none is given)" if laytime_hours == 36.0 else ""),
+        }
+    )
+    sources.append(
+        {
+            "input": "demurrage rate",
+            "source": "none given: demurrage is stated in hours, not costed"
+            if demurrage_per_day is None
+            else f"typed: {float(demurrage_per_day):,.0f} per day (currency not stated; "
+            "shown as USD)",
+        }
     )
     try:
         cargo = CargoInTransit(
@@ -523,8 +574,7 @@ def cargo_plan(
         "berth_delay_hours": berth_delay_hours,
         "laytime_hours": laytime_hours,
         "demurrage_per_day": demurrage_per_day,
-        "contract_boil_off": None if contract is None or contract[1] is None
-        else contract[1].boil_off_pct_per_day,
+        **cargo_boil_off(session, cargo_id, contract),
     }
     cargo, sources = _inputs(session, _state(row, slot, hedges, moment), now=moment, **options)
     _name_eta_source(sources, row)
@@ -607,8 +657,7 @@ def send_out_plan(session, cargo_id: str, *, now: datetime | None = None
     contract = _cargo_contract(session, cargo_id)
     cargo, _sources = _inputs(
         session, _state(row, slot, hedges, moment), now=moment,
-        contract_boil_off=None if contract is None or contract[1] is None
-        else contract[1].boil_off_pct_per_day,
+        **cargo_boil_off(session, cargo_id, contract),
     )
     return build_plan(cargo, now=moment), (None if cargo.slot is None else cargo.slot.slot_id)
 
@@ -623,8 +672,7 @@ def plan_of_state(session, cargo_id: str, state: dict[str, Any], *, now: datetim
     contract = _cargo_contract(session, cargo_id)
     cargo, _sources = _inputs(
         session, state, now=moment,
-        contract_boil_off=None if contract is None or contract[1] is None
-        else contract[1].boil_off_pct_per_day,
+        **cargo_boil_off(session, cargo_id, contract),
     )
     return cargo, build_plan(cargo, now=moment)
 
@@ -640,8 +688,7 @@ def what_if(session, cargo_id: str, changes: dict[str, Any], *, now: datetime | 
     options = {
         "laytime_hours": float(changes.get("laytime_hours") or 36.0),
         "demurrage_per_day": changes.get("demurrage_per_day"),
-        "contract_boil_off": None if contract is None or contract[1] is None
-        else contract[1].boil_off_pct_per_day,
+        **cargo_boil_off(session, cargo_id, contract),
     }
     current, _ = _inputs(session, state, now=moment, **options)
     scenario = dict(state)

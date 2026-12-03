@@ -95,10 +95,20 @@ class HddReference:
             per_day[month] = total / calendar.monthrange(year, mon)[1]
         return cls(per_day=per_day, first_month=months[0], last_month=months[-1])
 
-    def normal(self, month_of_year: int, years: int = 30) -> tuple[float, float, int]:
-        """Mean and standard deviation of HDD per day for a calendar month (last N years)."""
+    def normal(
+        self, month_of_year: int, years: int = 30, *, before: str | None = None
+    ) -> tuple[float, float, int]:
+        """Mean and standard deviation of HDD per day for a calendar month (last N years).
 
-        values = [v for k, v in sorted(self.per_day.items()) if int(k[5:7]) == month_of_year]
+        ``before`` ("YYYY-MM") keeps only months earlier than it, so a backtest's normal for a
+        month is what was known before that month, not an average that contains its outturn.
+        """
+
+        values = [
+            v
+            for k, v in sorted(self.per_day.items())
+            if int(k[5:7]) == month_of_year and (before is None or k < before)
+        ]
         values = values[-years:]
         return mean(values), (pstdev(values) if len(values) > 1 else 0.0), len(values)
 
@@ -349,14 +359,19 @@ def backtest_monthly(history: Sequence[BalanceHistoryDay], hdd: HddReference) ->
         fit = fit_demand(history, hdd, before=month)
         if fit is None or fit.months < MIN_FIT_MONTHS:
             continue
-        normal = hdd.normal(int(month[5:7]))[0]
+        # The normal from the years before the month: the month's own HDD outturn (and every
+        # later year) used to be inside it, a look-ahead into the month being predicted.
+        if not any(k < month and int(k[5:7]) == int(month[5:7]) for k in hdd.per_day):
+            continue
+        normal = hdd.normal(int(month[5:7]), before=month)[0]
         predicted = fit.demand(normal)
         rows.append({"month": month, "predicted_gwh_d": round(predicted, 1),
                      "actual_gwh_d": round(value, 1),
                      "error_gwh_d": round(predicted - value, 1)})
     errors = [abs(r["error_gwh_d"]) for r in rows]
     return {
-        "method": "monthly demand at normal HDD, fitted on earlier months only",
+        "method": "monthly demand at normal HDD, fitted on earlier months only; the HDD "
+                  "normal uses the years before each month",
         "months": rows,
         "n": len(rows),
         "mae_gwh_d": round(mean(errors), 1) if errors else None,

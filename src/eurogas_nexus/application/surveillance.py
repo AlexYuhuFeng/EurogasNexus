@@ -34,9 +34,12 @@ OWN_PARTICIPANTS_ENV = "EUROGAS_NEXUS_REMIT_OWN_PARTICIPANTS"
 DISCLOSURE_LIMIT = timedelta(hours=1)
 OWN_LOOKBACK = timedelta(hours=24)
 MARKET_WINDOW = timedelta(hours=2)
-#: Norwegian supply lands in the north-west European hubs.
+#: The markets Norwegian pipeline gas lands into (Norway has no hub): Langeled and Vesterled
+#: to Easington and St Fergus (NBP), Norpipe and Europipe I/II to Emden and Dornum (THE, and
+#: on to TTF), Zeepipe to Zeebrugge (ZTP) and Franpipe to Dunkerque (PEG). The one list: the
+#: report's REMIT zone map reads it too.
 #: Deliberately not the registry: the markets Norwegian pipeline gas lands into.
-_NORWAY_HUBS = ("NBP", "TTF", "THE", "ZTP", "PEG")
+NORWAY_LANDING_HUBS = ("NBP", "TTF", "THE", "ZTP", "PEG")
 
 
 @dataclass(frozen=True)
@@ -76,7 +79,7 @@ def hubs_for_zone(zone: str) -> set[str]:
     if not value:
         return set()
     if value in {"NO", "NORWAY"} or "NORW" in value:
-        return set(_NORWAY_HUBS)
+        return set(NORWAY_LANDING_HUBS)
     tokens = set(re.split(r"[^A-Z0-9]+", value)) - {""}
     hubs = set()
     for code in european_gas_hubs():

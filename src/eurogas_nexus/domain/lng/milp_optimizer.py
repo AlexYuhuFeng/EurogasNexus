@@ -43,6 +43,8 @@ MMBTU_PER_MWH = 1.0 / MWH_PER_MMBTU
 MILP_TIME_LIMIT_SECONDS = 10.0
 #: The status a solve stopped by :data:`MILP_TIME_LIMIT_SECONDS` reports.
 TIME_LIMIT_STATUS = "time_limit_reached"
+#: The status when no schedule meets every constraint (berths, tanks, must-deliver).
+INFEASIBLE_STATUS = "infeasible"
 
 
 @dataclass(frozen=True)
@@ -584,23 +586,31 @@ def optimize_lng_fleet_milp(
     h.setOptionValue("threads", highs_threads())
     h.setOptionValue("time_limit", float(MILP_TIME_LIMIT_SECONDS))
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
-    h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
+    built = [h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])]
     if n_bin > 0:
-        h.changeColsIntegrality(
-            n_bin,
-            list(range(n_bin)),
-            integrality[:n_bin],
+        built.append(
+            h.changeColsIntegrality(
+                n_bin,
+                list(range(n_bin)),
+                integrality[:n_bin],
+            )
         )
     if row_lower:
-        h.addRows(
-            len(row_lower),
-            row_lower,
-            row_upper,
-            len(row_indices),
-            row_starts,
-            row_indices,
-            row_values,
+        built.append(
+            h.addRows(
+                len(row_lower),
+                row_lower,
+                row_upper,
+                len(row_indices),
+                row_starts,
+                row_indices,
+                row_values,
+            )
         )
+    # A refused block leaves a model without its berth, tank or assignment rows (or with
+    # fractional "binaries") that still solves; never report a schedule from it.
+    if highspy.HighsStatus.kError in built:
+        raise RuntimeError("HiGHS refused the LNG fleet model (bounds, integrality or rows)")
 
     h.run()
     status = h.getModelStatus()
@@ -610,6 +620,8 @@ def optimize_lng_fleet_milp(
             status=(
                 TIME_LIMIT_STATUS
                 if status == highspy.HighsModelStatus.kTimeLimit
+                else INFEASIBLE_STATUS
+                if status == highspy.HighsModelStatus.kInfeasible
                 else str(status)
             ),
             total_portfolio_margin_eur=0.0,

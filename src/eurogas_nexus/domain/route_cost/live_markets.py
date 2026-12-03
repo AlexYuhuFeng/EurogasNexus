@@ -153,11 +153,13 @@ def mark_option_to_live_market(
             ),
         )
 
-    margin = round(
-        mark.bid_gbp_mwh - option.contract_cost_gbp_mwh - option.total_charges_gbp_mwh,
-        4,
+    exact_margin = (
+        mark.bid_gbp_mwh - option.contract_cost_gbp_mwh - option.total_charges_gbp_mwh
     )
-    pnl = round(margin * delivery_quantity_mwh_per_day, 4)
+    margin = round(exact_margin, 4)
+    # The day's PnL from the unrounded margin: rounding the margin first is off by up to
+    # 0.00005 GBP/MWh times the volume (5 GBP a day at 100,000 MWh/d).
+    pnl = round(exact_margin * delivery_quantity_mwh_per_day, 4)
     # 实时 PnL 优于静态 PnL 时建议复核该期权，否则建议复核替代方案。
     action = "REVIEW_LIVE_OPTION" if pnl >= option.net_pnl_gbp_per_day else "REVIEW_ALTERNATIVES"
     return LiveOptionMarkResult(

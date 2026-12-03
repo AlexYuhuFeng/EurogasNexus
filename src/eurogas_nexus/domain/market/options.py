@@ -121,18 +121,27 @@ def black76_price(
     tenor: float,
     df: float = 1.0,
 ) -> float:
-    """Black-76 premium of a European call (``C``) or put (``P``) on a future."""
+    """Black-76 premium of a European call (``C``) or put (``P``) on a future.
 
-    _check(forward, strike, tenor)
-    if vol <= 0:
+    At zero volatility or at expiry (``tenor == 0``) the premium is the discounted intrinsic
+    value, the limit of the formula; a negative or non-finite volatility is refused.
+    """
+
+    if option_type not in (CALL, PUT):
+        raise OptionMathError(f"option type must be C or P, not {option_type!r}")
+    if not (math.isfinite(vol) and vol >= 0):
+        raise OptionMathError("volatility must be a non-negative number")
+    if tenor == 0:
+        _check(forward, strike, 1.0)
+    else:
+        _check(forward, strike, tenor)
+    if vol == 0 or tenor == 0:
         intrinsic = forward - strike if option_type == CALL else strike - forward
         return df * max(intrinsic, 0.0)
     d1, d2 = _d1_d2(forward, strike, vol, tenor)
     if option_type == CALL:
         return df * (forward * norm_cdf(d1) - strike * norm_cdf(d2))
-    if option_type == PUT:
-        return df * (strike * norm_cdf(-d2) - forward * norm_cdf(-d1))
-    raise OptionMathError(f"option type must be C or P, not {option_type!r}")
+    return df * (strike * norm_cdf(-d2) - forward * norm_cdf(-d1))
 
 
 def black76_vega(forward: float, strike: float, vol: float, tenor: float, df: float = 1.0) -> float:

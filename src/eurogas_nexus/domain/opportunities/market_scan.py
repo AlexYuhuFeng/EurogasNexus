@@ -31,6 +31,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
+from eurogas_nexus.domain.ontology.markets import european_gas_hubs
 from eurogas_nexus.domain.opportunities.claims import grouped, signed
 from eurogas_nexus.domain.opportunities.evaluator import EvaluationContext, register
 from eurogas_nexus.domain.opportunities.locational import _Route, shipped_graph
@@ -53,9 +54,10 @@ EUR = "EUR"
 UNIT = "EUR/MWh"
 Q = Decimal("0.000001")
 MONEY = Decimal("0.01")
-#: Hubs the scan prices (the desk board's continental and UK hubs).
-#: Deliberately not the registry: the hubs the scan prices, in its order (ETF is not scanned).
-SCAN_HUBS = ("TTF", "THE", "PEG", "ZTP", "NBP", "PSV", "PVB", "CEGH")
+#: Hubs the scan prices: every active European gas hub in the registry. A hand list left out
+#: ETF with no reason (engine review 2026-12-03). ETF has no node in the shipped market-area
+#: graph, so it gets prompt and seasonal items only; a hub with no closes gives nothing.
+SCAN_HUBS = european_gas_hubs()
 #: The stated lot for a prompt or day item, MWh per gas day.
 LOT_MWH_PER_DAY = Decimal(10000)
 #: The stated lot for a seasonal item, MWh injected and withdrawn.
