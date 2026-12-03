@@ -88,6 +88,10 @@ function useLayout(): OpsLayout {
   return layout;
 }
 
+/** Whole rows only: deadlines and sheet lines shown at each width, the rest counted ("N more"). */
+const DEADLINES_SHOWN: Readonly<Record<OpsLayout, number>> = { ultra: 8, wide: 4, desk: 4, tablet: 5, phone: 3 };
+const SHEET_LINES_SHOWN: Readonly<Record<OpsLayout, number>> = { ultra: 9, wide: 5, desk: 4, tablet: 6, phone: 4 };
+
 type DrawerState = { kind: "line"; hub: OperationsHubDTO; row: OperationsRowDTO } | { kind: "cargo"; hub: OperationsHubDTO; row: OperationsRowDTO } | { kind: "sheet" } | null;
 
 export function OperationsScreen({ t, nowMs, permissions, quotes, compact = false, onOpen }: OperationsScreenProps) {
@@ -135,14 +139,14 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
     <div className="ops-toolbar" data-ops-toolbar="">
       {glance ? null : (
         <>
-          <span className="ops-pager">
+          {days.length === 0 ? null : <span className="ops-pager">
             <Button size="sm" variant="quiet" aria-label={t("ops.days.earlier")} title={t("ops.days.earlier")} disabled={start === 0} onClick={() => setStart((value) => Math.max(0, value - 1))}><Icon name="chevron-left" size="sm" /></Button>
             <span className="ops-pager-label" data-ops-days={days.length}>
               {days[0] ? <strong>{t("ops.days.from", { day: deskDay(days[0].gas_day, true) })}</strong> : null}
               <span className="nx-meta">{t("ops.days.shown", { count: days.length })}</span>
             </span>
             <Button size="sm" variant="quiet" aria-label={t("ops.days.later")} title={t("ops.days.later")} disabled={!data || start + shownCount >= data.days.length} onClick={() => setStart((value) => value + 1)}><Icon name="chevron-right" size="sm" /></Button>
-          </span>
+          </span>}
           <Segmented<SourceFilter> label={t("ops.filter.label")} value={filter} onChange={setFilter} options={SOURCE_FILTERS.map((value) => ({ value, label: t(`ops.filter.${value}`) }))} />
         </>
       )}
@@ -150,7 +154,8 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
         <span className="nx-meta">{t("ops.next.label")}</span>{" "}
         {next ? <NextText line={next} nowMs={nowMs} t={t} words={words} /> : state === "loading" ? <span className="nx-quiet">{t("ops.reading_short")}</span> : state === "error" ? <span className="nx-quiet">{t("ops.next.unknown")}</span> : <span className="nx-quiet">{t("ops.next.none")}</span>}
       </span>
-      <span className="nx-meta ops-asof" data-stale={state === "stale" ? "true" : undefined}>{asOfText}{timeline.updating ? ` · ${t("ops.updating")}` : ""}</span>
+      {/* When stale, the line above states the age once; the toolbar does not repeat it. */}
+      {state === "stale" ? null : <span className="nx-meta ops-asof">{asOfText}{timeline.updating ? ` · ${t("ops.updating")}` : ""}</span>}
     </div>
   );
 
@@ -206,29 +211,29 @@ export function OperationsScreen({ t, nowMs, permissions, quotes, compact = fals
         ) : deadlines.length === 0 ? (
           <p className="nx-quiet">{t("ops.deadlines.none")}</p>
         ) : (
-          <DeadlineList lines={deadlines} nowMs={nowMs} t={t} words={words} limit={layout === "ultra" ? 12 : layout === "phone" ? 3 : 7} dim={state === "stale"} />
+          <DeadlineList lines={deadlines} nowMs={nowMs} t={t} words={words} limit={DEADLINES_SHOWN[layout]} dim={state === "stale"} />
         )}
       </div>
     </section>
   );
 
   const sheetPanel = (
-    <section className="nx-pnl ops-sheet" aria-labelledby="ops-sheet-title" data-ops-panel="sheet">
+    <section className="nx-pnl ops-sheet" aria-labelledby="ops-sheet-title" data-ops-panel="sheet" data-stale={state === "stale" ? "true" : undefined}>
       <header className="nx-ph">
         <h2 id="ops-sheet-title">{chosenSheetDay ? t("ops.sheet.title", { day: deskDay(chosenSheetDay) }) : t("ops.sheet.title_none")}</h2>
-        {tracked.length > 1 ? (
-          <span className="nx-ph-actions">
-            <Segmented<string> label={t("ops.sheet.day")} value={chosenSheetDay} onChange={setSheetDay} options={tracked.map((day, index) => ({ value: day, label: index === 0 ? t("ops.sheet.today", { day: deskDay(day) }) : t("ops.sheet.tomorrow", { day: deskDay(day) }) }))} />
-          </span>
-        ) : null}
       </header>
-      <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="ops-sheet-title">
+      <div className="nx-pb ops-sheet-pb">
+        {tracked.length > 1 ? (
+          <div className="ops-sheet-day">
+            <Segmented<string> label={t("ops.sheet.day")} value={chosenSheetDay} onChange={setSheetDay} options={tracked.map((day, index) => ({ value: day, label: `${index === 0 ? t("ops.sheet.today_short") : t("ops.sheet.tomorrow_short")} ${deskDay(day, true)}` }))} />
+          </div>
+        ) : null}
         {state === "loading" ? (
           <p className="nx-quiet" role="status">{t("ops.reading_short")}</p>
         ) : state === "error" ? (
           <ErrLine text={t("ops.error.sheet")} t={t} onRetry={timeline.refresh} />
         ) : sheet ? (
-          <SheetBody sheet={sheet} t={t} nowMs={nowMs} words={words} canRecord={canRecord && !glance && state !== "stale"} compact={layout === "desk"} onOpenSheet={() => setDrawer({ kind: "sheet" })} onRecorded={timeline.refresh} />
+          <SheetBody sheet={sheet} t={t} nowMs={nowMs} words={words} canRecord={canRecord && !glance && state !== "stale"} limit={SHEET_LINES_SHOWN[layout]} onOpenSheet={() => setDrawer({ kind: "sheet" })} onRecorded={timeline.refresh} />
         ) : (
           <p className="nx-quiet">{t("ops.sheet.nothing")}</p>
         )}
@@ -474,7 +479,7 @@ function FlowsTable({ data, days, filter, capacity, capacityDay, t, compact, onR
                   <th scope="row">
                     <button type="button" className="ops-row-button" onClick={() => onRow(hub, row)} title={t("ops.row.open")}>
                       <span className="ops-row-label">{rowTitle(row, t)}</span>
-                      <span className="ops-row-sub">{[row.label !== rowTitle(row, t) ? row.label : null, row.book ? t("ops.whose", { book: row.book }) : null].filter(Boolean).join(" · ")}</span>
+                      <span className="ops-row-sub">{[row.label !== rowTitle(row, t) && row.group !== "trades" ? row.label : null, row.book ? t("ops.whose", { book: row.book }) : null].filter(Boolean).join(" · ")}</span>
                     </button>
                   </th>
                   <td className="ops-num ops-cap">{capLine ? <CapacityCell line={capLine} t={t} /> : <span className="nx-quiet" title={t("ops.capacity.none_title")}>–</span>}</td>
@@ -551,7 +556,8 @@ function rowTitle(row: OperationsRowDTO, t: Translate): string {
     case "entry":
       return row.point ? t("ops.row.entry", { point: row.point }) : row.label;
     case "send_out":
-      return t("ops.row.send_out", { terminal: row.label });
+      // A cargo's plan and a slot's assumed rate at one terminal are two lines: say which.
+      return t(row.cargo_id ? "ops.row.cargo_send_out" : "ops.row.slot_send_out", { terminal: row.label });
     case "storage":
       return t(row.direction === "in" ? "ops.row.withdrawal" : "ops.row.injection", { label: row.label });
     case "trades":
@@ -607,7 +613,7 @@ function CapacityList({ lines, held, t }: { lines: readonly CapacityLine[]; held
           <tr key={`${line.booking.booking_id}:${line.hub}`}>
             <th scope="row">
               <span>{line.booking.facility_name ?? line.booking.facility_id}</span>
-              <span className="nx-meta"> · {line.hub} · {line.rows.map((row) => row.label).join(", ")}</span>
+              <span className="nx-meta"> · {line.hub} · {[...new Set(line.rows.map((row) => row.label))].join(", ")}</span>
             </th>
             <td>{t(`ops.capacity.kind.${line.booking.kind}`, { defaultValue: line.booking.kind })}{line.booking.product ? ` · ${t(`ops.capacity.product.${line.booking.product}`, { defaultValue: line.booking.product })}` : ""}</td>
             <td className="ops-num">{line.heldMwh === null ? `${quantityText(line.booking.quantity, line.booking.quantity_unit, false)} ${line.booking.quantity_unit}` : `${quantityText(line.heldMwh, "MWh/d", false)} MWh/d`}</td>
@@ -620,13 +626,13 @@ function CapacityList({ lines, held, t }: { lines: readonly CapacityLine[]; held
   );
 }
 
-function SheetBody({ sheet, t, nowMs, words, canRecord, compact, onOpenSheet, onRecorded }: {
+function SheetBody({ sheet, t, nowMs, words, canRecord, limit, onOpenSheet, onRecorded }: {
   sheet: InstructionSheet;
   t: Translate;
   nowMs: number;
   words: CountdownWords;
   canRecord: boolean;
-  compact: boolean;
+  limit: number;
   onOpenSheet: () => void;
   onRecorded: () => void;
 }) {
@@ -652,10 +658,14 @@ function SheetBody({ sheet, t, nowMs, words, canRecord, compact, onOpenSheet, on
     }
   };
   if (sheet.stage === "empty") return <p className="nx-quiet">{t("ops.sheet.nothing")}</p>;
-  const shown = sheet.lines.slice(0, compact ? 5 : 8);
+  // Lines needing the trader first (to instruct, a mismatch), then the rest; the list ends on a
+  // whole line with "N more" (the full sheet opens in the drawer).
+  const ordered = [...sheet.lines].sort((a, b) => sheetRank(a) - sheetRank(b));
+  const shown = ordered.slice(0, limit);
   const more = sheet.lines.length - shown.length;
   return (
-    <>
+    <div className="ops-sheet-body">
+      <div className="ops-sheet-scroll" tabIndex={0} role="region" aria-label={t("ops.sheet.steps")}>
       <StepSequence
         label={t("ops.sheet.steps")}
         steps={[
@@ -684,6 +694,7 @@ function SheetBody({ sheet, t, nowMs, words, canRecord, compact, onOpenSheet, on
       {more > 0 ? <p className="nx-meta ops-more" data-more={more}>{t("ops.more", { count: more })}</p> : null}
       {sheet.trades.length ? <p className="nx-meta">{t("ops.sheet.trades", { hubs: sheet.trades.map((trade) => `${trade.hub} ${quantityText(trade.quantity.value, trade.unit)} ${trade.unit}`).join(" · ") })}</p> : null}
       {sheet.lastManual ? <p className="nx-meta" data-ops-colleague="">{t("ops.sheet.last_manual", { by: sheet.lastManual.by, at: clockText(Date.parse(sheet.lastManual.atUtc), nowMs, MARKET_TIME_ZONE, words) })}</p> : null}
+      </div>
       {failed ? <p className="nx-errline" role="alert">{failed}</p> : null}
       <p className="ops-sheet-actions">
         <Button size="sm" variant="secondary" onClick={onOpenSheet}>{t("ops.sheet.open")}</Button>
@@ -694,8 +705,15 @@ function SheetBody({ sheet, t, nowMs, words, canRecord, compact, onOpenSheet, on
           </>
         ) : null}
       </p>
-    </>
+    </div>
   );
+}
+
+function sheetRank(line: InstructionSheet["lines"][number]): number {
+  if (line.mismatch?.over_tolerance) return 0;
+  if (line.status === "to_send") return 1;
+  if (line.status === "sent") return 2;
+  return 3;
 }
 
 function sheetWords(sheet: InstructionSheet, t: Translate) {
@@ -718,6 +736,7 @@ function sheetWords(sheet: InstructionSheet, t: Translate) {
 
 function SheetDocument({ sheet, t, nowMs, words }: { sheet: InstructionSheet; t: Translate; nowMs: number; words: CountdownWords }) {
   const text = sheetTable(sheet, sheetWords(sheet, t));
+  const rows = text.split("\n").map((line) => line.split("\t"));
   const download = () => {
     const blob = new Blob([text], { type: "text/tab-separated-values;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -733,7 +752,20 @@ function SheetDocument({ sheet, t, nowMs, words }: { sheet: InstructionSheet; t:
   return (
     <div className="ops-sheet-doc" data-ops-sheet-doc="">
       <p className="nx-meta">{t("ops.sheet.prepared_at", { time: zonedClock(nowMs, MARKET_TIME_ZONE, words), uk: zonedClock(nowMs, UK_TIME_ZONE, words) })}</p>
-      <pre className="ops-sheet-pre" tabIndex={0}>{text}</pre>
+      {/* What is copied, shown as a table: the same rows and cells as the tab-separated text. */}
+      <div className="ops-sheet-pre" tabIndex={0} role="region" aria-label={rows[0]?.[0] ?? ""}>
+        <table className="ops-sheet-table">
+          <caption>{rows[0]?.[0]}</caption>
+          <thead>
+            <tr>{(rows[1] ?? []).map((cell, index) => <th key={index} scope="col" className={index === 3 ? "ops-num" : undefined}>{cell}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.slice(2).map((row, rowIndex) => (
+              <tr key={rowIndex}>{row.map((cell, index) => <td key={index} className={index === 3 ? "ops-num" : undefined}>{cell}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className="ops-sheet-actions">
         <Button size="sm" variant="secondary" onClick={copy}>{t("ops.sheet.copy")}</Button>
         <Button size="sm" variant="secondary" onClick={download}>{t("ops.sheet.download")}</Button>

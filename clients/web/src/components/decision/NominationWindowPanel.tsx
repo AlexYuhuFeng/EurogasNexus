@@ -5,7 +5,9 @@ import { canReadPlanningInputs } from "@/stores/workspaceReadScope";
 import { api } from "@/api/client";
 import { useCachedRead } from "@/app/data/readCache";
 import { manualInputLabel, manualInputs, nominationDraftFrom, planningContractOptions } from "@/app/model/planningPrefill";
+import i18n from "i18next";
 import { displayTime } from "@/app/time/displayTime";
+import { formatInstant } from "@/app/time/timeFormat";
 import { describeFailure, presentError } from "@/app/experience/errorPresentation";
 import {
   MAX_NOMINATION_INSTRUCTIONS,
@@ -331,7 +333,7 @@ export function NominationWindowPanel({ t, assessment, record }: NominationWindo
               rowKey={(row) => `${row.submittedAt}-${row.windowId ?? "none"}-${row.requested}`}
               density="compact"
               columns={[
-                { id: "submitted", header: t("decision.nomination.submitted_at"), rowHeader: true, type: "date", value: (row) => row.submittedAt, format: (value) => displayTime(value as string) },
+                { id: "submitted", header: t("decision.nomination.submitted_at"), rowHeader: true, type: "date", value: (row) => row.submittedAt, format: (value) => formatInstant(value as string, { language: i18n.language || "en", preference: "utc", date: "always" })?.text ?? "–" },
                 { id: "requested", header: t("decision.nomination.requested"), unit: "MWh", type: "number", value: (row) => row.requested, format: (value) => formatQuantity(value as number) },
                 {
                   id: "accepted",

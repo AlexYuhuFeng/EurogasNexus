@@ -38,7 +38,7 @@
   }
 
   .ops-screen[data-layout="desk"] {
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
 
   /* 2560 with the cargo or line drawer open: the drawer sits beside the screen, not over it. */
@@ -101,6 +101,12 @@
     grid-area: sheet;
   }
 
+  /* The scrolling bodies contain what they hold: a visually hidden label (the sim mark's long
+     words) is absolutely placed and would otherwise extend the page below the screen. */
+  .ops-screen .nx-pb {
+    position: relative;
+  }
+
   .ops-main,
   .ops-side {
     display: flex;
@@ -128,8 +134,7 @@
   }
 
   .ops-side > .ops-deadlines {
-    flex: 0 1 auto;
-    max-height: 42%;
+    flex: 0 0 auto;
   }
 
   .ops-side > .ops-sheet {
@@ -174,12 +179,13 @@
     margin-left: auto;
   }
 
-  .ops-asof[data-stale="true"] {
-    color: var(--ds-status-stale);
-  }
 
   /* ------------------------------------------------------------------ states */
   .ops-dim {
+    opacity: 0.62;
+  }
+
+  .ops-sheet[data-stale="true"] .ops-sheet-scroll {
     opacity: 0.62;
   }
 
@@ -274,7 +280,11 @@
   }
 
   .ops-col-cap {
-    width: 13ch;
+    width: 15ch;
+  }
+
+  .ops-table thead th {
+    white-space: normal;
   }
 
   .ops-col-da {
@@ -454,6 +464,7 @@
 
   .ops-dl > li,
   .ops-sheet-lines > li {
+    break-inside: avoid;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--ds-space-2);
@@ -490,6 +501,82 @@
   }
 
   /* ------------------------------------------------------------------ instruction sheet */
+  /* The sheet's lines scroll; its actions stay in view under them. */
+  .ops-sheet-pb {
+    overflow: hidden;
+  }
+
+  .ops-sheet-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ops-sheet-scroll {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .ops-sheet-scroll:focus-visible {
+    outline: var(--ds-focus-outline);
+    outline-offset: var(--ds-focus-offset);
+  }
+
+  .ops-sheet-scroll > * {
+    flex: none;
+  }
+
+  .ops-sheet-day {
+    flex: none;
+    margin-bottom: var(--ds-space-2);
+  }
+
+  .ops-sheet .nx-steps {
+    margin-bottom: var(--ds-space-2);
+  }
+
+  /* In the side column the three steps stand one under the other, each on one line:
+     "✓ Prepared  8 lines", at every width. */
+  .ops-screen .ops-sheet .nx-steps {
+    grid-auto-flow: row;
+  }
+
+  .ops-screen .ops-sheet .nx-step {
+    border-right: 0;
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ops-screen .ops-sheet .nx-step:last-child {
+    border-bottom: 0;
+  }
+
+  .ops-screen .ops-sheet .nx-step-button {
+    grid-template-columns: var(--ds-space-6) auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .ops-screen .ops-sheet .nx-step-number {
+    grid-row: auto;
+  }
+
+  /* 1440: the sheet's standing sentence is in its drawer; the column keeps the lines. */
+  .ops-screen[data-layout="desk"] .ops-sheet > .nx-pf {
+    display: none;
+  }
+
+  .ops-sheet .nx-step-button {
+    gap: var(--ds-space-05) var(--ds-space-2);
+    padding: var(--ds-space-1) var(--ds-space-2);
+  }
+
+  .ops-sheet .nx-step-title,
+  .ops-sheet .nx-step-detail {
+    overflow: visible;
+    white-space: normal;
+  }
   .ops-sheet-lines > li {
     grid-template-columns: minmax(0, 1fr) auto 11ch;
   }
@@ -501,9 +588,12 @@
 
   .ops-sheet-actions {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     gap: var(--ds-space-2);
-    margin: var(--ds-space-2) 0 0;
+    margin: 0;
+    padding-top: var(--ds-space-2);
+    border-top: 1px solid var(--ds-border-subtle);
   }
 
   .ops-sheet p.nx-meta,
@@ -521,10 +611,37 @@
     border: 1px solid var(--ds-border);
     border-radius: var(--ds-radius-sm);
     background: var(--ds-surface-2);
-    font-family: var(--ds-font-mono);
     font-size: var(--ds-text-sm);
     line-height: var(--ds-line-sm);
-    white-space: pre;
+  }
+
+  .ops-sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .ops-sheet-table caption {
+    text-align: start;
+    font-weight: var(--ds-weight-semibold);
+    padding-bottom: var(--ds-space-1);
+  }
+
+  .ops-sheet-table th,
+  .ops-sheet-table td {
+    padding: var(--ds-space-1) var(--ds-space-2) var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .ops-sheet-table th {
+    color: var(--ds-text-2);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .ops-sheet-table .ops-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
   }
 
   /* ------------------------------------------------------------------ capacity, drawers */

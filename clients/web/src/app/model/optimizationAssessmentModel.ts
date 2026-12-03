@@ -103,7 +103,10 @@ function parsedNumber(value: string): number | null {
 function parsedInstant(value: string): string | null {
   const text = value.trim();
   if (!text) return null;
-  const parsed = new Date(text);
+  // The windows are UTC clock times (the engine matches a submission's UTC clock), so a wall-clock
+  // submission without an offset is read on the same UTC clock, whatever the browser's zone.
+  const zoned = /(Z|[+-]\d\d:?\d\d)$/i.test(text) || !/T\d\d:\d\d/.test(text) ? text : `${text}Z`;
+  const parsed = new Date(zoned);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 

@@ -4,6 +4,7 @@ import { api, type DailyBalanceDTO } from "@/api/client";
 import { formatQuantity } from "@/app/model/riskLimitsModel";
 import { dailyBalanceRateText } from "@/app/model/gasDayModel";
 import { GAS_HUBS } from "@/app/contractChoices";
+import { deskDay } from "@/app/time/timeFormat";
 import { PanelHelp } from "@/components/ui/PanelHelp";
 import { DataGrid, type DataGridColumn } from "@/components/ui";
 import { serverNotes, serverWarningText, warningKey, type ServerNote } from "@/app/warningLabel";
@@ -59,7 +60,7 @@ export function DailyBalancePanel({ t }: { t: Translate }) {
 
   const balanceColumns = useMemo<DataGridColumn<BalanceDay>[]>(
     () => [
-      { id: "day", header: t("balance.gas_day"), rowHeader: true, value: (day) => day.gas_day },
+      { id: "day", header: t("balance.gas_day"), rowHeader: true, value: (day) => deskDay(day.gas_day, true) },
       { id: "supply", header: t("balance.supply"), type: "number", value: (day) => day.supply, format: (value) => formatQuantity(value as number) },
       { id: "exchange", header: t("balance.exchange"), type: "number", value: (day) => day.exchange_bought - day.exchange_sold, format: (value) => signed(value as number) },
       { id: "bilateral", header: t("balance.bilateral"), type: "number", value: (day) => day.bilateral_bought - day.bilateral_sold, format: (value) => signed(value as number) },

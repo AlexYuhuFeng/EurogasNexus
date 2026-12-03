@@ -941,6 +941,8 @@
   font-size: var(--ds-text-sm);
   overflow-x: auto;
   white-space: nowrap;
+  /* Its visually-hidden sim labels are placed against the line, not the page (no page scroll). */
+  position: relative;
 }
 
 .desk-line-item {
@@ -985,6 +987,24 @@
     flex-wrap: wrap;
     row-gap: 0;
     overflow-x: visible;
+  }
+}
+
+/* On a phone an item longer than the screen wraps its own words instead of running off it. */
+@media (max-width: 599px) {
+  .desk-line {
+    white-space: normal;
+  }
+
+  .desk-line-item {
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    text-align: start;
+  }
+
+  .desk-line-item > * {
+    white-space: nowrap;
   }
 }
 }
