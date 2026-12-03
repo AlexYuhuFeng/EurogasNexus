@@ -91,6 +91,10 @@ def bookings_as_of(
     return query.order_by(B.first_gas_day, B.booking_id).all()
 
 
+def _gas_days(first: date, last: date) -> list[date]:
+    return [date.fromordinal(n) for n in range(first.toordinal(), last.toordinal() + 1)]
+
+
 def held_from_record(record: Any, *, load_factor: float = 1.0) -> precedence.Held:
     """A booking as the split holds it: quantity per gas day in MWh/d (or slots), contracted
     cost per MWh/d of capacity a gas day (or per slot); ``None`` when no price is recorded or
@@ -110,16 +114,25 @@ def held_from_record(record: Any, *, load_factor: float = 1.0) -> precedence.Hel
         if slots:
             unit_cost = float(record.price)
         else:
-            read = per_mwh(
-                float(record.price),
-                record.price_unit,
-                on=record.first_gas_day,
-                load_factor=load_factor,
-                anniversary=record.first_gas_day,
-                currency=record.currency,
-            )
-            if read is not None:
-                unit_cost, currency = read.value * load_factor, read.currency
+            # A price per month, quarter or year is spread over the days of the period each
+            # gas day falls in, so a booking spanning several periods costs the price once
+            # per period (February's 28 days and March's 31 at one monthly price cost two
+            # monthly prices). The split takes one cost per booking: the mean over its days,
+            # which gives the booking's exact total over its whole period.
+            reads = [
+                per_mwh(
+                    float(record.price),
+                    record.price_unit,
+                    on=day,
+                    load_factor=load_factor,
+                    anniversary=record.first_gas_day,
+                    currency=record.currency,
+                )
+                for day in _gas_days(record.first_gas_day, record.last_gas_day)
+            ]
+            if reads and all(read is not None for read in reads):
+                unit_cost = sum(read.value for read in reads) / len(reads) * load_factor
+                currency = reads[0].currency
     return precedence.Held(
         booking_id=record.booking_id,
         first=record.first_gas_day,
