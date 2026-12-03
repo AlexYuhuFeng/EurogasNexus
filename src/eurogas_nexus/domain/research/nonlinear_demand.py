@@ -63,10 +63,16 @@ class NonlinearDemandObservation:
 
     @property
     def residual_load_gw(self) -> float | None:
-        if self.power_load_gw is None:
+        """Power load less wind and solar, or ``None`` unless all three are known.
+
+        A missing wind or solar figure used to count as zero, so the residual load (and the
+        gas burn the model reads from it) came out as the whole power load: an unknown
+        renewable output is not a calm, dark day.
+        """
+
+        if self.power_load_gw is None or self.wind_gw is None or self.solar_gw is None:
             return None
-        renewables = (self.wind_gw or 0.0) + (self.solar_gw or 0.0)
-        return max(0.0, self.power_load_gw - renewables)
+        return max(0.0, self.power_load_gw - self.wind_gw - self.solar_gw)
 
 
 @dataclass(frozen=True)
@@ -361,8 +367,13 @@ def predict_nonlinear_demand(
 ) -> NonlinearDemandPrediction:
     """Predict native regional gas demand and 90% OOS empirical interval for one gas day."""
 
-    if model.uses_residual_load and power_load_gw is None:
-        raise ValueError("power_load_gw is required because this model uses residual power load")
+    if model.uses_residual_load and (
+        power_load_gw is None or wind_gw is None or solar_gw is None
+    ):
+        raise ValueError(
+            "power_load_gw, wind_gw and solar_gw are required because this model uses "
+            "residual power load"
+        )
     probe = NonlinearDemandObservation(
         gas_day=gas_day,
         demand_mwh=1.0,
