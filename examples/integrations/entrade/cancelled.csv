@@ -1,2 +1,0 @@
-entrade_deal_id,entrade_trade_date,entrade_market,entrade_product,entrade_side,entrade_quantity,entrade_quantity_unit,entrade_price,entrade_price_unit,entrade_status,entrade_trader
-synthetic-001,2026-11-30,TTF,Jan-27,Buy,12,MWh,31.25,EUR/MWh,cancelled,synthetic-trader

@@ -1,0 +1,28 @@
+# Synthetic pilot layout. Map the customer's actual export headers before use.
+name = "etrm_pilot"
+title = "ETRM pilot (synthetic layout)"
+adapter = "mapped_csv"
+venue = "ETRM"
+verified = false
+provenance = "Nexus research fixture; no vendor or customer schema claim."
+detect = ["etrm_deal_id", "etrm_market", "etrm_side", "etrm_quantity"]
+delimiter = ","
+decimal_separator = "."
+timezone = "UTC"
+date_formats = ["%Y-%m-%d"]
+
+[columns]
+venue_trade_id = ["etrm_deal_id"]
+trade_date = ["etrm_trade_date"]
+hub = ["etrm_market"]
+product = ["etrm_product"]
+side = ["etrm_side"]
+volume = ["etrm_quantity"]
+volume_unit = ["etrm_quantity_unit"]
+price = ["etrm_price"]
+price_unit = ["etrm_price_unit"]
+status = ["etrm_status"]
+trader = ["etrm_trader"]
+
+[defaults]
+physical = "no"
