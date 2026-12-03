@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from eurogas_nexus.api.routes.public.portfolio_common import env as _env
+from eurogas_nexus.application.warm_views import ViewSpec, warm_view
 
 router = APIRouter(tags=["deals"])
 
@@ -191,6 +192,9 @@ def get_etrm_sheet(
 
 
 @router.get("/api/desk/deals/pnl")
+# Measured 0.6-0.9 s on every read of the demo desk (2026-12-03); a captured deal makes the
+# view unservable (``follows_deals``), so no read shows P&L from before a deal.
+@warm_view(ViewSpec("desk.deal_pnl", max_age_seconds=60, follows_deals=True))
 def get_deal_pnl(request: Request, day: date | None = Query(default=None)) -> dict:
     """Day, month and year to date P&L of captured deals by trader and hub (desk estimate).
 
