@@ -29,7 +29,7 @@ def test_repository_has_no_legacy_handoff_surface() -> None:
     # FileNotFoundError when one vanished mid-walk (twice in the pre-push gate, 2026-12-03).
     skipped = {".git", ".tmp_work", "node_modules", "target", "dist", "__pycache__"}
     found: list[str] = []
-    for directory, subdirectories, files in os.walk(ROOT):
+    for _directory, subdirectories, files in os.walk(ROOT):
         subdirectories[:] = [name for name in subdirectories if name not in skipped]
         found.extend(name for name in files if name in forbidden_names)
     assert not found
