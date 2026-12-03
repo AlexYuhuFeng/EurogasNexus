@@ -1,5 +1,6 @@
 """Architecture alignment documentation contract tests."""
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,8 +24,15 @@ def test_repository_has_no_legacy_handoff_surface() -> None:
         "WORKTREE" + "_HANDOFF.md",
     ]
 
-    for name in forbidden_names:
-        assert not any(path.name == name for path in ROOT.rglob(name))
+    # One walk that skips scratch and vendored trees. ``ROOT.rglob`` also descended into
+    # ``.tmp_work``, where parallel tests create and delete directories, and failed with
+    # FileNotFoundError when one vanished mid-walk (twice in the pre-push gate, 2026-12-03).
+    skipped = {".git", ".tmp_work", "node_modules", "target", "dist", "__pycache__"}
+    found: list[str] = []
+    for directory, subdirectories, files in os.walk(ROOT):
+        subdirectories[:] = [name for name in subdirectories if name not in skipped]
+        found.extend(name for name in files if name in forbidden_names)
+    assert not found
 
     searchable = [ROOT / "README.md", ROOT / "PROJECT_DIRECTORY.md", ROOT / "docs", ROOT / "data"]
     matches: list[str] = []
