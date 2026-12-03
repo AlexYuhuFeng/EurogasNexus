@@ -1,7 +1,7 @@
 /*
  * Desk → Cargoes → Regas auctions (RegasAuctionPanel.tsx): the look of Desk → Board
  * (trader-screen.css panels, desk-panels.css density). Tokens only (scripts/cssTokenLint.mjs).
- * The case list sits beside the case; the answer strip leads with the most to bid; the drivers,
+ * The case list sits beside the case; the answer strip leads with the price at target margin; the drivers,
  * sensitivities and hedges share one row; the inputs and their sources follow. At phone width
  * everything stacks and wide tables scroll inside their own panels.
  */
@@ -98,7 +98,7 @@
     gap: var(--ds-space-1) var(--ds-space-4);
   }
 
-  /* ---- the answer: the most to bid first, then the level, the headroom, the break-even */
+  /* ---- the answer: the price at target margin first, then the level, the headroom, the break-even */
 
   .regas-figures {
     display: grid;

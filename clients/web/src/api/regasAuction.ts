@@ -258,6 +258,14 @@ export interface RegasAnswerDTO {
   max_bid_total?: string;
   max_bid_quoted?: string;
   max_bid_per_mwh?: string;
+  /** The same figure as `max_bid_*` under its reference name: the slot price that leaves the desk
+   *  its target margin (a reference for the trader's decision, never an instruction). */
+  price_at_target_margin_total?: string | null;
+  price_at_target_margin_quoted?: string | null;
+  /** The slot price at which the desk nets zero; absent where the slot price does not move the
+   *  desk (the cargo owner pays it). */
+  break_even_slot_total?: string | null;
+  break_even_slot_quoted?: string | null;
   quoted_low?: string | null;
   quoted_high?: string | null;
   level?: string | null;
@@ -291,7 +299,7 @@ export interface RegasAnswerDTO {
   parties?: RegasPartiesDTO[];
   timing?: RegasContractAnswerDTO["timing"];
   window_note?: RegasContractAnswerDTO["window_note"];
-  /** Why no bid limit is given under the contract: "no_limit" or "minimum_unreachable". */
+  /** Why no reference slot price is given under the contract: "no_limit" or "minimum_unreachable". */
   limit_reason?: "no_limit" | "minimum_unreachable" | null;
   /** The quotation a hub's price is typed in when entered by hand (its own, rule 17). */
   price_units?: Record<string, string>;

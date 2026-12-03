@@ -48,6 +48,24 @@ export function isBidLevel(answer: Pick<RegasAnswerDTO, "computed" | "simulated"
 }
 
 /**
+ * The name of the case's main figure: the price at the desk's target margin, or, when the contract
+ * measures the slot price against the cargo owner's minimum, the slot price limit under the
+ * contract (a contractual term). Both are references for the trader's decision, never an instruction.
+ */
+export function referenceLabelKey(answer: Pick<RegasAnswerDTO, "contract">): "regas.answer.bid_at_most" | "regas.answer.contract_limit" {
+  return answer.contract?.bid_limit?.measured_against === "owner" ? "regas.answer.contract_limit" : "regas.answer.bid_at_most";
+}
+
+/**
+ * The headline in place of the main figure when a computed case has no reference slot price (the
+ * minimum is out of reach: stop): the server's explanation, never an empty figure.
+ */
+export function stopHeadline(answer: Pick<RegasAnswerDTO, "computed" | "max_bid_quoted" | "question">): string | null {
+  if (!answer.computed || (answer.max_bid_quoted ?? null) !== null) return null;
+  return answer.question?.text ?? null;
+}
+
+/**
  * A deadline in the auction's own stated zone, the zone named: "2 Dec 2026 17:00 CET" for a window
  * stated in Europe/Amsterdam, "3 Dec 2026 11:02 GMT" (UK time, BST in summer) in Europe/London.
  * The zone name follows the event's own date, so a summer deadline reads CEST. The tooltip keeps

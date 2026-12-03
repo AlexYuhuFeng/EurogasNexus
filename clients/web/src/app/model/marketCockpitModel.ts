@@ -5,7 +5,7 @@ export type MarketTask = "board" | "overview" | "curves" | "network" | "cargoes"
  * screen beside the trading screen (SMALL_DESK_PLAN step 4): its five hubs' prices, spreads,
  * book and fundamentals. `netback`: FOB/DES cargo netback & pricing study, unified under Desk →
  * Cargoes beside `cargoes` and `auctions` (the one LNG workspace; AGENTS rule 9). `auctions`:
- * the regas auction desk ("bid at most X for this slot").
+ * the regas auction desk (reference slot prices for a regas auction).
  */
 export const MARKET_TASKS: MarketTask[] = ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"];
 

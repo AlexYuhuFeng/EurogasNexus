@@ -1,11 +1,14 @@
 /**
- * Desk → Cargoes → Regas auctions: "bid at most X for this slot", live, with what drives it.
+ * Desk → Cargoes → Regas auctions: reference slot prices for a regas auction, live, with what
+ * drives them (the price at the desk's target margin and the break-even slot price; references
+ * for the trader's own decision, never an instruction).
  *
  * - The list: the desk's auction cases, open first, each with its countdown to the close.
- * - The case: the most to bid in the auction's own quotation and as a total, the auction's
- *   current level and the headroom with its state (room to bid, at the limit, stop); the
- *   countdowns to the close and to the cargo offer's expiry; what drives it (from hub revenue to
- *   the maximum bid), the sensitivities and the break-even hub price; the residual exposure and
+ * - The case: the price at target margin in the auction's own quotation and as a total, the
+ *   break-even slot price, the auction's current level and the headroom with its state (room to
+ *   bid, at target margin, stop; at stop the explanation is the headline); the countdowns to the
+ *   close and to the cargo offer's expiry; what drives it (from hub revenue to the reference
+ *   price), the sensitivities and the break-even hub price; the residual exposure and
  *   the hedges that lock the margin if the slot is won; a read-only what-if on position and
  *   limits; every input with where it came from, and the ones entered by hand marked so.
  * - Live: the answer is re-read when a price, FX rate, mark or limit changes (the session's one
@@ -48,8 +51,10 @@ import {
   inputLabel,
   missingSummary,
   quotedUnit,
+  referenceLabelKey,
   secondsUntil,
   stateTone,
+  stopHeadline,
   withCost,
   withHandPrice,
   withLevel,
@@ -261,8 +266,14 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
       <section className="trader-panel regas-answer" aria-label={t("regas.answer.title")} data-regas-answer={answer.state}>
         {answer.computed ? (
           <div className="regas-figures">
+            {stopHeadline(answer) !== null ? (
+              <div className="regas-figure regas-figure-main" data-regas-max-bid="" data-regas-stop-headline="">
+                <span className="regas-figure-label"><StatusBadge tone={stateTone(answer.state)}>{t(`regas.state.${answer.state}`)}</StatusBadge></span>
+                <span className="trader-meta">{stopHeadline(answer)}</span>
+              </div>
+            ) : (
             <div className="regas-figure regas-figure-main" data-regas-max-bid={answer.max_bid_quoted}>
-              <span className="regas-figure-label">{isBidLevel(answer) ? t("regas.answer.bid_at_most") : t("regas.answer.illustration")}</span>
+              <span className="regas-figure-label" data-regas-reference-label="">{isBidLevel(answer) ? t(referenceLabelKey(answer)) : t("regas.answer.illustration")}</span>
               <span className="regas-figure-value">
                 {shownDecimal(answer.max_bid_quoted, language, answer.quotation === "per_mwh" ? 3 : 0)}
                 {answer.simulated ? <SimMark t={t} /> : null}
@@ -273,6 +284,18 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
                 <span className="trader-meta">{t("regas.answer.tolerance", { low: shownDecimal(answer.quoted_low, language, 3), high: shownDecimal(answer.quoted_high, language, 3) })}</span>
               )}
             </div>
+            )}
+            {answer.break_even_slot_quoted ? (
+              <div className="regas-figure" data-regas-break-even-slot={answer.break_even_slot_quoted}>
+                <span className="regas-figure-label">{t("regas.answer.break_even_slot")}</span>
+                <span className="regas-figure-value">
+                  {shownDecimal(answer.break_even_slot_quoted, language, answer.quotation === "per_mwh" ? 3 : 0)}
+                  {answer.simulated ? <SimMark t={t} /> : null}
+                </span>
+                <span className="regas-figure-unit">{unit}</span>
+                <span className="trader-meta">{t("regas.answer.break_even_slot_note")}</span>
+              </div>
+            ) : null}
             <div className="regas-figure">
               <span className="regas-figure-label">{t("regas.answer.level")}</span>
               <span className="regas-figure-value">{answer.level ? shownDecimal(answer.level, language, answer.quotation === "per_mwh" ? 3 : 0) : "–"}</span>
@@ -407,10 +430,10 @@ function RegasCaseView({ caseId, t, language, canWrite, nowMs, onChanged }: { ca
 
 function Waterfall({ answer, t, language }: { answer: RegasAnswerDTO; t: Translate; language: string }) {
   const columns = useMemo<DataGridColumn<NonNullable<RegasAnswerDTO["waterfall"]>[number]>[]>(() => [
-    { id: "item", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => (row.key === "max_bid" ? <strong>{t("regas.cost.max_bid")}</strong> : t(`regas.cost.${row.key}`, { defaultValue: row.label })) },
+    { id: "item", header: t("regas.col.item"), value: (row) => row.label, rowHeader: true, render: (row) => (row.key === "max_bid" ? <strong>{t(answer.contract?.bid_limit?.measured_against === "owner" ? "regas.answer.contract_limit" : "regas.cost.max_bid")}</strong> : t(`regas.cost.${row.key}`, { defaultValue: row.label })) },
     { id: "total", header: t("regas.col.total"), unit: answer.currency, type: "number", value: (row) => Number(row.total), format: (_v, row) => shownDecimal(row.total, language, 0) },
     { id: "per", header: t("regas.col.per_mwh"), unit: `${answer.currency}/MWh`, type: "number", value: (row) => Number(row.per_mwh), format: (_v, row) => shownDecimal(row.per_mwh, language, 3) },
-  ], [t, language, answer.currency]);
+  ], [t, language, answer.currency, answer.contract?.bid_limit?.measured_against]);
   return <DataGrid id="regas-waterfall" label={t("regas.drivers.title")} columns={columns} rows={answer.waterfall ?? []} rowKey={(row) => row.key} density="compact" rowAttributes={(row) => ({ "data-record": "regas-step", "data-step": row.key })} />;
 }
 

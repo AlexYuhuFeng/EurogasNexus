@@ -44,13 +44,15 @@ export function RegasContractSection({
   const ownerStatement = hasOwnerStatement(contract);
   const moved = windowMove(answer.timing);
   const currency = answer.currency;
+  // Measured against the cargo owner's minimum, the reference slot price is a contractual term.
+  const ownerMeasured = contract?.bid_limit?.measured_against === "owner";
   const columns = useMemo<DataGridColumn<RegasPartiesDTO>[]>(() => [
-    { id: "at", header: t("regas.contract.at"), value: (row) => row.at, rowHeader: true, render: (row) => t(`regas.contract.at_${row.at}`) },
+    { id: "at", header: t("regas.contract.at"), value: (row) => row.at, rowHeader: true, render: (row) => t(row.at === "max_bid" && ownerMeasured ? "regas.contract.at_contract_limit" : `regas.contract.at_${row.at}`) },
     { id: "slot", header: t("regas.contract.slot_cost"), unit: currency, type: "number", value: (row) => Number(row.slot_cost), format: (_v, row) => shownDecimal(row.slot_cost, language, 0) },
     { id: "desk", header: t("regas.contract.desk"), unit: currency, type: "number", value: (row) => Number(row.desk.total), format: (_v, row) => shownDecimal(row.desk.total, language, 0), cellTitle: (row) => `${shownDecimal(row.desk.per_mwh, language, 3)} ${currency}/MWh` },
     { id: "owner", header: t("regas.contract.owner"), unit: currency, type: "number", value: (row) => Number(row.owner.total), format: (_v, row) => shownDecimal(row.owner.total, language, 0), cellTitle: (row) => `${shownDecimal(row.owner.per_mwh, language, 3)} ${currency}/MWh` },
     ...(remunerated ? [{ id: "fee", header: t("regas.contract.remuneration"), unit: currency, type: "number" as const, value: (row: RegasPartiesDTO) => Number(row.remuneration), format: (_v: unknown, row: RegasPartiesDTO) => shownDecimal(row.remuneration, language, 0) }] : []),
-  ], [t, language, currency, remunerated]);
+  ], [t, language, currency, remunerated, ownerMeasured]);
   if (!contract) return null;
   const money = (value: string | null | undefined) => shownDecimal(value ?? null, language, 0);
 

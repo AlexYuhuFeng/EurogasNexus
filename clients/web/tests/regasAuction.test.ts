@@ -27,10 +27,12 @@ import {
   missingSummary,
   paysRemuneration,
   quotedUnit,
+  referenceLabelKey,
   secondsUntil,
   setTerm,
   slotDays,
   stateTone,
+  stopHeadline,
   utcToZoned,
   windowMove,
   withCost,
@@ -367,4 +369,35 @@ test("a hand-entered hub price goes back with the quotation it was typed in", ()
   } satisfies RegasCaseInputsDTO;
   const body = bodyFromInputs(inputs, 3);
   assert.deepEqual(body.prices, { HH: { unit: "USD/MMBtu", all: "3.00" }, TTF: { all: "30.60" } });
+});
+
+test("the answer names reference prices, never a maximum bid, and a stop reads its explanation", () => {
+  // The main figure: the price at the desk's target margin, or the contract's own limit when the
+  // contract measures the slot price against the cargo owner's minimum.
+  const desk = { contract: { bid_limit: { measured_against: "desk" } } } as unknown as Parameters<typeof referenceLabelKey>[0];
+  const owner = { contract: { bid_limit: { measured_against: "owner" } } } as unknown as Parameters<typeof referenceLabelKey>[0];
+  assert.equal(referenceLabelKey(desk), "regas.answer.bid_at_most");
+  assert.equal(referenceLabelKey({}), "regas.answer.bid_at_most");
+  assert.equal(referenceLabelKey(owner), "regas.answer.contract_limit");
+  const en = JSON.parse(read("../src/i18n/en.json")) as Record<string, string>;
+  const zh = JSON.parse(read("../src/i18n/zh.json")) as Record<string, string>;
+  assert.equal(en["regas.answer.bid_at_most"], "Price at target margin");
+  assert.equal(zh["regas.answer.bid_at_most"], "目标利润下的价位");
+  assert.equal(en["regas.answer.break_even_slot"], "Break-even slot price");
+  assert.equal(zh["regas.answer.break_even_slot"], "盈亏平衡价位");
+  assert.equal(en["regas.answer.contract_limit"], "Slot price limit under the contract");
+  for (const [key, value] of Object.entries(en).filter(([key]) => key.startsWith("regas."))) {
+    assert.doesNotMatch(value, /maximum bid|bid at most|max bid|most to bid/i, key);
+  }
+  for (const [key, value] of Object.entries(zh).filter(([key]) => key.startsWith("regas."))) {
+    assert.doesNotMatch(value, /最高出价|出价上限/, key);
+  }
+  // Stop with no reference slot price: the explanation is the headline, not "–".
+  const question = { key: "minimum_unreachable", text: "Stop: at no slot price does the desk net the minimum.", options: [] };
+  assert.equal(stopHeadline({ computed: true, max_bid_quoted: undefined, question }), question.text);
+  assert.equal(stopHeadline({ computed: true, max_bid_quoted: "0.8147", question: null }), null);
+  assert.equal(stopHeadline({ computed: false, max_bid_quoted: undefined, question }), null);
+  const panel = read("../src/components/RegasAuctionPanel.tsx");
+  assert.ok(panel.includes("stopHeadline(answer) !== null"), "the stop explanation replaces the empty figure");
+  assert.ok(panel.includes("answer.break_even_slot_quoted"), "the break-even slot price is shown when given");
 });
