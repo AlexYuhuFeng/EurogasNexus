@@ -82,6 +82,10 @@ def compute_nowcast(input_: NowcastInput) -> NowcastOutput:
         missing.append("market is required.")
     if input_.base_demand_boe_d <= 0:
         missing.append("base_demand_boe_d must be positive.")
+    if input_.hdd < 0 or input_.cdd < 0:
+        # A degree day is max(0, base - T) or max(0, T - base): never negative. A negative
+        # value is a sign error upstream and would move demand the wrong way.
+        missing.append("hdd and cdd must be non-negative degree days.")
 
     hdd_adj = input_.hdd * input_.hdd_sensitivity_boe_per_deg
     cdd_adj = input_.cdd * input_.cdd_sensitivity_boe_per_deg
@@ -103,8 +107,10 @@ def compute_nowcast(input_: NowcastInput) -> NowcastOutput:
         hdd=input_.hdd,
         cdd=input_.cdd,
         assumptions=[
-            "HDD sensitivity: 150k boe/d per degree-day (configurable).",
-            "CDD sensitivity: 50k boe/d per degree-day (configurable).",
+            f"HDD sensitivity: {input_.hdd_sensitivity_boe_per_deg:g} boe/d per "
+            "degree-day (default 150000).",
+            f"CDD sensitivity: {input_.cdd_sensitivity_boe_per_deg:g} boe/d per "
+            "degree-day (default 50000).",
             "Linear adjustment model — real demand response is non-linear.",
         ],
         missing_inputs=missing,
