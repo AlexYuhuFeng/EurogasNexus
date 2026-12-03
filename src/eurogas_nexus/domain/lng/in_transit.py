@@ -369,7 +369,10 @@ def build_plan(
 
     demurrage_hours = 0.0
     demurrage_cost = None
-    if status == "on_time":
+    if status in ("on_time", "waiting"):
+        # Laytime runs from the ETA inside the window, or from the window's opening for a ship
+        # that arrived early (its wait before the window is its own, not the terminal's): in
+        # both cases the berth delay is what counts against laytime.
         demurrage_hours = max(0.0, cargo.berth_delay_hours - cargo.laytime_hours)
         if cargo.demurrage_per_day is not None:
             demurrage_cost = demurrage_hours / _HOURS_PER_DAY * cargo.demurrage_per_day
