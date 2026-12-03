@@ -3,8 +3,7 @@ inputs, snapshots, the read-only what-if, closing, the deadlines, the report in 
 the audit trail and book isolation.
 
 The store has no market prices (a test store): the hub prices are entered by hand, which is
-the manual path the case states in its answer. Dates are stated, except the auction window,
-which sits a month after today because the API reads the clock for the time left.
+the manual path the case states in its answer. Dates are stated, never taken from today.
 """
 
 from __future__ import annotations
@@ -40,14 +39,6 @@ from tests.support.clock import freeze_module_clock
 
 PUBLIC_TOKEN = "test-public-api-token"
 NOW = datetime(2026, 11, 28, 9, 0, tzinfo=UTC)
-#: The auction closes a month after the wall clock: the API reads the clock for the offer's time
-#: to expiry and the calendar, so a stated date would lapse as the calendar moves on.
-CLOSES = (datetime.now(UTC) + timedelta(days=30)).replace(hour=16, minute=0, second=0,
-                                                           microsecond=0)
-
-
-def _at(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _setup(tmp_path, monkeypatch):
@@ -104,12 +95,12 @@ def _body(**overrides):
         "terminal": {"terminal_id": "gate-terminal", "name": "Gate (Rotterdam)", "hub": "TTF"},
         "slot": {"first_day": "2027-01-10", "last_day": "2027-01-13", "quantity": "1000",
                  "unit": "GWh"},
-        "auction": {"format": "rising_rounds", "opens_at": _at(CLOSES - timedelta(hours=32)),
-                    "closes_at": _at(CLOSES), "time_zone": "Europe/Amsterdam",
+        "auction": {"format": "rising_rounds", "opens_at": "2026-12-01T08:00:00Z",
+                    "closes_at": "2026-12-02T16:00:00Z", "time_zone": "Europe/Amsterdam",
                     "quotation": "per_mwh", "level": "0.40"},
         "owner": {"counterparty_id": "owner-1", "name": "Cargo Owner One"},
         "offer": {"kind": "fixed", "price": "28.00", "price_unit": "EUR/MWh",
-                  "tolerance_pct": "5", "expires_at": _at(CLOSES + timedelta(hours=2))},
+                  "tolerance_pct": "5", "expires_at": "2026-12-02T18:00:00Z"},
         "costs": {
             "regas_fee": {"value": "450000", "link": "https://example.org/gate-tariff"},
             "losses": {"value": "1"},
@@ -285,9 +276,9 @@ def test_deadlines_reach_the_calendar_and_the_alerts(desk):
     case = _open(client, who["trader.a"])
     from eurogas_nexus.application.regas_auction import calendar_items, monitoring_candidates
 
-    closes = CLOSES
+    closes = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
     with Session(engine) as session:
-        items = calendar_items(session, now=closes - timedelta(days=4), days=60)
+        items = calendar_items(session, now=NOW, days=60)
         assert {item["kind"] for item in items} == {"regas_auction_close", "regas_offer_expiry"}
         assert monitoring_candidates(session, closes - timedelta(hours=3)) == []
         warning = monitoring_candidates(session, closes - timedelta(minutes=90))
