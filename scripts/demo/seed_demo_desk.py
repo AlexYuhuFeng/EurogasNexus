@@ -2901,9 +2901,12 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
     for message_id, asset, zone, technical, unavailable, kind, hours_ago, reason, days in (
         # A Norwegian-shelf field landing in Britain: an asked report about Norwegian outages
         # attributes it (``reports.sections.norwegian_basis``), as it would a real one.
-        ("demo-umm-1", "Haldor field, Norwegian shelf", "NBP", 70.0, 52.0, "unplanned", 75,
+        # Stated in GWh/d, as the operator publishes it: the one exact figure (no mcm/d beside
+        # it at an assumed calorific value). 563.16 of 758.1 GWh/d is the 52 of 70 the
+        # demo's other figures (the capped supply line) are built on.
+        ("demo-umm-1", "Haldor field, Norwegian shelf", "NBP", 758.1, 563.16, "unplanned", 75,
          "Compressor trip", 6),
-        ("demo-umm-2", "Kestrel export line", "TTF", 40.0, 9.0, "planned", 30,
+        ("demo-umm-2", "Kestrel export line", "TTF", 433.2, 97.47, "planned", 30,
          "Valve maintenance", 3),
     ):
         message_id = f"{message_id}{suffix}"
@@ -2917,7 +2920,7 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
             published_at_utc=published, event_status="active", unavailability_type=kind,
             event_start_utc=start, event_stop_utc=start + timedelta(days=days), asset_name=asset,
             asset_eic=f"DEMO-{message_id}", asset_type="production", balancing_zone=zone,
-            direction="entry", unit="mcm/d", technical_capacity=technical,
+            direction="entry", unit=DEMO_OUTAGE_UNIT, technical_capacity=technical,
             available_capacity=technical - unavailable, unavailable_capacity=unavailable,
             **_outage_daily(unavailable), reason=reason, market_participant="Field operator",
             remarks="Operator message.",
@@ -2926,15 +2929,19 @@ def _demo_outages(now: datetime, suffix: str = "") -> list:
     return rows
 
 
-def _outage_daily(unavailable_mcm_d: float) -> dict[str, float | None]:
+#: The unit the demo's outage messages are stated in.
+DEMO_OUTAGE_UNIT = "GWh/d"
+
+
+def _outage_daily(unavailable: float) -> dict[str, float | None]:
     """A demo message's daily figures as the product converts any message
-    (``remit_umm.daily_figure``): stated in mcm/d, it has no GWh/d figure, since the
-    product assumes no calorific value (acceptance 2026-12-03: the seed stored 52 mcm/d beside
-    563 GWh/d at its own 10.83, which the alert showed as if published)."""
+    (``remit_umm.daily_figure``): stated in GWh/d, it has no mcm/d figure, since the product
+    assumes no calorific value (acceptance 2026-12-03: the seed stored 52 mcm/d beside 563
+    GWh/d at its own 10.83, so the alert said 552-563 GWh/d and the drawer 51-52 mcm/d)."""
 
     from eurogas_nexus.domain.observations.remit_umm import daily_figure
 
-    figure = daily_figure("mcm/d", unavailable_mcm_d)
+    figure = daily_figure(DEMO_OUTAGE_UNIT, unavailable)
     return {"unavailable_mcm_d": figure.mcm_d, "unavailable_gwh_d": figure.gwh_d}
 
 
@@ -2965,7 +2972,7 @@ def _roll_outages(session, now: datetime) -> int:
     When every demo outage has ended (a paused server), the pair is published again from now.
     While the unplanned one runs, a new version of its message is published whenever the
     newest is older than :data:`DEMO_OUTAGE_REVISION`: the same event, its size nudged by one
-    mcm/d either way, as an operator's revision would. Only ``DEMO`` messages are touched.
+    GWh/d (10) either way, as an operator's revision would. Only ``DEMO`` messages are touched.
     """
 
     newest_stop = _newest(
@@ -2995,7 +3002,7 @@ def _roll_outages(session, now: datetime) -> int:
         .filter(RemitUmmRecord.message_id == latest.message_id)
         .scalar()
     ) + 1
-    unavailable = latest.unavailable_capacity + (1.0 if version % 2 else -1.0)
+    unavailable = latest.unavailable_capacity + (10.0 if version % 2 else -10.0)
     session.add(RemitUmmRecord(
         record_id=f"{latest.message_id}:{version}", message_id=latest.message_id,
         version=version, published_at_utc=now, event_status="active",

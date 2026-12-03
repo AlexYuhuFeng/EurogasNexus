@@ -270,8 +270,9 @@ def test_today_appends_the_row_without_moving_the_others(desk):
 def test_an_outage_at_the_source_caps_the_supply_line_and_names_the_message(desk):
     _, hubs = _day(desk, _caller("demo.trader"))
     haldor = _refs(hubs["NBP"])["contract:demo-haldor-24"]
-    # The demo Haldor field: 52 of 70 mcm/d out all day. 2,400 MWh/d x (1 - 52/70) is what
-    # the field can deliver; the 21,120 nominated is above it, so the line is capped.
+    # The demo Haldor field: 563.16 of 758.1 GWh/d (52/70) out all day. 2,400 MWh/d x
+    # (1 - 52/70) is what the field can deliver; the 2,112 nominated is above it, so the line
+    # is capped.
     assert haldor["quantity"]["mwh"] == pytest.approx(2_400 * (1 - 52 / 70), abs=0.1)
     (outage,) = haldor["adjustments"]
     assert outage["kind"] == "outage" and outage["source"] == "REMIT"

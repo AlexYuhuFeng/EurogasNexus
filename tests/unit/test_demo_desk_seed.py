@@ -966,18 +966,20 @@ def test_the_eu_storage_total_is_the_sum_of_its_parts(session):
     assert eu.fill_pct < max(row.fill_pct for row in newest.values()) + 10
 
 
-def test_a_demo_outage_stated_in_mcm_carries_no_invented_energy_figure():
+def test_a_demo_outage_carries_one_exact_figure_in_the_unit_it_is_stated_in():
     # Acceptance 2026-12-03, finding 5d: the Haldor message read 552 GWh/d in the alert and
-    # 51-52 mcm/d in the drawer. The operator states mcm/d, which is exact; the GWh/d came
-    # from the seed's own calorific value. The product converts no message across volume
-    # and energy (``remit_umm.daily_figure``), so the seed does not either.
+    # 51-52 mcm/d in the drawer: the seed stored mcm/d beside a GWh/d at its own calorific
+    # value. The product converts no message across volume and energy
+    # (``remit_umm.daily_figure``); the demo message is stated in GWh/d, the one figure.
     seed = _load()
     rows = seed._demo_outages(datetime(2026, 12, 3, 9, tzinfo=UTC))
     assert rows
     for row in rows:
-        assert row.unit == "mcm/d"
-        assert row.unavailable_mcm_d == row.unavailable_capacity
-        assert row.unavailable_gwh_d is None
+        assert row.unit == "GWh/d"
+        assert row.unavailable_gwh_d == row.unavailable_capacity
+        assert row.unavailable_mcm_d is None
+    haldor = next(row for row in rows if row.message_id == "demo-umm-1")
+    assert haldor.unavailable_capacity / haldor.technical_capacity == pytest.approx(52 / 70)
 
 
 def test_the_demo_regas_case_is_live_priced_and_marked_simulated(tmp_path, monkeypatch):

@@ -1,10 +1,10 @@
 """SCHED-1 on the demo desk and on imported files: the reconciliation read, Today, the alerts.
 
-The demo desk's bilateral sale to Aldermoor (UK book, NBP, 6,000 MWh a day) is nominated in
+The demo desk's bilateral sale to Aldermoor (UK book, NBP, 600 MWh a day) is nominated in
 full every gas day. On an R1 gas day (11 and 12 of each month, ``demo_market.r1_planted``)
-Aldermoor nominated 4,800 MWh and the demo TSO confirmed the lesser: 6,000 - 4,800 = 1,200 MWh
-cut, the UK book long 1,200 MWh, at the demo long discount of 1.20 GBP/MWh an indicative
-1,440 GBP. On any other gas day the reconciliation is quiet.
+Aldermoor nominated 480 MWh and the demo TSO confirmed the lesser: 600 - 480 = 120 MWh
+cut, the UK book long 120 MWh, at the demo long discount of 1.20 GBP/MWh an indicative
+144 GBP. On any other gas day the reconciliation is quiet.
 """
 
 from __future__ import annotations
@@ -82,24 +82,24 @@ def test_r1_day_shows_the_lesser_rule_with_its_arithmetic(tmp_path, monkeypatch)
         payload = reconciliation(session, _caller(), R1_DAY, now=_at(R1_DAY, 10))
     (group,) = payload["groups"]
     assert (group["hub"], group["counterparty"]) == ("NBP", "Aldermoor Energy plc")
-    assert group["traded"]["mwh"] == -6_000 and group["nominated"]["mwh"] == -6_000
-    assert group["tso"]["mwh"] == -4_800 and group["shipper_codes"] == ["DEMO-ALD-01"]
+    assert group["traded"]["mwh"] == -600 and group["nominated"]["mwh"] == -600
+    assert group["tso"]["mwh"] == -480 and group["shipper_codes"] == ["DEMO-ALD-01"]
     assert group["traded"]["unit"] == "th/d"  # NBP in the desk's unit
     (item,) = payload["breaks"]
-    assert item["kind"] == "lesser_rule_cut" and item["mwh_at_risk"] == 1_200
-    assert "6,000 − 4,800 = 1,200 MWh cut" in item["explanation"]
-    assert "Aldermoor Energy plc nominated 4,800 MWh" in item["explanation"]
+    assert item["kind"] == "lesser_rule_cut" and item["mwh_at_risk"] == 120
+    assert "600 − 480 = 120 MWh cut" in item["explanation"]
+    assert "Aldermoor Energy plc nominated 480 MWh" in item["explanation"]
     assert item["cutoff"]["key"] == "last_renomination"
     assert item["cutoff"]["at_utc"] == "2026-12-12T02:00:00+00:00"
     assert item["urgency"] == "open" and item["minutes_left"] == 16 * 60
-    # Long 1,200 MWh at the demo UK book's long discount (1.20 GBP/MWh): 1,440 GBP, indicative.
-    assert item["cash_out"]["value"] == 1_440 and item["cash_out"]["currency"] == "GBP"
+    # Long 120 MWh at the demo UK book's long discount (1.20 GBP/MWh): 144 GBP, indicative.
+    assert item["cash_out"]["value"] == 144 and item["cash_out"]["currency"] == "GBP"
     assert item["cash_out"]["basis"] == "indicative"
     assert "no published imbalance price" in item["cash_out"]["note"]
-    assert item["quantity"]["kwh_h"] == 50_000
+    assert item["quantity"]["kwh_h"] == 5_000
     assert payload["execution"].startswith("none")
     (row,) = csv_rows(payload)
-    assert row["kind"] == "lesser_rule_cut" and row["cash_out_value"] == 1_440
+    assert row["kind"] == "lesser_rule_cut" and row["cash_out_value"] == 144
 
 
 def test_a_quiet_day_has_no_break(tmp_path, monkeypatch):
@@ -178,21 +178,21 @@ def test_alerts_dedupe_cool_down_worsen_and_withdraw(tmp_path, monkeypatch):
         rows = _outbox(session)
         assert len(rows) == 1 and rows[0].category == "nomination"
         assert rows[0].severity == "warning"
-        assert "1,200 MWh at risk" in rows[0].title
+        assert "120 MWh at risk" in rows[0].title
         assert rows[0].body.endswith("For: Operations. If not acted on: Trader.")
-        assert "Indicative cash-out 1,440 GBP" in rows[0].body
+        assert "Indicative cash-out 144 GBP" in rows[0].body
         alert = session.query(MonitoringAlertRecord).filter(
             MonitoringAlertRecord.category == ALERT_CATEGORY).one()
         assert alert.evidence_snapshot["book_ids"] == ["demo-uk-nbp"]
-        # Worse within the cooldown: Aldermoor renominated 3,600, the TSO confirmed 3,600.
-        _record(session, R1_DAY, "renominated", 6_000.0, _at(R1_DAY, 23, 36))
-        _record(session, R1_DAY, "confirmed", 3_600.0, _at(R1_DAY, 23, 37), other=3_600.0)
+        # Worse within the cooldown: Aldermoor renominated 360, the TSO confirmed 360.
+        _record(session, R1_DAY, "renominated", 600.0, _at(R1_DAY, 23, 36))
+        _record(session, R1_DAY, "confirmed", 360.0, _at(R1_DAY, 23, 37), other=360.0)
         worse = queue_break_alerts(session, now=_at(R1_DAY, 23, 40))
         assert worse["notified"] == 1
-        assert "2,400 MWh at risk" in _outbox(session)[-1].title
-        # Both renominate 6,000 and the TSO matches it: the alert is withdrawn and said so.
-        _record(session, R1_DAY, "renominated", 6_000.0, _at(R1_DAY, 23, 45))
-        _record(session, R1_DAY, "confirmed", 6_000.0, _at(R1_DAY, 23, 50), other=6_000.0)
+        assert "240 MWh at risk" in _outbox(session)[-1].title
+        # Both renominate 600 and the TSO matches it: the alert is withdrawn and said so.
+        _record(session, R1_DAY, "renominated", 600.0, _at(R1_DAY, 23, 45))
+        _record(session, R1_DAY, "confirmed", 600.0, _at(R1_DAY, 23, 50), other=600.0)
         gone = queue_break_alerts(session, now=_at(R1_DAY, 23, 55))
         assert gone["withdrawn"] == 1 and gone["raised"] == 0
         session.refresh(alert)
@@ -226,7 +226,7 @@ def test_imported_matching_fields_explain_counterparty_and_code_breaks(tmp_path,
     header = ("gas_day,line_ref,hub,step,status,recorded_at,quantity_mwh,book_id,counterparty,"
               "direction,shipper_code,counterparty_shipper_code,counterparty_quantity_mwh\n")
     text = header + (
-        f"{day},trade:demo-etrm-ald-1,NBP,renomination,renominated,2026-12-02T10:00:00Z,6000,"
+        f"{day},trade:demo-etrm-ald-1,NBP,renomination,renominated,2026-12-02T10:00:00Z,600,"
         "demo-uk-nbp,Aldermoor Trading GmbH,out,DEMO-EGN-01,DEMO-ALD-01,\n"
     )
     with Session(engine) as session:
