@@ -128,16 +128,20 @@ def delivery_performance(terms: DeliveryTerms, days: Iterable[DeliveryDay]) -> d
 def daily_series(terms: DeliveryTerms, days: Iterable[DeliveryDay]) -> list[dict[str, object]]:
     rows = []
     for day in sorted(days, key=lambda item: item.gas_day):
-        deviation = (
+        # Classified on the exact deviation, as ``delivery_performance`` counts short and long
+        # days; the 0.1 MWh rounding is for display only (a 10.04 MWh shortfall against a
+        # 10 MWh band is short in both, not "short" in the summary and inside on the day).
+        exact = (
             None
             if day.nominated_mwh is None or day.allocated_mwh is None
-            else round(day.allocated_mwh - day.nominated_mwh, 1)
+            else day.allocated_mwh - day.nominated_mwh
         )
+        deviation = None if exact is None else round(exact, 1)
         band = abs(day.nominated_mwh or 0.0) * terms.nomination_tolerance_pct / 100
         outside = None
-        if deviation is not None and deviation < -band - 1e-9:
+        if exact is not None and exact < -band - 1e-9:
             outside = "short"
-        elif deviation is not None and deviation > band + 1e-9:
+        elif exact is not None and exact > band + 1e-9:
             outside = "long"
         rows.append(
             {
