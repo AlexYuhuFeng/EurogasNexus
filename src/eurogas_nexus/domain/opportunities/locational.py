@@ -308,6 +308,18 @@ class _Route:
         gross = sell_eur - buy_eur
         if gross <= 0:
             return None
+        # The same pair at the one price every screen reads (the mids, at the same FX): the
+        # figure Today and Research > Spreads show for it (``spreads_board.locational_spread``),
+        # stated beside the executable gross (sell at the bid, buy at the offer) this record
+        # nets, so the three screens can be read against each other.
+        mid_spread = None
+        sell_mid, buy_mid = self.s.price(sell_hub, period, "mid"), self.s.price(
+            buy_hub, period, "mid")
+        if sell_mid.held and buy_mid.held:
+            sell_mid_eur, _ = self._eur(sell_mid, period)
+            buy_mid_eur, _ = self._eur(buy_mid, period)
+            if sell_mid_eur is not None and buy_mid_eur is not None:
+                mid_spread = (sell_mid_eur - buy_mid_eur).quantize(Q)
 
         def price_leg(item, hub, side, contribution, fx):
             return Leg(
@@ -549,6 +561,13 @@ class _Route:
                 "value": f"EUR {grouped(value)}",
                 # The priced route for the map: ordered point ids, comma-separated.
                 "route_points": ",".join(route_points),
+                # Gross as executable (sell at the bid, buy at the offer) and at the mids, each
+                # sell hub minus buy hub in EUR/MWh: the mid is the spread the other screens
+                # show for this pair (with the opposite sign when they quote buy minus sell).
+                "gross_executable": f"{signed(gross, 3)} EUR/MWh",
+                "gross_mid": "" if mid_spread is None else f"{signed(mid_spread, 3)} EUR/MWh",
+                "spread_sign": f"{sell_hub} minus {buy_hub}",
+                "price_basis": "executable (sell at bid, buy at offer)",
             },
             headline=Measure(net, UNIT),
             volume=Measure(volume, "MWh"),

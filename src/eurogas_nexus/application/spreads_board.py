@@ -54,6 +54,85 @@ def spread_direction(gross: float, hub: str, reference: str) -> tuple[str, str]:
 
     return (reference, hub) if gross >= 0 else (hub, reference)
 
+
+#: What a locational spread's legs are priced at (``locational_spread``): the one price every
+#: screen reads for the hub and month now (``price_resolver``), or the settlement closes of a
+#: day when no price book is given (a board for a past day).
+PRICE_BASIS_ONE_PRICE = "one_price"
+PRICE_BASIS_CLOSE = "close"
+
+
+def locational_spread(
+    hub: str,
+    reference: str,
+    delivery: Delivery,
+    *,
+    legs: Mapping[str, Mapping[str, Any]],
+    to_eur,
+    route_cost,
+    prices=None,
+) -> dict[str, Any]:
+    """The one locational spread service: ``hub`` minus ``reference`` for a delivery period.
+
+    Desk > Today ("My market"), Research > Spreads and the opportunity scan's mid all read this
+    definition, so one pair, tenor and instant has one gross, one direction, one cost and one
+    net (finding 1, acceptance 2026-12-03):
+
+    * each leg is the one price for the hub and delivery window (``prices``, a
+      ``price_resolver.PriceBook``: a live tick when one is current, else the newest
+      settlement), else the close in ``legs`` (``{"value", "unit"}`` per hub, the close of
+      ``legs[hub]["day"]``);
+    * ``to_eur(hub, value, unit)`` puts each leg in EUR/MWh at the FX for the delivery period
+      (forward by interest parity for a month), the caller's one conversion;
+    * the sign is ``hub`` minus ``reference`` (``sign``); gas moves from the cheaper hub to the
+      dearer one (``spread_direction``) and the spread earns its absolute value less the
+      marginal route cost ``route_cost(start, end, gas_price)`` (EUR/MWh or ``None``), so a
+      negative spread and a positive net are one statement: "NBP is 3.09 under TTF; NBP → TTF
+      earns 0.84 after 2.25 transport".
+
+    Returns ``{"gross", "sign", "direction", "from", "to", "cost", "net", "verdict",
+    "price_basis", "legs"}``; ``gross`` is ``None`` with ``reason`` when a leg is not held or
+    not convertible.
+    """
+
+    basis = PRICE_BASIS_ONE_PRICE if prices is not None else PRICE_BASIS_CLOSE
+    priced: dict[str, dict[str, Any]] = {}
+    for name in (hub, reference):
+        leg = dict(legs.get(name) or {})
+        if prices is not None:
+            found = prices.resolve(name, delivery.first, delivery.last + timedelta(days=1))
+            if found is not None:
+                leg = {**leg, "value": found.value, "unit": found.unit,
+                       "kind": found.kind, "as_of_utc": None if found.as_of_utc is None
+                       else found.as_of_utc.isoformat(), "simulated": found.simulated,
+                       "source_system": found.source_system}
+            else:
+                basis = PRICE_BASIS_CLOSE
+        if leg.get("value") is None:
+            return {"gross": None, "reason": f"no {name} price held", "price_basis": basis,
+                    "sign": f"{hub} minus {reference}"}
+        eur = to_eur(name, float(leg["value"]), str(leg["unit"]))
+        if eur is None:
+            return {"gross": None, "reason": f"{name} in {leg['unit']} not convertible to EUR",
+                    "price_basis": basis, "sign": f"{hub} minus {reference}"}
+        priced[name] = {**leg, "eur": eur}
+    gross = priced[hub]["eur"] - priced[reference]["eur"]
+    start, end = spread_direction(gross, hub, reference)
+    cost = route_cost(start, end, priced[start]["eur"])
+    net = None if cost is None else abs(gross) - cost
+    return {
+        "gross": gross,
+        "sign": f"{hub} minus {reference}",
+        "direction": f"{start} → {end}",
+        "from": start,
+        "to": end,
+        "cost": cost,
+        "net": net,
+        "verdict": None if net is None else ("in_the_money" if net > 0 else "out_of_the_money"),
+        "price_basis": basis,
+        "legs": priced,
+    }
+
 def _daily(holdings: Holdings, hub: str, tenor: str) -> dict[date, dict[str, Any]]:
     """One close per trade date for a hub and tenor: a real series beats a simulated one."""
 
@@ -233,17 +312,49 @@ def _pair(
     if a is None or b is None:
         out.update(_why("no_fx_delivery", "FX for the delivery period not held"))
         return out
-    gross = a - b
-    start_hub, end_hub = spread_direction(gross, hub, reference)
-    # Fuel gas is valued at the gas at the route's start (the cheaper hub).
-    choice, marginal = _route(holdings, start_hub, end_hub, delivery,
-                              gas_price=a if start_hub == hub else b)
+    close_gross = a - b
+    routes: dict[tuple[str, str], tuple[Any, Any]] = {}
+
+    def to_eur(_name: str, value: float, unit: str) -> float | None:
+        # The FX of the close day for the delivery period, as the closes and Today read it.
+        try:
+            conv = conversion(unit, UNIT, holdings=holdings.fx, as_of=last_day,
+                              delivery=delivery if code == "MA" else None)
+        except NormalisationError:
+            return None
+        return value * conv.factor
+
+    def route_cost(start: str, end: str, gas_price: float) -> float | None:
+        # Fuel gas is valued at the gas at the route's start (the cheaper hub).
+        choice, marginal = _route(holdings, start, end, delivery, gas_price=gas_price)
+        routes[(start, end)] = (choice, marginal)
+        capacity = _route_cost_eur(holdings, choice.chosen, delivery)
+        return None if capacity is None else capacity + marginal.holder
+
+    # The one spread service: the legs at the one price for the month now (a live tick when
+    # current), the closes for a past day or the day-ahead (its contract is a new one daily).
+    spread = locational_spread(
+        hub, reference, delivery,
+        legs={hub: {"value": float(last["price"]), "unit": str(last["unit"])},
+              reference: {"value": float(last_ref["price"]), "unit": str(last_ref["unit"])}},
+        to_eur=to_eur, route_cost=route_cost,
+        prices=prices if code == "MA" else None,
+    )
+    if spread["gross"] is None:
+        out.update(_why("no_fx_delivery", "FX for the delivery period not held"))
+        return out
+    a, b = spread["legs"][hub]["eur"], spread["legs"][reference]["eur"]
+    gross = spread["gross"]
+    start_hub, end_hub = spread["from"], spread["to"]
+    choice, marginal = routes[(start_hub, end_hub)]
     route = choice.chosen
-    capacity = _route_cost_eur(holdings, route, delivery)
-    cost = None if capacity is None else capacity + marginal.holder
+    cost = spread["cost"]
     values = [value for _day, value in series]
-    native_a, unit_a = _native(hub, last)
-    native_b, unit_b = _native(reference, last_ref)
+    # Each leg in the hub's own quotation (NBP in p/th), at the price the spread used.
+    native_a, unit_a = _native(hub, {"price": spread["legs"][hub]["value"],
+                                     "unit": spread["legs"][hub]["unit"]})
+    native_b, unit_b = _native(reference, {"price": spread["legs"][reference]["value"],
+                                           "unit": spread["legs"][reference]["unit"]})
     classes = [_klass(last), _klass(last_ref)]
     if fx_a is not None:
         classes.append(fx_a.input_class)
@@ -265,9 +376,16 @@ def _pair(
                  **_leg_price(prices, reference, code, delivery)},
             ],
             "gross": gross,
-            "direction": f"{start_hub} → {end_hub}",
+            # Hub minus reference; the legs' prices (``price_basis``: the one price now, or
+            # the closes of ``close_day``); the spread at the closes stays beside it, the one
+            # its range and percentile compare with.
+            "sign": spread["sign"],
+            "price_basis": spread["price_basis"],
+            "close_gross": close_gross,
+            "direction": spread["direction"],
             "cost": cost,
-            "net": None if cost is None else abs(gross) - cost,
+            "net": spread["net"],
+            "verdict": spread["verdict"],
             "route": {
                 "hubs": list(route.hubs),
                 "through": list(route.hubs[1:-1]),
