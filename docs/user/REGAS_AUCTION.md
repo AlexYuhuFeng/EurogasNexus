@@ -1,18 +1,21 @@
-# Regas auctions: "bid at most X for this slot", under the slot's contract
+# Regas auctions: reference slot prices, under the slot's contract
 
 Desk → Cargoes → **Regas auctions** (`?workspace=market&task=auctions`). The second view of the one
 LNG workspace, behind the switch at the top of Cargoes ("Cargoes in transit | Regas auctions").
 
-When a terminal auctions a regasification slot, the desk works out the most the slot is worth and
-bids up to it. What "worth" means depends on the **contract** the slot is used under:
+When a terminal auctions a regasification slot, the screen works out two reference slot prices
+for the trader's own decision, never an instruction: the **price at target margin** (the slot price
+that leaves the desk its target margin) and the **break-even slot price** (the slot price at which
+the desk nets zero). What the slot is worth depends on the **contract** it is used under:
 
 - **Principal**: the desk buys the cargo (delivered at the terminal, DES, under the cargo owner's
   price terms), pays the slot and every cost of getting the gas to the hub, sells the gas at the
-  hub and keeps what is left. The bid limit is the desk's own net, after the margin it keeps.
+  hub and keeps what is left. The reference is the desk's own net, after its target margin.
 - **Agency**: the desk books the slot and sends out the gas **for** the cargo owner, who keeps the
   gas and its price. The desk is paid a fee (fixed, a share of the owner's profit, or both, with a
-  floor or a cap) and may carry some costs itself. The bid limit is usually the owner's: the least
-  the owner must net per MWh, which the owner tells the desk.
+  floor or a cap) and may carry some costs itself. The contract usually sets a **slot price limit
+  under the contract**, measured against the owner: the least the owner must net per MWh, which the
+  owner tells the desk (a contractual term).
 
 Every contract can be different, so the screen does not know "principal" or "agency" as kinds: a
 case reads its contract as **data** (which costs exist, who bears each, how each is measured,
@@ -33,7 +36,8 @@ hedged by the tool.
 - **Bearer**: who carries a cost line: the desk, the cargo owner, or both in a stated share.
 - **Pass-through**: a cost the desk pays and recharges to the owner at cost (it nets to zero for
   the desk; the owner bears it).
-- **Measured against**: whose net the bid limit protects: the desk's, or the owner's.
+- **Measured against**: whose minimum the reference slot price keeps: the desk's (its target
+  margin), or the owner's (the slot price limit under the contract).
 - **Remuneration**: what the owner pays the desk under an agency contract.
 - **Residual exposure**: what still moves the desk's own account once the contract has said who
   bears what (the hub price for a principal; the profit share, a cost the desk bears, for an
@@ -53,17 +57,19 @@ On the case, the **Contract** section shows:
 
 - the contract's name and kind, and "carried over from the first version" for an older case;
 - **the question the contract leaves open**, when it does not say what the bid is measured
-  against: "Is the limit the desk's own net, or the cargo owner's net proceeds?" with the two
-  answers as buttons. Until it is answered there is no bid level, never a guess;
+  against: "Is the reference the desk's own net, or the cargo owner's net proceeds?" with the two
+  answers as buttons. Until it is answered there is no reference slot price, never a guess. A
+  template chosen with only part of its bid limit section (a minimum, say) keeps the template's
+  other fields, what it is measured against included;
 - **figures the contract sets** that are not held yet (a fee, a share, a floor, the owner's
   minimum, a demurrage rate): each can be entered, and is then marked with who entered it and
   when. A cost the terminal operator or another body **publishes** is entered on its cost line
   instead; until then the line says "not held: published by the terminal operator" (or the port
   authority, the transmission system operator, the grid operator), never zero;
-- **who nets what**: at the maximum bid, at the auction's current level (and before the slot when
+- **who nets what**: at the reference slot price, at the auction's current level (and before the slot when
   neither exists): the slot price, the desk's total and per MWh, the owner's total and per MWh,
   and for an agency contract the desk's remuneration;
-- **what a day late or early does**: to the bid limit, to the desk and to the owner. The send-out
+- **what a day late or early does**: to the reference slot price, to the desk and to the owner. The send-out
   moves with the ship; where that takes send-out days past the slot's last day (or before its
   first), each row says how many, and a case entered as late or early says so in words: the
   figures assume the terminal agrees to send out on those days under the slot;
@@ -77,30 +83,36 @@ On the case, the **Contract** section shows:
 
 Every cost line on the case also shows **Borne by** (the desk, the cargo owner, shared).
 
-### How the maximum bid is found
+### How the reference slot prices are found
 
 The contract splits every amount between the two parties. For any slot price B:
 
     desk + owner = hub revenue − every cost − B        (the cargo price and the desk's fee
                                                         move money between them; they cancel)
 
-The bid limit is the B at which the measured party nets exactly its minimum:
+The reference slot price is the B at which the measured party nets exactly its minimum (the
+price at target margin for the desk, the slot price limit under the contract for the owner):
 
 - measured against the **desk**: the desk's net after the slot = its minimum (a margin per MWh
   sent out, or a total);
 - measured against the **owner**: the owner's net proceeds after the slot and the desk's fee =
   the owner's minimum (per MWh unloaded, per MWh sent out, or a total).
 
-A profit share, a floor or a cap makes the party's account a broken line in B; the limit is solved
+A profit share, a floor or a cap makes the party's account a broken line in B; the price is solved
 exactly on each straight piece (no search, no rounding). Where the account is flat at the minimum
-(a 100 % share, say), the limit is the highest slot price at which the party still nets it. Two
+(a 100 % share, say), it is the highest slot price at which the party still nets it. Two
 cases give no number, and the answer says which:
 
 - the measured party keeps its minimum **whatever the slot costs** (for example the owner pays the
-  slot and the limit is the desk's fixed fee): "The slot price sets no limit", with a request to
-  check who pays the slot and what the limit is measured against;
+  slot and the desk's fixed fee is measured): "No slot price limit under the contract", with a
+  request to check who pays the slot and what the price is measured against;
 - the measured party reaches its minimum **at no slot price** (the desk's fee is below the desk's
-  minimum, say): **Stop**, with the minimum that cannot be reached.
+  minimum, say): **Stop**, with the minimum that cannot be reached; that explanation is the
+  headline where the figure would be.
+
+The **break-even slot price** is the B at which the desk nets zero (its target margin left out),
+solved the same way. It is absent where the slot price does not move the desk's net (the owner
+pays the slot), never invented.
 
 ### Worked examples, one per template
 
@@ -121,11 +133,12 @@ least 0.25 EUR/MWh sent out. Demurrage, 40,000 a day, applies only when the ship
 
     desk before the slot = 30,600,000 − 306,000 − 450,000 − 495,000 − 120,000 − 49,500
                            − 92,054.79 (28,000,000 x 4 % x 30/365) − 28,000,000  = 1,087,445.21
-    maximum bid          = 1,087,445.21 − 0.25 x 990,000                         =   839,945.21
-                         = 0.8399 EUR/MWh unloaded
+    price at target margin = 1,087,445.21 − 0.25 x 990,000                       =   839,945.21
+                           = 0.8399 EUR/MWh unloaded
+    break-even slot price  = 1,087,445.21 (the desk nets zero)  = 1.0874 EUR/MWh unloaded
 
-At that bid the desk nets its 247,500 minimum and the owner receives 28,000,000 for the cargo.
-One day late moves the bid limit by +297,000 (the days slide onto higher prices) − 3,068.49 (one
+At that price the desk nets its 247,500 minimum and the owner receives 28,000,000 for the cargo.
+One day late moves the price at target margin by +297,000 (the days slide onto higher prices) − 3,068.49 (one
 more day of money) − 40,000 (demurrage) = +253,931.51; one day early by −346,500 + 3,068.49.
 
 **Agency, fixed fee** (`regas_contract_agency_fixed_fee.toml`). The owner keeps the gas, carries
@@ -136,9 +149,10 @@ the owner must net 29.00 EUR/MWh unloaded.
     owner before the slot and the fee = 30,600,000 − 306,000 − 450,000 − 495,000 − 120,000
                                         − 49,500                                 = 29,179,500
     desk fee                          = 0.12 x 990,000                           =    118,800
-    maximum bid                       = 29,179,500 − 118,800 − 29,000,000         =     60,700
+    slot price limit under the contract = 29,179,500 − 118,800 − 29,000,000       =     60,700
                                       = 0.0607 EUR/MWh unloaded
     desk                              = 118,800 − 29,700 balancing = 89,100 at any slot price
+                                        (so no break-even slot price is given)
 
 The desk's residual exposure is the balancing charge; the hub price and the slot are the owner's.
 
@@ -229,18 +243,23 @@ the desk's, free; the answer says so (`desk_does_not_buy`). Nothing is booked.
 - **The list** of auction cases, open first, each with its countdown to the auction close.
 - **The answer**, recomputed whenever a price, FX rate, mark or limit changes (the session's live
   stream) and on every read:
-  - **Bid at most**: the maximum bid in the auction's own quotation (per MWh of slot energy, or
-    one total per slot) and as a total, with the range within the cargo's volume tolerance;
+  - **Price at target margin** (or **Slot price limit under the contract** when the contract
+    measures the owner's minimum): in the auction's own quotation (per MWh of slot energy, or one
+    total per slot) and as a total, with the range within the cargo's volume tolerance. A
+    reference for the trader's decision, not an instruction; at **Stop** with no such price the
+    stop explanation is shown in its place;
+  - **Break-even slot price**: the slot price at which the desk nets zero, when the slot price
+    moves the desk's net;
   - **Auction level**: the level the trader enters as the auction moves (who and when is kept;
     every change is in the level history and the audit trail);
-  - **Headroom** = maximum bid − level, and its state: **Room to bid** (green), **At the limit**
-    (amber: headroom within 2 % of the maximum bid), **Stop** (red: the level is above the
-    maximum bid, or nothing is left to bid);
-  - **Break-even hub price**: the average hub price over the send-out days at which the maximum
-    bid equals the level. When the cargo is priced on the same hub, the price hardly moves the
+  - **Headroom** = price at target margin − level, and its state: **Room to bid** (green),
+    **At target margin** (amber: headroom within 2 % of the price at target margin), **Stop**
+    (red: the level is above the price at target margin, or nothing is left);
+  - **Break-even hub price**: the average hub price over the send-out days at which the price at
+    target margin equals the level. When the cargo is priced on the same hub, the price hardly moves the
     answer and the screen says so instead of quoting a meaningless price.
-- **From hub revenue to the maximum bid**: the waterfall as a table.
-- **What moves it**: change in the maximum bid for 1 unit up in each hub price used (1 p/th at
+- **From hub revenue to the reference slot price**: the waterfall as a table.
+- **What moves it**: change in the price at target margin for 1 unit up in each hub price used (1 p/th at
   NBP, 1 EUR/MWh on the continent), the ship one day late, losses one percentage point higher, and
   +1 % in the FX rate when the cargo is in another currency.
 - **Price exposure**: per hub and month, the long from revenue, the short from the cargo formula,
@@ -257,7 +276,8 @@ the desk's, free; the answer says so (`desk_does_not_buy`). Nothing is booked.
   its source and time; the defaults the answer stands on.
 - **Snapshots**: "Save snapshot" keeps the answer a trader acted on (inputs, each price with its
   time and source, the result, and the valuation snapshot it was read through), so after the
-  window the desk and the remote risk function see what the limit was at each point and why.
+  window the desk and the remote risk function see what the reference prices were at each point
+  and why.
 - **Close the case**: won, lost or lapsed, with a note. A won case records what the slot and its
   hedges would become in the position (the regas slot, the hedge legs, the cargo purchase); it is
   not booked: booking is a later step a person confirms.
@@ -271,9 +291,10 @@ the desk's, free; the answer says so (`desk_does_not_buy`). Nothing is booked.
     cargo                     = E x the cargo price (fixed, or slope x index + constant), in the hub's currency
     cost lines                = regas fee + berthing + storage + entry x sent out + hedging
                                 + financing + margin x sent out + late-ship buffer + other
-    maximum bid (total)       = revenue - cost lines - cargo
-    maximum bid (quoted)      = total / E (per MWh), or the total (per slot)
-    headroom                  = quoted maximum bid - auction level
+    price at target margin (total)  = revenue - cost lines - cargo
+    price at target margin (quoted) = total / E (per MWh), or the total (per slot)
+    break-even slot price     = the same with the desk margin line added back (zero margin)
+    headroom                  = quoted price at target margin - auction level
 
 The day's hub price is the one price the whole product uses for that day: the contract that covers
 it (day-ahead, balance of month, the month). Revenue is valued at that price; crossing the
@@ -300,9 +321,11 @@ The cargo owner offers a fixed 28.00 EUR/MWh. The auction stands at 0.60 EUR/MWh
 | Desk margin (990,000 x 0.25) | −247,500.00 | −0.2475 |
 | Late-ship buffer | −50,000.00 | −0.0500 |
 | Cargo under the offer (1,000,000 x 28.00) | −28,000,000.00 | −28.0000 |
-| **Maximum bid for the slot** | **814,695.21** | **0.8147** |
+| **Price at target margin** | **814,695.21** | **0.8147** |
 
-Headroom 0.8147 − 0.60 = 0.2147 EUR/MWh: **Room to bid**. At 0.80 it reads **At the limit**
+Break-even slot price: 814,695.21 + 247,500 (the margin line) = 1,062,195.21 EUR, 1.0622 EUR/MWh.
+
+Headroom 0.8147 − 0.60 = 0.2147 EUR/MWh: **Room to bid**. At 0.80 it reads **At target margin**
 (0.0147 is within 2 % of 0.8147); at 0.82 it reads **Stop**.
 
 What moves it: TTF up 1 EUR/MWh +990,000 EUR (+0.99/MWh); one day late +293,931.51 EUR (the days
@@ -313,7 +336,7 @@ The same slot with a **formula** cargo, 1.0 x TTF (average of the send-out days)
 is 30.60, the cargo 28.10 EUR/MWh. The formula is short 1,000,000 MWh of TTF in January while the
 revenue is long 990,000 MWh: the formula covers 990,000 MWh and the residual is a 10,000 MWh short
 (the energy lost to fuel is paid for but not sold). The hedge is to **buy** 10,000 MWh Jan-27, and
-a 1 EUR/MWh TTF move changes the maximum bid by only −13,288 EUR, so no break-even price is quoted.
+a 1 EUR/MWh TTF move changes the price at target margin by only −13,288 EUR, so no break-even price is quoted.
 
 These figures are the hand-worked examples in `tests/unit/test_regas_auction.py`.
 
@@ -338,7 +361,7 @@ These figures are the hand-worked examples in `tests/unit/test_regas_auction.py`
   refused. A price saved before units were stated stays per MWh, so a saved case gives the same
   answer.
 - **Simulated prices** (the demo desk) give an answer labelled "Illustration, not a bid level"
-  with the `sim` mark beside the figure; it never reads Room, At the limit or Stop.
+  with the `sim` mark beside the figure; it never reads Room, At target margin or Stop.
 
 ## Deadlines
 
@@ -352,7 +375,7 @@ instant on hover and the countdowns beside them.
 ## The desk's own definitions
 
 `src/eurogas_nexus/reference_data/desk/regas_auction.toml` holds, in plain text the desk can edit:
-how the auction quotes (per MWh or per slot), the auction formats, the "at the limit" band, the
+how the auction quotes (per MWh or per slot), the auction formats, the "at target margin" band, the
 offer kinds, pricing periods and price units, the default volume tolerance, the cost lines (label,
 basis, where each comes from, defaults), the financing days, day count and spread, and the alert
 lead times. A copy with the same name in the folder named by `EUROGAS_NEXUS_DEAL_FORMATS_DIR`
@@ -374,7 +397,7 @@ and are stated on the screen:
    out, hedging to half a bid/offer of 0.05 per MWh when no quotes are held, storage, late-ship
    buffer and other to zero.
 6. Financing: 30 days tied up, the benchmark plus 1.5 pp, ACT/365, on the cargo payment.
-7. "At the limit" means headroom within 2 % of the maximum bid.
+7. "At target margin" means headroom within 2 % of the price at target margin.
 8. Send-out even over the slot's days unless edited; an LNG slot in m3 at 6.5 MWh per m3 unless
    the operator's factor is entered.
 9. Whether they hedge during the window or only after winning: the hedges are shown either way,

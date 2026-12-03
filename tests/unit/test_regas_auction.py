@@ -158,7 +158,7 @@ def test_sensitivities_and_break_even_by_hand():
     assert same(sens["delay"], D(297_000) - D(28_000_000) * D("0.04") / D(365))
     # One point more losses: 10,000 MWh less at 30.60, less entry, margin and hedging on it.
     assert sens["losses"] == D(-306_000) + D(7_500) + D(250)
-    # Break-even: the average hub price at which the max bid meets the 0.60 level.
+    # Break-even: the average hub price at which the price at target margin meets the 0.60 level.
     shift = (D(600_000) - MAX_BID_A) / D(990_000)
     assert answer.break_even == D("30.6") + shift
     assert str(answer.break_even.quantize(D("0.0001"))) == "30.3831"

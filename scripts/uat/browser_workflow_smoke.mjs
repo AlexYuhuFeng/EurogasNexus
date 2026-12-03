@@ -502,8 +502,8 @@ async function openRegasCase(page, body) {
 }
 
 /**
- * Desk → Cargoes → Regas auctions ("bid at most X for this slot"): a case opens with the most to
- * bid, the level and the headroom in words; "Prepare hedge orders" is disabled (rule 8); a new
+ * Desk → Cargoes → Regas auctions (reference slot prices): a case opens with the price at
+ * target margin, the level and the headroom in words; "Prepare hedge orders" is disabled (rule 8); a new
  * level entered on the screen moves the state to Stop; axe finds nothing on the case; at 1920 and
  * at 390 the page does not scroll sideways.
  */
@@ -538,7 +538,7 @@ async function regasAuctionCheck(page, failures) {
     await page.locator("[data-regas-level-input]").fill("5");
     await page.locator("[data-regas-level-save]").click();
     await page.waitForFunction((id) => document.querySelector(`[data-regas-case="${id}"]`)?.getAttribute("data-regas-state") === "stop", caseId, { timeout: 20_000 })
-      .catch(() => recordFailure(failures, scope, "a level above the maximum bid did not read Stop"));
+      .catch(() => recordFailure(failures, scope, "a level above the price at target margin did not read Stop"));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(800);
     const { problems } = await page.evaluate(measurePhoneOverflow);

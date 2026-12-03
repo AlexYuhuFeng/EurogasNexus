@@ -81,7 +81,7 @@ def test_an_agency_case_shows_both_accounts_and_the_owner_limit(desk):
     assert answer["contract"]["carried_over"] is False
     parties = {row["at"]: row for row in answer["parties"]}
     assert set(parties) >= {"max_bid", "level"}
-    # The owner nets exactly the minimum at the maximum bid.
+    # The owner nets exactly the minimum at the slot price limit under the contract.
     at_max = parties["max_bid"]
     assert Decimal(at_max["owner"]["per_mwh"]).quantize(Decimal("0.0001")) == Decimal("28.5000")
     # The desk keeps its fee and carries the balancing charges, whatever the slot costs.
@@ -176,7 +176,7 @@ def test_the_owner_statement_and_the_optimiser_input(desk):
     assigned = result["assignments"][0]
     assert assigned["terminal_id"] == data["body"]["terminals"][0]["terminal_id"]
     # One model: the optimiser's margin on the cargo is the case's room before the slot, which
-    # is the maximum bid when the desk carries everything (the first-version contract).
+    # is the price at target margin when the desk carries everything (the first-version contract).
     case_answer = _answer(client, who["trader.a"], principal["case_id"])
     assert abs(Decimal(str(assigned["net_margin_eur"])) - Decimal(case_answer["max_bid_total"])) \
         < Decimal(1)
