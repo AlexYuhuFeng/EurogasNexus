@@ -70,7 +70,7 @@ export function useReplayLayer({
         id: "replay-vessel",
         type: "circle",
         source: "replay-vessel",
-        paint: { "circle-radius": 7, "circle-color": accent, "circle-stroke-color": "#ffffff", "circle-stroke-width": 2 },
+        paint: { "circle-radius": 7, "circle-color": accent, "circle-stroke-color": SITUATION_COLOURS[effectiveTheme].halo, "circle-stroke-width": 2 },
       });
     }
     map.setPaintProperty("replay-lines", "line-color", accent);

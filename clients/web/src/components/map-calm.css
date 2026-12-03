@@ -85,12 +85,13 @@
 
   .map-layer-swatch.layer-corridors { height: var(--ds-space-05); border-radius: var(--ds-radius-pill); background: var(--ds-series-2); }
   .map-layer-swatch.layer-routes { height: var(--ds-space-05); border-radius: var(--ds-radius-pill); background: var(--ds-text-3); }
-  .map-layer-swatch.layer-network { background: var(--ds-series-7); }
-  .map-layer-swatch.layer-lng { background: var(--ds-series-5); }
-  .map-layer-swatch.layer-ips { background: var(--ds-series-3); }
-  .map-layer-swatch.layer-hubs { background: var(--ds-series-2); }
-  .map-layer-swatch.layer-outages { background: var(--ds-negative); }
-  .map-layer-swatch.layer-flows { height: var(--ds-space-05); border-radius: var(--ds-radius-pill); background: var(--ds-positive); }
+  /* Each swatch is the token the canvas draws that layer with (app/mapPalette.ts). */
+  .map-layer-swatch.layer-network { background: var(--ds-map-node); }
+  .map-layer-swatch.layer-lng { background: var(--ds-map-lng); }
+  .map-layer-swatch.layer-ips { background: var(--ds-map-interconnector); }
+  .map-layer-swatch.layer-hubs { background: var(--ds-map-hub); }
+  .map-layer-swatch.layer-outages { background: var(--ds-status-breach); }
+  .map-layer-swatch.layer-flows { height: var(--ds-space-05); border-radius: var(--ds-radius-pill); background: var(--ds-series-2); }
   .map-layer-swatch.layer-positions { background: var(--ds-accent); }
   .map-layer-swatch.layer-cargoes { background: var(--ds-accent); }
   .map-layer-swatch.layer-outages_all { background: var(--ds-negative); }

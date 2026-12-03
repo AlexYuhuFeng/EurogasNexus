@@ -112,9 +112,9 @@ function readPalette(): Palette {
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
     series: Array.from({ length: 8 }, (_, index) => read(`--ds-series-${index + 1}`, "#1d4ed8")),
-    text: read("--ds-text-2", "#3f3f46"),
+    text: read("--ds-text-2", "#52525b"),
     muted: read("--ds-text-3", "#5f5f68"),
-    grid: read("--ds-border-subtle", "#f0f0f2"),
+    grid: read("--ds-border-subtle", "#efeff1"),
     axis: read("--ds-border", "#e4e4e7"),
     surface: read("--ds-surface", "#ffffff"),
     ui: read("--ds-font-ui", "sans-serif"),
