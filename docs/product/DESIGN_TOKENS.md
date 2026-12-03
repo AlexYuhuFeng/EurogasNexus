@@ -111,7 +111,8 @@ The earlier names (`--eg-*`, `--space-*`, `--text-meta`, `--radius-control`, `--
 `--ds-radius-lg`, …) are no longer declared: every stylesheet uses the roles, so the aliases
 that pointed at them were removed. The lint fails on any of them, `tests/tokenFoundation.test.ts`
 fails if one is declared again, and it also fails on a `var()` that reads a variable no file
-declares and gives no fallback.
+declares and gives no fallback. (`--eg-page-gutter`, `--eg-left-rail` and `--eg-right-rail`
+are layout variables the stylesheets declare for themselves, not aliases, and stay.)
 
 ## The lint
 
