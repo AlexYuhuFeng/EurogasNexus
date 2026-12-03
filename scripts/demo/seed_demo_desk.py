@@ -1444,8 +1444,9 @@ def seed_demo_beach(session, now: datetime) -> dict[str, int]:
     (tomorrow's is open, its window closing tomorrow at 03:00 UK time), the seller's
     nominations and, to yesterday, the allocations, the instruction to the scheduling agent
     (confirmed to today, marked as sent for tomorrow; the product sends nothing) and
-    simulated values of the benchmark series to today. The benchmark values are simulated, never a published
-    assessment: the licensed series enters only by hand or from the customer's own file.
+    simulated values of the benchmark series to today. The benchmark values are simulated,
+    never a published assessment: the licensed series enters only by hand or from the
+    customer's own file.
     """
 
     from decimal import Decimal
