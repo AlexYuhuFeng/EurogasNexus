@@ -54,6 +54,7 @@ UNIT = "EUR/MWh"
 Q = Decimal("0.000001")
 MONEY = Decimal("0.01")
 #: Hubs the scan prices (the desk board's continental and UK hubs).
+#: Deliberately not the registry: the hubs the scan prices, in its order (ETF is not scanned).
 SCAN_HUBS = ("TTF", "THE", "PEG", "ZTP", "NBP", "PSV", "PVB", "CEGH")
 #: The stated lot for a prompt or day item, MWh per gas day.
 LOT_MWH_PER_DAY = Decimal(10000)

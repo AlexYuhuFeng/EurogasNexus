@@ -33,6 +33,7 @@ from typing import Any
 from eurogas_nexus.application.route_tariff_cost import price_leg, weakest
 
 #: ENTSOG balancing-zone labels (``fromBZ``/``toBZ``, stored as ``market_area``) -> market code.
+#: Deliberately not the registry: ENTSOG's own labels, some for zones without a registry hub.
 BZ_LABELS: dict[str, str] = {
     "Netherlands": "TTF",
     "DE THE BZ": "THE",

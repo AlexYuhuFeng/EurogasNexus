@@ -27,6 +27,13 @@ from eurogas_nexus.application.position_inputs import is_simulated_marks_warning
 from eurogas_nexus.application.reports import commentary as rules
 from eurogas_nexus.application.reports.catalogue import SECTION_BY_KEY, ReportPlan
 from eurogas_nexus.application.reports.lang import T, zh
+from eurogas_nexus.domain.ontology.markets import (
+    Commodity,
+    Region,
+    european_gas_hubs,
+    market,
+    markets,
+)
 
 PUBLIC_DATA = "public"
 
@@ -1510,18 +1517,25 @@ def book_contracts(ctx: Ctx) -> SectionResult:
 # ================================================================================= situation
 
 
-#: Hubs a balancing zone's outage touches first (Norway lands into four markets).
-ZONE_HUBS = {"NO": ("NBP", "TTF", "THE", "ZTP"), "NORWAY": ("NBP", "TTF", "THE", "ZTP"),
-             "UK": ("NBP",), "GB": ("NBP",), "NL": ("TTF",), "DE": ("THE",), "BE": ("ZTP",),
-             "FR": ("PEG",), "DK": ("ETF",)}
+#: Hubs a balancing zone's outage touches first: a country's own hub, from the registry
+#: (``domain/ontology/markets.py``), and Norway, which lands into four markets.
+ZONE_HUBS = {
+    # Deliberately not the registry: Norway has no hub; these are the markets its gas lands in.
+    "NO": ("NBP", "TTF", "THE", "ZTP"), "NORWAY": ("NBP", "TTF", "THE", "ZTP"),
+    "UK": ("NBP",),
+    **{m.country: (m.code,)
+       for m in markets(commodity=Commodity.NATURAL_GAS, region=Region.EUROPE)},
+}
 #: Balancing-zone and trading-point EIC codes REMIT messages give, to the zone's hub. From the
 #: shipped ENTSOG reference network (VTPs) and the published market-area codes.
+#: Deliberately not the registry: EIC codes, which the registry does not hold.
 ZONE_EIC_HUBS = {
     "21YNL----TTF---1": "TTF", "37Y005053MH0000R": "THE", "37Z005053MH0000D": "THE",
     "21YGB-UKGASGRIDW": "NBP", "21Y0000000001278": "PEG", "21Z000000000248J": "ZTP",
     "21Y---A001A003-5": "ETF",
 }
-HUB_COUNTRY = {"TTF": "NL", "THE": "DE", "NBP": "GB", "PEG": "FR", "ZTP": "BE", "ETF": "DK"}
+#: Each European gas hub's country (superseded hubs included), from the registry.
+HUB_COUNTRY = {code: market(code).country for code in european_gas_hubs(include_superseded=True)}
 
 
 def _zone_tokens(zone: str | None) -> list[str]:

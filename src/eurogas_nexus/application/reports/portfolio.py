@@ -34,11 +34,20 @@ from eurogas_nexus.application.reports.sections import (
     source,
     table,
 )
+from eurogas_nexus.domain.ontology.markets import Commodity, MarketStatus, Region, markets
 from eurogas_nexus.domain.ontology.quantity import convert as _convert_units
 
-#: Hub to the country its market area serves (sales by country).
-HUB_COUNTRY = {"TTF": "NL", "THE": "DE", "NBP": "GB", "PEG": "FR", "ZTP": "BE", "ETF": "DK",
-               "GTF": "DK", "CEGH": "AT", "PSV": "IT", "PVB": "ES", "NCG": "DE", "GPL": "DE"}
+#: Hub to the country its market area serves (sales by country): the registry's country of
+#: each European gas hub (``domain/ontology/markets.py``), under its code and each alias,
+#: superseded hubs included.
+HUB_COUNTRY = {
+    name: m.country
+    for m in markets(commodity=Commodity.NATURAL_GAS, region=Region.EUROPE,
+                     include=(MarketStatus.ACTIVE, MarketStatus.SUPERSEDED))
+    for name in (m.code, *m.aliases)
+}
+# GPL, a short form of Gaspool, is not a registry alias; kept from the earlier hand-written map.
+HUB_COUNTRY["GPL"] = "DE"
 COUNTRY_NAMES = {
     "NL": ("Netherlands", "荷兰"), "DE": ("Germany", "德国"), "GB": ("Great Britain", "英国"),
     "FR": ("France", "法国"), "BE": ("Belgium", "比利时"), "DK": ("Denmark", "丹麦"),

@@ -4,23 +4,21 @@ from __future__ import annotations
 
 import re
 
+from eurogas_nexus.domain.ontology.markets import Commodity, MarketStatus, Region, markets
+
 CURRENCY_SIGN = {"EUR": "€", "GBP": "£", "USD": "$"}
 
-#: REMIT balancing-zone names and country codes to the hub that prices them.
+_EU_GAS = {"commodity": Commodity.NATURAL_GAS, "region": Region.EUROPE}
+#: REMIT balancing-zone names and country codes to the hub that prices them: the country of
+#: each active European gas hub and each superseded hub's successor, from the registry
+#: (``domain/ontology/markets.py``), plus the UK's REMIT code and the French zone's name. The
+#: UK's two codes stay first: a zone text naming two countries resolves to the first key.
 ZONE_HUB = {
     "UK": "NBP",
     "GB": "NBP",
-    "NL": "TTF",
-    "DE": "THE",
-    "GASPOOL": "THE",
-    "NCG": "THE",
-    "FR": "PEG",
+    **{m.country: m.code for m in markets(**_EU_GAS)},
+    **{m.code: m.superseded_by for m in markets(**_EU_GAS, include=(MarketStatus.SUPERSEDED,))},
     "TRF": "PEG",
-    "BE": "ZTP",
-    "IT": "PSV",
-    "AT": "CEGH",
-    "ES": "PVB",
-    "DK": "ETF",
 }
 
 #: A mandate's breach texts (``domain/risk/limits.py``) as the Chinese desk reads them.

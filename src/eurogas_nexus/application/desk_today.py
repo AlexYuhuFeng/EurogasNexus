@@ -58,6 +58,7 @@ BALANCE_DAYS = 14
 MARKET_HUBS = 4
 MARKET_SERIES_DAYS = 30
 #: The spreads that matter to a north-west European book, quoted against TTF in EUR/MWh.
+#: Deliberately not the registry: a chosen pair of spreads, not a list of hubs.
 SPREAD_PAIRS: tuple[tuple[str, str], ...] = (("NBP", "TTF"), ("THE", "TTF"))
 #: "What needs me" holds at most five items (E.2 row 3).
 NEEDS_ME_ITEMS = 5
@@ -1856,10 +1857,16 @@ def _storage_europe(
     :data:`STORAGE_COUNTRIES`.
     """
 
-    from eurogas_nexus.application.fundamentals_storage import storage_read
+    from eurogas_nexus.application.fundamentals_storage import EU_STORAGE_COUNTRIES, storage_read
+    from eurogas_nexus.domain.ontology.markets import Commodity, Region, markets
 
-    hub_country = {"TTF": "NL", "THE": "DE", "PEG": "FR", "ZTP": "BE", "PSV": "IT",
-                   "CEGH": "AT", "PVB": "ES", "ETF": "DK"}
+    # Each active European gas hub's country, from the registry, where the EU storage read
+    # has that country (GB is not an EU storage country, so NBP adds none).
+    hub_country = {
+        m.code: m.country
+        for m in markets(commodity=Commodity.NATURAL_GAS, region=Region.EUROPE)
+        if m.country in EU_STORAGE_COUNTRIES
+    }
     focus_countries = [hub_country[hub] for hub in focus if hub in hub_country]
     try:
         data = storage_read(session, caller.principal, region="eu", season=["EU"],

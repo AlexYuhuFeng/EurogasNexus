@@ -28,6 +28,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from eurogas_nexus.domain.ontology.markets import Commodity, Region, markets
+
 EVENT_TYPES = ("outage", "sanction", "policy", "weather", "strike", "geopolitical")
 ENTITY_KINDS = ("hub", "country", "terminal", "pipeline", "tso", "field", "vessel")
 
@@ -73,11 +75,10 @@ class Tags:
         }
 
 
-#: Country (ISO 3166 alpha-2) -> the hub whose market area it is (the market registry's own
-#: country of each hub; Denmark's exchange hub ETF).
+#: Country (ISO 3166 alpha-2) -> the hub whose market area it is: the market registry's own
+#: country of each active European gas hub (``domain/ontology/markets.py``).
 _COUNTRY_HUB = {
-    "NL": "TTF", "GB": "NBP", "DE": "THE", "FR": "PEG", "BE": "ZTP", "IT": "PSV",
-    "AT": "CEGH", "ES": "PVB", "DK": "ETF",
+    m.country: m.code for m in markets(commodity=Commodity.NATURAL_GAS, region=Region.EUROPE)
 }
 
 _COUNTRIES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
