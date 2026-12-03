@@ -400,26 +400,24 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         name="OPENBLAS_NUM_THREADS",
         scope="OPERATOR",
         purpose="Threads of NumPy's BLAS (OpenBLAS), read once when NumPy loads.",
-        default="1",
-        example="1",
+        example="",
         emitted_only=True,
         notes=(
-            "Unset: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS; set it only to give "
-            "BLAS a different count",
-            "The images and the small-desk compose set it to 1 for any process that loads "
-            "NumPy before the package; raise it together with EUROGAS_NEXUS_NUMERIC_THREADS",
+            "Leave blank: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS at import (a "
+            "blank value counts as unset); set it only to give BLAS a different count",
+            "The images and the small-desk compose do not set it, so "
+            "EUROGAS_NEXUS_NUMERIC_THREADS alone decides",
         ),
     ),
     ConfigVar(
         name="OMP_NUM_THREADS",
         scope="OPERATOR",
         purpose="Threads of OpenMP-parallel native code, read once when it loads.",
-        default="1",
-        example="1",
+        example="",
         emitted_only=True,
         notes=(
-            "Unset: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS; the images and the "
-            "small-desk compose set it to 1",
+            "Leave blank: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS at import (a "
+            "blank value counts as unset); the images and the small-desk compose do not set it",
         ),
     ),
     ConfigVar(

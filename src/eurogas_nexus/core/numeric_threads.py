@@ -110,6 +110,9 @@ def apply_numeric_thread_limits(
 ) -> dict[str, str]:
     """Set each library thread variable the environment does not already set.
 
+    A blank value (``OPENBLAS_NUM_THREADS=`` from an env-file template) counts as not set:
+    OpenBLAS reads a blank value as "one thread per core", the opposite of the setting.
+
     Returns the variables this call set, with their value. Never raises: it runs at package
     import, where a failure would stop every process.
     """
@@ -118,7 +121,7 @@ def apply_numeric_thread_limits(
     value = str(numeric_threads(target))
     applied: dict[str, str] = {}
     for name in LIBRARY_THREAD_VARIABLES:
-        if name not in target:
+        if not str(target.get(name) or "").strip():
             target[name] = value
             applied[name] = value
     return applied

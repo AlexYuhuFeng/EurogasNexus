@@ -83,7 +83,8 @@ solver. It is one setting for all of them:
 
 * At package import, before any module loads NumPy, the package sets `OPENBLAS_NUM_THREADS`,
   `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` to it,
-  each only if it is not already set: a library variable set explicitly wins. These libraries
+  each only if it is not already set (a blank value counts as not set): a library variable set
+  explicitly wins. These libraries
   read their variable once, when they load; changing it in a running process has no effect.
 * A HiGHS model passes `threads` from `eurogas_nexus.core.numeric_threads.highs_threads()` (the
   LNG fleet MILP does). HiGHS keeps one task scheduler per process, sized by the first solve,
@@ -95,9 +96,10 @@ solver. It is one setting for all of them:
 * An invalid value (not a whole number, or below 1) falls back to 1 with a warning.
 
 The images (`Dockerfile`, `deploy/runtime/Dockerfile.api`) and the small-desk compose set the
-setting and `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS` to 1, the library variables for any
-process that loads NumPy before the package. On a server with cores to spare for one heavy
-computation, raise all three together.
+setting to 1 and no library variable, and the env-file templates leave `OPENBLAS_NUM_THREADS`
+and `OMP_NUM_THREADS` blank: the setting alone decides. On a server with cores to spare for one
+heavy computation, raise `EUROGAS_NEXUS_NUMERIC_THREADS`; set a library variable only to give
+that library a different count. Every shipped process imports the package before NumPy.
 
 Why 1: one process has several request threads plus the scheduler, the market-event listener
 and PostgreSQL beside it on the same cores. With one BLAS thread per core, every matrix

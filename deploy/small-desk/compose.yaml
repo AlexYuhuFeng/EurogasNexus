@@ -34,12 +34,9 @@ x-db-environment: &db-environment
   # One thread per process for NumPy's BLAS, OpenMP and the HiGHS solver: on one PC the API, the
   # scheduler, the event listener and PostgreSQL share the cores, and several threads per
   # operation made a risk read stall for over a second under load
-  # (docs/operations/API_SERVING_AND_SHARED_CACHE.md, "Numerical threads"). The library variables
-  # are set as well as the product's setting so the limit holds even in a process that loads
-  # NumPy first.
+  # (docs/operations/API_SERVING_AND_SHARED_CACHE.md, "Numerical threads"). The one setting: the
+  # package derives the BLAS and OpenMP variables from it at import, so raising it raises them.
   EUROGAS_NEXUS_NUMERIC_THREADS: "1"
-  OPENBLAS_NUM_THREADS: "1"
-  OMP_NUM_THREADS: "1"
 
 # The schema owner: migrations and the backup marker only (docs/security/DATABASE_ROLES.md).
 x-migrate-environment: &migrate-environment

@@ -71,6 +71,16 @@ def test_the_setting_fills_every_library_variable_and_an_explicit_one_wins() -> 
     }
 
 
+def test_a_blank_library_variable_counts_as_unset() -> None:
+    """The env-file templates leave the library variables blank; a blank OPENBLAS_NUM_THREADS
+    means one thread per core to OpenBLAS, so the setting must still fill it."""
+
+    environ = {NUMERIC_THREADS_ENV: "2", "OPENBLAS_NUM_THREADS": "", "OMP_NUM_THREADS": "  "}
+    applied = apply_numeric_thread_limits(environ)
+    assert environ["OPENBLAS_NUM_THREADS"] == "2" == applied["OPENBLAS_NUM_THREADS"]
+    assert environ["OMP_NUM_THREADS"] == "2" == applied["OMP_NUM_THREADS"]
+
+
 def _clean_env(**extra: str) -> dict[str, str]:
     env = {
         name: value
@@ -121,6 +131,14 @@ def test_the_one_setting_raises_every_limit_and_an_explicit_library_limit_wins()
     expected = dict.fromkeys(LIBRARY_THREAD_VARIABLES, "3")
     expected["OMP_NUM_THREADS"] = "2"
     assert report == expected
+
+
+def test_the_setting_alone_decides_with_the_templates_blank_library_variables() -> None:
+    blanks = {"OPENBLAS_NUM_THREADS": "", "OMP_NUM_THREADS": ""}
+    report = _run(_IMPORT_AND_REPORT, **{NUMERIC_THREADS_ENV: "4", **blanks})
+
+    report.pop("numpy_loaded_by_package_init")
+    assert report == dict.fromkeys(LIBRARY_THREAD_VARIABLES, "4")
 
 
 def test_highs_runs_on_the_configured_thread_count() -> None:
