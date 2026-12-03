@@ -95,20 +95,25 @@ def compute_backtest(input_: BacktestInput) -> BacktestOutput:
     if not input_.trades:
         warnings.append("No trades provided; all metrics are zero.")
 
-    pnls = _chronological_pnls(input_.trades)
+    pnls, order_note = _chronological_pnls(input_.trades)
+    if order_note is not None:
+        warnings.append(order_note)
     total_return = sum(pnls)
     trade_count = len(pnls)
     win_count = sum(1 for p in pnls if p > 0)
     loss_count = sum(1 for p in pnls if p < 0)
     win_rate = (win_count / trade_count * 100) if trade_count > 0 else 0.0
 
-    # Simple Sharpe approximation
+    # Simple Sharpe approximation: mean over sample standard deviation of the
+    # per-trade PnL, neither annualised nor net of a risk-free rate. A zero mean
+    # with dispersion is a Sharpe of 0.0, not "unavailable"; only a curve with no
+    # dispersion (or fewer than two trades) has no ratio.
     sharpe = None
-    if trade_count > 1 and total_return != 0:
+    if trade_count > 1:
         mean = total_return / trade_count
         import math
         sq_diffs = sum((p - mean) ** 2 for p in pnls)
-        variance = sq_diffs / (trade_count - 1) if trade_count > 1 else 0.0
+        variance = sq_diffs / (trade_count - 1)
         sharpe = mean / math.sqrt(variance) if variance > 0 else None
 
     # Drawdown of the cumulative PnL curve.
@@ -135,7 +140,10 @@ def compute_backtest(input_: BacktestInput) -> BacktestOutput:
         max_drawdown_pct=max_dd_pct,
         assumptions=[
             "Backtest uses the supplied historical operator/runtime input.",
-            "Sharpe ratio is a simple approximation (no risk-free rate).",
+            "Sharpe ratio is a simple per-trade approximation (mean over sample "
+            "standard deviation of trade PnL): not annualised and no risk-free rate.",
+            "Win rate counts zero-PnL trades in the denominator but as neither a win "
+            "nor a loss.",
             "Trades are ordered by their ISO date when one is supplied, otherwise by "
             "the order given; drawdown follows that cumulative PnL order.",
             "Max drawdown is measured from a zero starting equity, because no "
@@ -151,22 +159,31 @@ def compute_backtest(input_: BacktestInput) -> BacktestOutput:
     )
 
 
-def _chronological_pnls(trades: list[dict]) -> list[float]:
-    """Return trade PnLs ordered by their ISO date, keeping the given order otherwise.
+def _chronological_pnls(trades: list[dict]) -> tuple[list[float], str | None]:
+    """Return ``(pnls, note)``: trade PnLs ordered by their ISO date.
 
-    A drawdown is only meaningful along the curve's actual time order. Trades
-    that carry no usable ``date`` keep their submitted position, so a caller that
-    supplies no dates gets exactly the order it sent.
+    A drawdown is only meaningful along the curve's actual time order. A caller
+    that supplies no dates gets exactly the order it sent, and trades sharing a
+    date keep their submitted order. When only some trades carry a date, the
+    undated ones sort as an empty date, i.e. before every dated trade; that
+    moves them in the curve, so ``note`` says so rather than reordering silently.
     """
 
     if not any(str(t.get("date") or "").strip() for t in trades):
-        return [t.get("pnl_eur", 0.0) for t in trades]
+        return [t.get("pnl_eur", 0.0) for t in trades], None
 
     indexed = list(enumerate(trades))
-    # Undated trades keep their submitted position by sorting on the original
-    # index as the tie-breaker.
+    # The original index is the tie-breaker, so equal dates keep submitted order.
     indexed.sort(key=lambda pair: (str(pair[1].get("date") or "").strip(), pair[0]))
-    return [trade.get("pnl_eur", 0.0) for _, trade in indexed]
+    undated = sum(1 for t in trades if not str(t.get("date") or "").strip())
+    note = None
+    if undated:
+        note = (
+            f"{undated} trade(s) carry no date and were placed before every dated "
+            "trade in the cumulative PnL curve; drawdown depends on that order. "
+            "Date every trade, or none to keep the submitted order."
+        )
+    return [trade.get("pnl_eur", 0.0) for _, trade in indexed], note
 
 
 def _drawdown_metrics(
@@ -187,15 +204,24 @@ def _drawdown_metrics(
 
     * ``capital_base_eur > 0`` -- the caller declared the capital at risk, so the
       percent is ``decline / capital_base_eur`` and is available for any curve;
-    * otherwise the running peak is used, which is only defined once that peak is
-      positive. Before then the percent is ``None`` and ``note`` says why, rather
-      than a fabricated ``0.0`` that reads as "never drew down".
+    * otherwise the peak the deepest decline fell from is used, which is only
+      defined when that peak is positive. When the deepest decline fell from a
+      peak at or below zero -- even if the curve later turns positive -- the
+      percent is ``None`` and ``note`` says why, rather than a fabricated
+      ``0.0`` (or a smaller later fall's percent) that reads as "never drew down".
+
+    The percent is that of the deepest EUR decline, not the largest percentage
+    fall: a 5 EUR fall from a 10 EUR peak (50%) followed by a 20 EUR fall from a
+    100 EUR peak reports 20 EUR and 20%.
     """
 
     peak = 0.0
     cumulative = 0.0
     max_dd_eur = 0.0
     max_dd_pct = 0.0
+    # Whether ``max_dd_pct`` describes the deepest EUR decline. Without a capital
+    # base it does only when that decline fell from a positive running peak.
+    pct_defined = capital_base_eur > 0
     seen_positive_peak = False
     has_capital_base = capital_base_eur > 0
 
@@ -212,8 +238,17 @@ def _drawdown_metrics(
                 max_dd_pct = decline / capital_base_eur
             elif peak > 0:
                 max_dd_pct = decline / peak
+                pct_defined = True
+            else:
+                # The deepest fall so far started from a peak at or below zero,
+                # so it has no running-peak denominator. Reporting the previous
+                # percent (or 0.0) would pair a real EUR decline with a percent
+                # that describes a different, smaller fall, or none at all.
+                pct_defined = False
 
-    if has_capital_base or seen_positive_peak:
+    if max_dd_eur == 0.0 and seen_positive_peak:
+        pct_defined = True
+    if pct_defined:
         return round(max_dd_eur, 2), round(max_dd_pct * 100, 2), None
 
     if max_dd_eur == 0.0:
@@ -223,6 +258,7 @@ def _drawdown_metrics(
         round(max_dd_eur, 2),
         None,
         "Max drawdown percent is unavailable: no capital base was supplied and "
-        "the cumulative PnL never reached a positive peak, so there is no "
-        "denominator. Supply capital_base_eur, or read max_drawdown_eur.",
+        "the deepest decline fell from a cumulative PnL peak at or below zero, so "
+        "there is no denominator. Supply capital_base_eur, or read "
+        "max_drawdown_eur.",
     )
