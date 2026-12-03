@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { api, type MarketQuoteDTO, type NormalizedMarketObsDTO, type OpportunityListDTO, type OpportunityRowDTO } from "@/api/client";
 import type { RegasCaseAnswerDTO, RegasCaseDTO, RegasCasesDTO } from "@/api/regasAuction";
 import type { SpreadBoardDTO } from "@/api/spreads";
+import { caseStage } from "@/app/model/regasCaseModel";
 import { readKey, useCachedRead } from "@/app/data/readCache";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { useInstantFormatter } from "@/app/time/useInstant";
@@ -961,24 +962,26 @@ function RegasRow({ item, nowMs, t, words, onOpen }: { item: RegasCaseDTO; nowMs
   const sim = answer?.simulated ? <SimTag t={t} /> : null;
   let worth: ReactNode = read.loading && !answer ? <span className="opp-worth"><span className="nx-quiet">{t("board.reading")}</span></span> : <span className="opp-worth"><span className="nx-quiet">{t("opp.regas.not_valued")}</span></span>;
   let line = t("opp.regas.line_owner", { owner: item.counterparty_name, terminal: item.terminal_name });
-  let status = open ? t("opp.regas.status.running") : t(`regas.outcome.${item.state}`);
+  // One stage from one clock (review B1): a passed close reads "awaiting result", not running.
+  const stage = caseStage(item, nowMs);
+  let status = stage === "running" ? t("opp.regas.status.running") : stage === "awaiting_result" ? t("opp.regas.status.awaiting_result") : t(`regas.outcome.${item.state}`);
   if (room) {
     if (room.kind === "room" || room.kind === "at_target" || room.kind === "not_viable") {
       worth = <Worth label={t("opp.worth.room")} figure={signedText(room.room, decimals)} unit={room.unit} marks={sim} />;
       line = room.kind === "not_viable"
         ? t("opp.regas.line_not_viable", { level: plainText(room.level, decimals), target: plainText(room.targetPrice, decimals) })
         : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
-      if (room.kind === "not_viable" && open) status = t("opp.regas.status.not_viable");
+      if (room.kind === "not_viable" && stage === "running") status = t("opp.regas.status.not_viable");
     } else if (room.kind === "no_level") {
       worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={sim} />;
       line = t("opp.regas.line_no_level", { owner: item.counterparty_name });
-      if (open) status = t("opp.regas.status.no_level");
+      if (stage === "running") status = t("opp.regas.status.no_level");
     } else if (room.kind === "illustration") {
       worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={<><ValueMark kind="estimate" />{sim}</>} />;
       line = t("regas.illustration_note");
     } else {
       line = t("opp.regas.line_missing");
-      if (open) status = t("opp.regas.status.value_it");
+      if (stage === "running") status = t("opp.regas.status.value_it");
     }
   }
   const closes = countdown(item.auction_closes_at_utc, nowMs, zone, words);

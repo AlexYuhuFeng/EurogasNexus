@@ -31,6 +31,7 @@ from eurogas_nexus.application.spreads_workbench import Holdings, _curve_points,
 from eurogas_nexus.domain.market.fx_forward import Delivery
 
 #: The majors the board always shows (with the user's focus hubs first).
+#: Deliberately not the registry: a display subset (CEGH, PVB and ETF show only as focus hubs).
 MAJOR_HUBS = ("TTF", "NBP", "THE", "PEG", "ZTP", "PSV")
 REFERENCE_HUB = "TTF"
 UNIT = "EUR/MWh"

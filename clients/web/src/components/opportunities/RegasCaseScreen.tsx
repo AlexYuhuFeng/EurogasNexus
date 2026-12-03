@@ -5,10 +5,10 @@
  * The case is the existing regas auction desk (`RegasAuctionPanel`), re-homed, not rewritten: its
  * reads, writes and API contract are unchanged. Two things change around it, both here:
  *
- * - **Wording.** Two reference figures: the price at target margin (the API's maximum bid, which
- *   includes the desk margin) and the break-even slot price (zero margin; not held by the API, so
- *   shown as "not held"). Neither is a maximum or a limit, and nothing says "stop" (`caseWords`). The panel's own keys stay
- *   as they are; this wrapper answers a handful of them with the design's words.
+ * - **Wording.** The panel shows the two reference figures itself (the price at target margin and
+ *   the server's break-even slot price) with the line that the product never bids; this wrapper
+ *   adds no figure of its own and answers only the state names and the room with the design's
+ *   words (`caseWords`).
  * - **Tone.** The answer's state badge is neutral whatever its sign (`.opp-case` in
  *   opportunities-screen.css): a negative room is "not viable at this level", not an alarm.
  *
@@ -19,9 +19,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { RegasCaseAnswerDTO, RegasCasesDTO } from "@/api/regasAuction";
 import { readKey, useCachedRead } from "@/app/data/readCache";
-import { StepSequence, ValueMark, type StepItem } from "@/components/ui";
+import { StepSequence, type StepItem } from "@/components/ui";
+import { useNow } from "@/app/data/connection";
 import { RegasAuctionPanel } from "@/components/RegasAuctionPanel";
-import { caseReferences, caseSteps, CASE_WORDS } from "@/app/model/regasCaseModel";
+import { caseSteps, CASE_WORDS } from "@/app/model/regasCaseModel";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -68,13 +69,13 @@ export function RegasCaseScreen({ t, language, canWrite }: { t: Translate; langu
   const cases = list.data?.cases ?? [];
   const selected = creating ? null : caseId ?? cases.find((item) => item.state === "open")?.case_id ?? cases[0]?.case_id ?? null;
   const read = useCachedRead<RegasCaseAnswerDTO>(selected ? readKey(`/desk/regas-auctions/${selected}`) : null, (signal) => api.regasAuction(selected!, { signal }).then((r) => r.data));
-  const steps: StepItem[] = caseSteps(read.data ?? null).map((step) => ({
+  const nowMs = useNow(15_000);
+  const steps: StepItem[] = caseSteps(read.data ?? null, nowMs).map((step) => ({
     id: step.id,
     state: step.state,
     title: t(`opp.case.step.${step.id}`),
     detail: t(`opp.case.step.${step.id}.${step.detail}`),
   }));
-  const refs = caseReferences(read.data ?? null);
   const neutralSteps: StepItem[] = caseSteps(null).map((step) => ({ id: step.id, state: step.id === "quote" ? "now" : "locked", title: t(`opp.case.step.${step.id}`), detail: t(step.id === "quote" ? "opp.case.step.quote.new" : `opp.case.step.${step.id}.later`) }));
   const goTo = (id: string) => {
     const target = document.querySelector<HTMLElement>(STEP_TARGET[id] ?? "");
@@ -86,33 +87,7 @@ export function RegasCaseScreen({ t, language, canWrite }: { t: Translate; langu
   return (
     <div ref={root} className="opp-case" data-opp-case={selected ?? ""} data-opp-case-creating={creating ? "true" : undefined}>
       {selected ? <StepSequence steps={steps} label={t("opp.case.steps")} onSelect={goTo} className="opp-case-steps" /> : creating ? <StepSequence steps={neutralSteps} label={t("opp.case.steps")} className="opp-case-steps" /> : null}
-      {selected && refs.targetPrice ? (
-        <dl className="opp-case-refs" aria-label={t("opp.case.references")}>
-          <div>
-            <dt>{t("opp.case.ref_target")}</dt>
-            <dd>
-              <span className="num">{refs.targetPrice}</span> <span className="nx-unit">{refs.unit}</span>
-              {/* An illustration is an estimate; a simulated answer carries the sim tag (item 6). */}
-              {refs.estimate ? <ValueMark kind="estimate" /> : null}
-              {refs.simulated ? (
-                <span className="ds-cell-mark" data-state="simulated" title={t("board.sim_long")}>
-                  <span aria-hidden="true">{t("board.sim")}</span>
-                  <span className="ds-visually-hidden">{t("board.sim_long")}</span>
-                </span>
-              ) : null}{" "}
-              <span className="nx-quiet">{t("opp.case.ref_target_note")}</span>
-            </dd>
-          </div>
-          <div>
-            <dt>{t("opp.case.ref_break_even")}</dt>
-            <dd>
-              <span className="nx-nosrc">{t("opp.case.not_held")}</span> <span className="nx-quiet">{t("opp.case.ref_break_even_note")}</span>
-            </dd>
-          </div>
-        </dl>
-      ) : null}
       <RegasAuctionPanel t={words} language={language} canWrite={canWrite} />
-      <p className="nx-quiet opp-case-foot">{t("opp.case.never_bids")}</p>
     </div>
   );
 }

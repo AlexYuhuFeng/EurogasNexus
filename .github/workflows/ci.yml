@@ -232,13 +232,66 @@ jobs:
           echo "${#files[@]} test files read documentation"
           pytest -q -n auto "${files[@]}"
 
+  rust-compute-kernel:
+    # Builds the optional Rust compute kernel (crates/eurogas-compute, ADR Decision 43) and runs
+    # its parity tests against the library it built. The test shards above have no library, so
+    # there the kernel bridge falls back to NumPy and a parity test would compare NumPy with
+    # NumPy; EUROGAS_EXPECT_RUST_KERNEL=1 makes those tests fail unless the Rust library is the
+    # backend actually loaded (tests/support/rust_kernel.py). Zero crates, so --locked against
+    # the committed Cargo.lock needs no registry. About 2 minutes, nearly all of it setup.
+    name: validate rust compute kernel
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          # Download cache only: --require-hashes still verifies every package.
+          cache: pip
+          cache-dependency-path: |
+            requirements-build.lock
+            requirements.lock
+            requirements-runtime.lock
+
+      - name: Install package from hash-pinned locks
+        run: |
+          python -m pip install --require-hashes -r requirements-build.lock -r requirements.lock
+          python -m pip install --no-deps --no-build-isolation -e .
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: Build the compute kernel (release, locked)
+        working-directory: crates/eurogas-compute
+        run: cargo build --release --locked
+
+      - name: Rust unit tests (locked)
+        working-directory: crates/eurogas-compute
+        run: cargo test --locked
+
+      - name: Parity with the NumPy engines, Rust library required
+        env:
+          EUROGAS_EXPECT_RUST_KERNEL: "1"
+        run: |
+          pytest -q tests/optimization/test_rust_compute_kernel_parity.py \
+            "tests/optimization/test_wave12_tier3_duckdb_rust_kernel.py::test_rust_compute_kernel_bit_parity_with_numpy_fallback"
+
   validate:
     # The required check (branch protection, and G1 in scripts/release/policy/stable_gate_policy.json)
-    # keeps its name: it succeeds only when the checks and every test shard succeeded - or, on a
-    # docs-only pull request, when the checks and the documentation-reading tests did.
+    # keeps its name: it succeeds only when the checks, every test shard and the Rust compute
+    # kernel build with its parity tests succeeded - or, on a docs-only pull request, when the
+    # checks and the documentation-reading tests did.
     name: validate
     if: always()
-    needs: [changes, validate-checks, validate-tests, validate-docs-tests]
+    needs: [changes, validate-checks, validate-tests, validate-docs-tests, rust-compute-kernel]
     runs-on: ubuntu-24.04
 
     steps:
@@ -249,16 +302,19 @@ jobs:
           CHECKS: ${{ needs.validate-checks.result }}
           TESTS: ${{ needs.validate-tests.result }}
           DOCS_TESTS: ${{ needs.validate-docs-tests.result }}
+          RUST_KERNEL: ${{ needs.rust-compute-kernel.result }}
         run: |
-          echo "change scope: $CHANGES (docs only: $DOCS_ONLY); checks: $CHECKS; test shards: $TESTS; documentation tests: $DOCS_TESTS"
+          echo "change scope: $CHANGES (docs only: $DOCS_ONLY); checks: $CHECKS; test shards: $TESTS; documentation tests: $DOCS_TESTS; rust compute kernel: $RUST_KERNEL"
           test "$CHANGES" = "success"
           test "$CHECKS" = "success"
           if test "$DOCS_ONLY" = "true"; then
             test "$TESTS" = "skipped"
             test "$DOCS_TESTS" = "success"
+            test "$RUST_KERNEL" = "skipped"
           else
             test "$TESTS" = "success"
             test "$DOCS_TESTS" = "skipped"
+            test "$RUST_KERNEL" = "success"
           fi
 
   dependency-audit:

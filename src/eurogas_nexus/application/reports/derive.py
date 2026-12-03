@@ -108,6 +108,7 @@ def _annex_from_series(caption: str, unit: str, series: dict[str, dict[date, flo
 
 
 #: The hubs a NW Europe gas desk reads first.
+#: Deliberately not the registry: the two benchmarks, a choice rather than a hub list.
 BENCHMARKS = frozenset({"TTF", "NBP"})
 
 
@@ -176,6 +177,8 @@ def derive_prices(result, ctx) -> None:
     # A spread only between hubs quoted in the same unit (no silent conversion).
     eur = {h["hub"]: h for h in hubs if h["unit"] == "EUR/MWh"}
     if "TTF" in eur:
+        # Not the registry: the hubs whose spread to TTF the report states, in this order.
+        # CEGH and PVB, also quoted in EUR/MWh, are not among them; no reason is recorded.
         for other in ("THE", "PEG", "ZTP", "PSV", "ETF"):
             if other in eur and eur[other]["close_day"] == eur["TTF"]["close_day"]:
                 spread = eur[other]["close"] - eur["TTF"]["close"]

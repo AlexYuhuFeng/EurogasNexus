@@ -515,7 +515,7 @@ Models:
 - `PortfolioNetworkResultDTO` (13 fields). Output of the DB-composed portfolio network optimization.
 - `OptimizationRunDTO` (11 fields). Evidence record of one persisted optimization run.
 - `StorageExtrinsicDeltaDTO` (2 fields). Per-period initial delta hedge recommendation from extrinsic storage valuation.
-- `StorageExtrinsicResultDTO` (17 fields). Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation.
+- `StorageExtrinsicResultDTO` (30 fields). Intrinsic, Rolling Intrinsic (HiGHS LP), and LSMC extrinsic storage valuation.
 
 ## physical
 

@@ -62,6 +62,7 @@ KINDS = (
     "published_parameters",
 )
 DELIVERY = ("web", "platform", "email")
+#: Deliberately not the registry: the hubs the watched publishers' documents cover.
 HUBS = ("NBP", "TTF", "ZTP", "THE", "PVB")
 
 #: The legal register's section every entry below is recorded in.
@@ -80,6 +81,7 @@ class WatchedPublication:
     title: str
     publisher: str
     kind: str
+    #: Deliberately not the registry: the hubs this publisher's document covers.
     hubs: tuple[str, ...]
     #: The exact public location: the page that carries or links the document.
     url: str

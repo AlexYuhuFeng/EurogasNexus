@@ -1,0 +1,93 @@
+# A regas contract as the desk declares it (see regas_contract_principal_des.toml). A STARTING
+# POINT the desk edits; each case keeps its own copy.
+#
+# Agency, profit share: as the fixed-fee agency, but the desk earns a share of the owner's net
+# proceeds above a base price per MWh, with a floor.
+
+name = "Agency: profit share"
+role = "agency"
+description = """The desk acts for the cargo owner and earns a share of the owner's net \
+proceeds above a base price, with a floor. The owner keeps the gas, pays the slot and the \
+terminal's charges."""
+
+[delivery]
+term = "DES"
+shipping_borne_by = "owner"
+
+[cargo]
+purchase = false
+
+[revenue]
+desk_share_pct = 0
+
+[slot]
+bearer = "owner"
+
+[[element]]
+key = "gas_in_kind"
+label = "Gas in kind (terminal fuel and losses)"
+measure = "percent_in_kind"
+source = "published"
+figure = "gas_in_kind"
+published_by = "the terminal operator"
+bearer = "owner"
+
+[[element]]
+key = "regas_fee"
+label = "Regasification fee"
+measure = "per_cargo"
+source = "published"
+figure = "regas"
+published_by = "the terminal operator"
+bearer = "owner"
+
+[[element]]
+key = "entry"
+label = "Entry capacity into the grid"
+measure = "per_mwh_sent_out"
+source = "published"
+figure = "entry"
+published_by = "the transmission system operator"
+bearer = "owner"
+
+[[element]]
+key = "terminal_other"
+label = "Other terminal charges"
+measure = "per_cargo"
+source = "published"
+figure = "terminal_other"
+published_by = "the terminal operator"
+bearer = "owner"
+
+[[element]]
+key = "hedging"
+label = "Hedging (half the bid/offer)"
+measure = "hedge_spread"
+source = "computed"
+default = 0.05
+bearer = "owner"
+
+[[element]]
+key = "balancing"
+label = "Balancing and scheduling charges"
+measure = "per_mwh_sent_out"
+source = "published"
+published_by = "the grid operator"
+bearer = "desk"
+
+[remuneration]
+paid_by = "owner"
+# Set by the contract: the floor on the desk's remuneration.
+floor = ""
+
+[remuneration.share]
+# Set by the contract: the share, and the base price per MWh unloaded it is measured above.
+pct = ""
+of = "payer_net"
+above_per_mwh = ""
+include_slot = true
+
+[bid_limit]
+measured_against = "owner"
+minimum = ""
+basis = "per_mwh_unloaded"

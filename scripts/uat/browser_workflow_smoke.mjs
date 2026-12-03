@@ -510,7 +510,7 @@ async function openRegasCase(page, body) {
 
 /**
  * Opportunities → a slot auction case (web client design): the case opens under its steps (Quote,
- * Netback, Outcome) with the price at target margin and the break-even slot price ("not held"),
+ * Netback, Outcome); the panel shows the price at target margin and the server's break-even slot price,
  * the level and the room in words, never "maximum" or "limit"; "Prepare hedge orders" is disabled
  * (rule 8); a level above the price at target margin moves the state to not viable (state name
  * "stop"); axe finds nothing on the case; at 1920 and at 390 the page does not scroll sideways.
@@ -538,8 +538,13 @@ async function regasAuctionCheck(page, failures) {
     if (badge !== "room at this bid") recordFailure(failures, scope, `the state reads "${badge}", expected "room at this bid"`);
     const steps = await page.locator(".opp-case-steps li, .opp-case-steps [data-step]").count();
     if (steps < 3) recordFailure(failures, scope, `the case shows ${steps} steps, expected Quote, Netback and Outcome`);
-    const refs = (await page.locator(".opp-case-refs").textContent().catch(() => "")) ?? "";
-    if (!refs.includes("Price at target margin") || !refs.includes("Break-even slot price")) recordFailure(failures, scope, `the case's reference figures read "${refs.slice(0, 120)}"`);
+    // The panel shows the reference figures once (the wrapper adds none): the price at target
+    // margin, the server's break-even slot price where the slot price moves the desk, and the
+    // plain line that the product never bids.
+    const refs = (await page.locator("[data-regas-reference-label]").first().textContent().catch(() => "")) ?? "";
+    if (!refs.includes("Price at target margin")) recordFailure(failures, scope, `the case's reference figure reads "${refs.slice(0, 120)}"`);
+    if ((await page.locator(".opp-case-refs").count()) > 0) recordFailure(failures, scope, "the wrapper repeats the reference figures");
+    if ((await page.locator("[data-regas-reference-line]").count()) !== 1) recordFailure(failures, scope, "the line that the product never bids is missing");
     const words = (await page.locator(".opp-case").innerText().catch(() => "")) ?? "";
     if (/\bmaximum\b|bid at most|above the maximum/i.test(words)) recordFailure(failures, scope, "the case says maximum or bid at most");
     if (!(await page.locator("[data-regas-prepare-orders]").isDisabled())) recordFailure(failures, scope, "Prepare hedge orders is enabled");

@@ -16,7 +16,8 @@ import {
   engineDeadline,
   type OppItem,
 } from "../src/app/model/opportunitiesScreenModel.ts";
-import { caseReferences } from "../src/app/model/regasCaseModel.ts";
+import { caseStage, caseSteps } from "../src/app/model/regasCaseModel.ts";
+import { deadlineBadge, enteredAt } from "../src/app/model/regasAuctionModel.ts";
 import { selectionNets } from "../src/app/model/deskLineModel.ts";
 import { boardDelayedHubs, delayedSourceCount } from "../src/app/model/traderBoardModel.ts";
 import { countdown, countdownWords, EN_COUNTDOWN_WORDS, UK_TIME_ZONE } from "../src/components/ui/countdownModel.ts";
@@ -78,12 +79,21 @@ test("9: the top bar counts the hubs the board marks delayed, and Today's other 
 
 /* ------------------------------------------------------------------ 6: the case's references */
 
-test("6: an illustration's price at target margin is an estimate; simulated prices mark it", () => {
-  const base = { computed: true, currency: "EUR", quotation: "per_mwh", max_bid_quoted: "1.25" };
-  assert.equal(caseReferences({ answer: { ...base, state: "illustration" } } as never).estimate, true);
-  assert.equal(caseReferences({ answer: { ...base, state: "computed" } } as never).estimate, false);
-  assert.equal(caseReferences({ answer: { ...base, simulated: true } } as never).simulated, true);
-  assert.equal(caseReferences(null).targetPrice, null);
+test("round 3 B1: one stage from one clock; a passed deadline says what happened and when, in the case's zone", () => {
+  const open = (minutes: number) => ({ state: "open", auction_closes_at_utc: at(minutes) });
+  assert.equal(caseStage(open(30), NOW), "running");
+  assert.equal(caseStage(open(-5), NOW), "awaiting_result");
+  assert.equal(caseStage({ state: "won", auction_closes_at_utc: at(-60) }, NOW), "won");
+  const closed = caseSteps({ case: open(-5), answer: { computed: true } } as never, NOW);
+  assert.deepEqual(closed.map((step) => `${step.id}:${step.state}:${step.detail}`), ["quote:done:done", "netback:done:done", "outcome:now:awaiting_result"]);
+  // Never "Closes in closed": what happened, the time and the zone.
+  assert.deepEqual(deadlineBadge("close", "2026-12-03T10:27:00Z", "Europe/Amsterdam", NOW), { key: "regas.closed_at_badge", values: { at: "11:27 CET" } });
+  assert.deepEqual(deadlineBadge("offer", "2026-12-03T10:42:00Z", "Europe/London", NOW), { key: "regas.lapsed_at_badge", values: { at: "10:42 UK" } });
+  assert.equal(deadlineBadge("close", at(90), "Europe/London", NOW).key, "regas.closes_in");
+  assert.equal(enteredAt("2026-12-03T09:42:00Z", "Europe/London", NOW), "09:42 UK");
+  for (const key of ["regas.closed_at_badge", "regas.lapsed_at_badge", "regas.answer.reference_line", "opp.case.step.outcome.awaiting_result", "opp.regas.status.awaiting_result"]) {
+    assert.ok(en[key] && zh[key] && en[key] !== zh[key], key);
+  }
 });
 
 /* ------------------------------------------------------------------ 8: the desk line's nets */

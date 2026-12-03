@@ -8,20 +8,30 @@
  */
 import type { RegasCaseAnswerDTO } from "../../api/regasAuction.ts";
 
-/** The regas desk's key → the key of the design's words. */
+/**
+ * The regas desk's key → the key of the design's words. Only where the panel's own words differ
+ * from the design: the panel now says "Price at target margin" and shows the server's break-even
+ * slot price itself, so those keys pass through.
+ */
 export const CASE_WORDS: Readonly<Record<string, string>> = {
   "regas.list.title": "opp.case.list_title",
-  "regas.answer.title": "opp.case.answer_title",
-  "regas.answer.bid_at_most": "opp.case.target_price",
   "regas.answer.headroom": "opp.case.room",
-  "regas.answer.break_even_note": "opp.case.hub_break_even_note",
   "regas.state.room": "opp.case.state.room",
   "regas.state.at_limit": "opp.case.state.at_break_even",
   "regas.state.stop": "opp.case.state.not_viable",
-  "regas.drivers.title": "opp.case.drivers_title",
-  "regas.col.change": "opp.case.col_change",
-  "regas.cost.max_bid": "opp.case.target_price",
 };
+
+/**
+ * Where a case stands, from its state and its close against one clock (review B1): an open case
+ * whose close has passed is awaiting its result, not "auction running", wherever it is shown.
+ */
+export type CaseStage = "running" | "awaiting_result" | "won" | "lost" | "lapsed";
+
+export function caseStage(item: { state: string; auction_closes_at_utc?: string | null }, nowMs: number): CaseStage {
+  if (item.state !== "open") return item.state as CaseStage;
+  const closes = item.auction_closes_at_utc ? Date.parse(item.auction_closes_at_utc) : NaN;
+  return Number.isFinite(closes) && closes <= nowMs ? "awaiting_result" : "running";
+}
 
 export type CaseStepId = "quote" | "netback" | "outcome";
 
@@ -36,7 +46,7 @@ export interface CaseStep {
  * Quote is done once the case has its inputs and the answer is computed (else it needs them);
  * Netback is where an open case is; Outcome waits for the result, then says it.
  */
-export function caseSteps(data: RegasCaseAnswerDTO | null): CaseStep[] {
+export function caseSteps(data: RegasCaseAnswerDTO | null, nowMs: number = Date.now()): CaseStep[] {
   if (!data) {
     return [
       { id: "quote", state: "todo", detail: "reading" },
@@ -45,32 +55,26 @@ export function caseSteps(data: RegasCaseAnswerDTO | null): CaseStep[] {
     ];
   }
   const { case: item, answer } = data;
-  const open = item.state === "open";
+  const stage = caseStage(item, nowMs);
   const quoted = answer.computed;
+  const quote: CaseStep = { id: "quote", state: quoted ? "done" : "attn", detail: quoted ? "done" : "missing" };
+  if (stage === "running") {
+    return [
+      quote,
+      { id: "netback", state: quoted ? "now" : "locked", detail: quoted ? "running" : "after_quote" },
+      { id: "outcome", state: "locked", detail: "after_result" },
+    ];
+  }
+  if (stage === "awaiting_result") {
+    return [
+      quote,
+      { id: "netback", state: quoted ? "done" : "locked", detail: quoted ? "done" : "after_quote" },
+      { id: "outcome", state: "now", detail: "awaiting_result" },
+    ];
+  }
   return [
-    { id: "quote", state: quoted ? "done" : "attn", detail: quoted ? "done" : "missing" },
-    { id: "netback", state: !quoted ? "locked" : open ? "now" : "done", detail: !quoted ? "after_quote" : open ? "running" : "done" },
-    { id: "outcome", state: open ? "locked" : "done", detail: open ? "after_result" : item.state },
+    quote,
+    { id: "netback", state: quoted ? "done" : "locked", detail: quoted ? "done" : "after_quote" },
+    { id: "outcome", state: "done", detail: stage },
   ];
-}
-
-/** The two reference figures (design amendment 1): the API holds only the one with the margin. */
-export interface CaseReferences {
-  targetPrice: string | null;
-  breakEven: null;
-  unit: string | null;
-  /** An illustration (no real inputs): the figure is an estimate. */
-  estimate: boolean;
-  /** Valued on simulated prices. */
-  simulated: boolean;
-}
-
-export function caseReferences(data: RegasCaseAnswerDTO | null): CaseReferences {
-  const answer = data?.answer;
-  if (!answer || !answer.computed) return { targetPrice: null, breakEven: null, unit: null, estimate: false, simulated: false };
-  const unit = answer.quotation === "per_mwh" ? `${answer.currency}/MWh` : answer.currency;
-  // The answer's own precision (the panel shows the same figure at three decimals per MWh).
-  const raw = answer.max_bid_quoted ?? null;
-  const value = raw !== null && answer.quotation === "per_mwh" && Number.isFinite(Number(raw)) ? Number(raw).toFixed(3) : raw;
-  return { targetPrice: value, breakEven: null, unit, estimate: answer.state === "illustration", simulated: Boolean(answer.simulated) };
 }

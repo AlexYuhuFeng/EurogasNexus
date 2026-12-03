@@ -17,7 +17,7 @@ import {
   screenState,
   signedText,
 } from "../src/app/model/opportunitiesScreenModel.ts";
-import { caseReferences, caseSteps, CASE_WORDS } from "../src/app/model/regasCaseModel.ts";
+import { caseSteps, CASE_WORDS } from "../src/app/model/regasCaseModel.ts";
 import { countdown, deskTimeZone, zonedClock } from "../src/components/ui/countdownModel.ts";
 import { deskLine } from "../src/app/model/deskLineModel.ts";
 import { liveIndicatorState } from "../src/components/ui/liveIndicatorModel.ts";
@@ -71,15 +71,16 @@ test("a case's room is in neutral words; the API's maximum bid is the price at t
 });
 
 test("amendment 1: two reference figures, never a maximum or a limit", () => {
-  // The panel's own keys are answered with the design's words.
-  assert.equal(CASE_WORDS["regas.answer.bid_at_most"], "opp.case.target_price");
-  assert.equal(CASE_WORDS["regas.cost.max_bid"], "opp.case.target_price");
-  assert.equal(en["opp.case.target_price"], "Price at target margin");
-  assert.equal(en["opp.case.break_even"], "Break-even slot price");
-  // The API holds only the figure with the margin: the break-even is "not held".
-  const refs = caseReferences({ case: regasCase("r", 60), answer: { computed: true, currency: "EUR", quotation: "per_mwh", max_bid_quoted: "1.250" } } as never);
-  assert.deepEqual(refs, { targetPrice: "1.250", breakEven: null, unit: "EUR/MWh", estimate: false, simulated: false });
-  assert.equal(en["opp.case.not_held"], "not held");
+  // The panel names both reference figures itself (main's regas contract model): the wrapper
+  // passes those keys through and adds no figure of its own (review round 3).
+  assert.equal(en["regas.answer.bid_at_most"], "Price at target margin");
+  assert.equal(en["regas.answer.break_even_slot"], "Break-even slot price");
+  assert.equal(CASE_WORDS["regas.answer.bid_at_most"], undefined);
+  assert.equal(CASE_WORDS["regas.cost.max_bid"], undefined);
+  const wrapper = readFileSync(new URL("../src/components/opportunities/RegasCaseScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(wrapper, /opp-case-refs|not_held/, "no second set of reference figures");
+  // The state names still read as the design's words, never "Stop".
+  assert.equal(en[CASE_WORDS["regas.state.stop"]], "not viable at this level");
   // No case or Opportunities string says maximum, limit or stop.
   for (const [key, value] of Object.entries(en)) {
     if (!key.startsWith("opp.") || key === "opp.drawer.order_note") continue;

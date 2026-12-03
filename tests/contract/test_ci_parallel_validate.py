@@ -76,11 +76,16 @@ def test_validate_keeps_its_name_and_passes_only_when_every_part_passed() -> Non
         "validate-checks",
         "validate-tests",
         "validate-docs-tests",
+        "rust-compute-kernel",
     }
     check = gate["steps"][0]["run"]
     assert 'test "$CHECKS" = "success"' in check
     assert 'test "$TESTS" = "success"' in check
     assert 'test "$CHANGES" = "success"' in check
+    # The Rust kernel part is required too: success on a code change, skipped on docs only.
+    assert gate["steps"][0]["env"]["RUST_KERNEL"] == "${{ needs.rust-compute-kernel.result }}"
+    assert 'test "$RUST_KERNEL" = "success"' in check
+    assert 'test "$RUST_KERNEL" = "skipped"' in check
     assert "|| true" not in check
 
 
@@ -97,6 +102,7 @@ def test_only_a_docs_only_pull_request_skips_the_heavy_jobs() -> None:
     }
     assert skipped == {
         "validate-tests",
+        "rust-compute-kernel",
         "dependency-audit",
         "integration-postgres",
         "web-client-build",
@@ -137,3 +143,36 @@ def test_release_validate_and_the_pre_push_gate_run_in_parallel_workers() -> Non
     lock = (ROOT / "requirements.lock").read_text(encoding="utf-8")
     assert re.search(r"^pytest-xdist==\d", lock, re.MULTILINE)
     assert re.search(r"^execnet==\d", lock, re.MULTILINE)
+
+
+def test_the_rust_compute_kernel_is_built_locked_and_its_parity_tests_require_it() -> None:
+    # Desk review 2026-12-03, test 7: without a built library the parity test compared NumPy
+    # with NumPy. The job builds the crate from its committed lock file and runs the parity
+    # tests with the expectation variable that makes a missing library a failure.
+    ci = _ci()
+    job = ci["jobs"]["rust-compute-kernel"]
+    assert job["needs"] == "changes"
+    assert (ROOT / "crates" / "eurogas-compute" / "Cargo.lock").is_file()
+
+    steps = job["steps"]
+    rust = next(step for step in steps if "dtolnay/rust-toolchain@" in step.get("uses", ""))
+    assert rust["with"]["toolchain"] == "${{ env.RUST_TOOLCHAIN }}"
+    python = next(step for step in steps if "actions/setup-python@" in step.get("uses", ""))
+    assert python["with"]["python-version"] == "${{ env.PYTHON_VERSION }}"
+    install = next(step for step in steps if "--require-hashes" in str(step.get("run", "")))
+    assert "-r requirements-build.lock -r requirements.lock" in install["run"]
+
+    runs = [(step.get("working-directory"), str(step.get("run", ""))) for step in steps]
+    assert ("crates/eurogas-compute", "cargo build --release --locked") in runs
+    assert ("crates/eurogas-compute", "cargo test --locked") in runs
+    build_index = next(i for i, (_wd, run) in enumerate(runs) if run.startswith("cargo build"))
+    parity_index, parity = next(
+        (i, step) for i, step in enumerate(steps) if "pytest" in str(step.get("run", ""))
+    )
+    assert parity_index > build_index
+    assert parity["env"] == {"EUROGAS_EXPECT_RUST_KERNEL": "1"}
+    assert "tests/optimization/test_rust_compute_kernel_parity.py" in parity["run"]
+    assert "test_rust_compute_kernel_bit_parity_with_numpy_fallback" in parity["run"]
+    # The variable that makes the tests strict is the one the test support reads.
+    support = (ROOT / "tests" / "support" / "rust_kernel.py").read_text(encoding="utf-8")
+    assert 'EXPECT_RUST_KERNEL_ENV = "EUROGAS_EXPECT_RUST_KERNEL"' in support

@@ -100,6 +100,21 @@ def canonical_price_unit(unit: str) -> str:
     raise UnitConversionError(f"unsupported price unit: {unit!r}")
 
 
+def price_per_mwh_factor(unit: str) -> tuple[str, Decimal]:
+    """A price quotation's currency and the exact factor that brings it to that currency per MWh.
+
+    ``price x factor`` is the price in the currency's major unit per MWh, from the same factors
+    :func:`convert_price` uses, as Decimal for exact arithmetic: 3.00 USD/MMBtu x 3.41214...
+    = 10.2364 USD/MWh; 70 GBp/th x 0.341214... = 23.8850 GBP/MWh. No FX is involved.
+
+    Raises:
+        UnitConversionError: When the unit is not supported.
+    """
+
+    currency, divisor, energy_name = PRICE_UNITS[canonical_price_unit(unit)]
+    return currency, Decimal(str(ENERGY_UNITS_PER_MWH[energy_name])) / Decimal(str(divisor))
+
+
 def convert_energy(value: float, from_unit: str, to_unit: str) -> float:
     """Convert an energy quantity between :data:`ENERGY_UNITS_PER_MWH` units.
 

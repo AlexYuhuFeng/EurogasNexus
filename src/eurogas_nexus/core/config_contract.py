@@ -379,6 +379,48 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         required_when="never (optional native acceleration; ADR Decision 43)",
     ),
     ConfigVar(
+        name="EUROGAS_NEXUS_NUMERIC_THREADS",
+        scope="OPERATOR",
+        purpose=(
+            "Threads each process lets NumPy's BLAS, OpenMP and the HiGHS solver use "
+            "(a whole number, at least 1)."
+        ),
+        default="1",
+        sensitivity="public",
+        example="1",
+        notes=(
+            "Sets OPENBLAS_NUM_THREADS, OMP_NUM_THREADS, MKL_NUM_THREADS, NUMEXPR_NUM_THREADS "
+            "and VECLIB_MAXIMUM_THREADS at package import unless they are set, and the HiGHS "
+            "threads option; an invalid value falls back to 1 with a warning",
+            "1 on the desk's one PC: with several threads per operation a risk read stalls "
+            "under load (docs/operations/API_SERVING_AND_SHARED_CACHE.md, Numerical threads)",
+        ),
+    ),
+    ConfigVar(
+        name="OPENBLAS_NUM_THREADS",
+        scope="OPERATOR",
+        purpose="Threads of NumPy's BLAS (OpenBLAS), read once when NumPy loads.",
+        example="",
+        emitted_only=True,
+        notes=(
+            "Leave blank: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS at import (a "
+            "blank value counts as unset); set it only to give BLAS a different count",
+            "The images and the small-desk compose do not set it, so "
+            "EUROGAS_NEXUS_NUMERIC_THREADS alone decides",
+        ),
+    ),
+    ConfigVar(
+        name="OMP_NUM_THREADS",
+        scope="OPERATOR",
+        purpose="Threads of OpenMP-parallel native code, read once when it loads.",
+        example="",
+        emitted_only=True,
+        notes=(
+            "Leave blank: the package sets it from EUROGAS_NEXUS_NUMERIC_THREADS at import (a "
+            "blank value counts as unset); the images and the small-desk compose do not set it",
+        ),
+    ),
+    ConfigVar(
         name="UVICORN_WORKERS",
         scope="OPERATOR",
         purpose="API processes per server (read by uvicorn); more than one needs the shared cache.",
@@ -1868,6 +1910,15 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
         name="EUROGAS_NEXUS_PAYMENT_TERMS_INTEGRATION_TEST",
         scope="TEST_ONLY",
         purpose="Acknowledge the payment-terms PostgreSQL integration test.",
+    ),
+    ConfigVar(
+        name="EUROGAS_EXPECT_RUST_KERNEL",
+        scope="TEST_ONLY",
+        purpose=(
+            "Set to 1 by the CI job that builds crates/eurogas-compute: a kernel parity "
+            "test then fails unless the Rust library is the loaded backend "
+            "(tests/support/rust_kernel.py)."
+        ),
     ),
 )
 

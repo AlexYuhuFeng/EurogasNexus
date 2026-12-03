@@ -215,3 +215,75 @@ def test_detect_flow_anomalies_flags_1000x_unit_slip_without_mutating_series() -
     assert flags[0].gas_day == glitch_day
     assert flags[0].severity == "critical"
     assert "unit-scale" in flags[0].reason.lower()
+
+
+# Gas day D runs 06:00 Central European local time on D to 06:00 on D + 1: 05:00 UTC in winter,
+# 04:00 UTC in summer, 23 hours on the spring change day (2026-03-29) and 25 hours on the autumn
+# one (2026-10-25). Each case is one ENTSOG-style interval covering exactly one gas day.
+@pytest.mark.parametrize(
+    ("gas_day", "start_utc", "end_utc"),
+    [
+        (date(2026, 1, 15), _utc(2026, 1, 15, 5), _utc(2026, 1, 16, 5)),  # winter
+        (date(2026, 7, 1), _utc(2026, 7, 1, 4), _utc(2026, 7, 2, 4)),  # summer
+        (date(2026, 3, 28), _utc(2026, 3, 28, 5), _utc(2026, 3, 29, 4)),  # 23 h, spring change
+        (date(2026, 3, 29), _utc(2026, 3, 29, 4), _utc(2026, 3, 30, 4)),  # first summer day
+        (date(2026, 10, 24), _utc(2026, 10, 24, 4), _utc(2026, 10, 25, 5)),  # 25 h, autumn change
+        (date(2026, 10, 25), _utc(2026, 10, 25, 5), _utc(2026, 10, 26, 5)),  # first winter day
+    ],
+)
+def test_periodize_intervals_cuts_gas_days_where_gas_day_module_does(
+    gas_day: date, start_utc: datetime, end_utc: datetime
+) -> None:
+    from eurogas_nexus.domain.market.gas_day import gas_day_interval_utc, gas_day_label
+
+    # The fixture boundaries are the gas-day module's own boundaries for that day.
+    assert gas_day_interval_utc(start_utc) == (start_utc, end_utc)
+    assert gas_day_label(start_utc) == gas_day.isoformat()
+
+    ch = PointOperatorKey("ITP-TEST", "TSO-A", "entry")
+    one_day = RawFlowInterval(
+        channel=ch,
+        period_from_utc=start_utc,
+        period_to_utc=end_utc,
+        value_gwh_d=100.0,
+        last_update_utc=end_utc + timedelta(hours=6),
+    )
+    window = {"start_day": gas_day - timedelta(days=1), "end_day": gas_day + timedelta(days=1)}
+
+    assert periodize_intervals([one_day], **window) == {ch: {gas_day: 100.0}}
+
+    # Naive timestamps are read as UTC, as in the gas-day module.
+    naive = RawFlowInterval(
+        channel=ch,
+        period_from_utc=start_utc.replace(tzinfo=None),
+        period_to_utc=end_utc.replace(tzinfo=None),
+        value_gwh_d=100.0,
+        last_update_utc=(end_utc + timedelta(hours=6)).replace(tzinfo=None),
+    )
+    assert periodize_intervals([naive], **window) == {ch: {gas_day: 100.0}}
+
+    # An hour after the gas day starts belongs to that day only; an hour before, to the day before.
+    def _hour(at: datetime) -> RawFlowInterval:
+        return RawFlowInterval(ch, at, at + timedelta(hours=1), 1.0, end_utc + timedelta(hours=6))
+
+    assert periodize_intervals([_hour(start_utc)], **window) == {ch: {gas_day: 1.0}}
+    before = gas_day - timedelta(days=1)
+    assert periodize_intervals([_hour(start_utc - timedelta(hours=1))], **window) == {
+        ch: {before: 1.0}
+    }
+
+
+def test_periodize_intervals_respects_an_explicit_fixed_gas_day_hour() -> None:
+    # A caller that passes the hour keeps the old fixed 24-hour day: a summer interval cut at
+    # 04:00 UTC then overlaps the 05:00 UTC days on both sides.
+    ch = PointOperatorKey("ITP-TEST", "TSO-A", "entry")
+    summer_day = RawFlowInterval(
+        ch, _utc(2026, 7, 1, 4), _utc(2026, 7, 2, 4), 100.0, _utc(2026, 7, 2, 10)
+    )
+    fixed = periodize_intervals(
+        [summer_day],
+        start_day=date(2026, 6, 30),
+        end_day=date(2026, 7, 2),
+        gas_day_start_hour_utc=5,
+    )
+    assert fixed == {ch: {date(2026, 6, 30): 100.0, date(2026, 7, 1): 100.0}}
