@@ -388,8 +388,8 @@ def _solve_flow_highs(
     # One documented thread setting for every HiGHS model (core.numeric_threads).
     h.setOptionValue("threads", highs_threads())
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
-    h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
-    h.addRows(
+    added_cols = h.addCols(n_vars, col_costs, col_lower, col_upper, 0, [], [], [])
+    added_rows = h.addRows(
         n_nodes,
         [0.0] * n_nodes,
         [0.0] * n_nodes,
@@ -398,6 +398,10 @@ def _solve_flow_highs(
         row_indices,
         row_values,
     )
+    # A refused column or row leaves a model without its bounds or mass balance that still
+    # solves "optimal"; never read a flow from it.
+    if highspy.HighsStatus.kError in (added_cols, added_rows):
+        raise RuntimeError("HiGHS refused the network flow model (bounds or mass balance)")
 
     h.run()
     if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
@@ -655,6 +659,11 @@ def _validate_inputs(
     demands: list[FlowDemand],
 ) -> None:
     validate_network_edges(edges)
+    for edge in edges:
+        if edge.source == edge.target:
+            # A self-loop moves no gas, and its two entries in one node's balance row made HiGHS
+            # refuse every row, so the LP solved with no mass balance at all.
+            raise ValueError(f"edge must join two different nodes: {edge.edge_id}")
 
     for supply in supplies:
         if not supply.node.strip():
