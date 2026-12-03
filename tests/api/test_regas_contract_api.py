@@ -190,3 +190,56 @@ def test_book_isolation_for_the_contract_reads(desk):
                             params={"language": "en", "format": "pdf"} if path.startswith("owner")
                             else None, headers=who["trader.b"])
         assert hidden.status_code == 404, (path, hidden.text)
+
+
+_HH_FORMULA = {"kind": "formula", "index_hub": "HH", "pricing": "month",
+               "pricing_month": "2027-01", "slope": "1.2", "constant": "4.50",
+               "constant_unit": "MMBtu", "tolerance_pct": "5"}
+
+
+def test_a_henry_hub_price_typed_by_hand_is_read_in_usd_per_mmbtu(desk):
+    """1.2 x HH + 4.50 USD/MMBtu, HH typed as 3.00, 0.92 EUR/USD: 25.4273 EUR/MWh.
+
+    (1.2 x 3.00 + 4.50) = 8.10 USD/MMBtu x 3.412141633 MMBtu/MWh = 27.6383 USD/MWh x 0.92.
+    The typed 3.00 used to be read as 3.00 USD/MWh (17.4383 EUR/MWh).
+    """
+
+    _engine, who, client = desk
+    case = _open(client, who["trader.a"], offer=_HH_FORMULA,
+                 prices={"TTF": {"all": "30.60"}, "HH": {"all": "3.00"}}, fx="0.92")
+    assert case["inputs"]["prices"]["HH"]["unit"] == "USD/MMBtu"
+    answer = _answer(client, who["trader.a"], case["case_id"])
+    assert answer["cargo_price_per_mwh"] == "25.4273"
+    terms = answer["price_terms"]
+    assert terms["index"] == "10.2364" and terms["index_unit"] == "USD/MWh"
+    assert terms["per_mwh"] == "27.6383" and terms["in_hub_currency"] == "25.4273"
+    assert answer["price_units"] == {"TTF": "EUR/MWh", "HH": "USD/MMBtu"}
+    read = next(r for r in answer["reads"] if r["key"] == "price:HH:2027-01")
+    assert (read["native_value"], read["native_unit"]) == ("3.00", "USD/MMBtu")
+    assert read["source"].startswith("entered by hand")
+    assert "price:HH:2027-01" in answer["hand_entered"]
+
+
+def test_a_hand_price_in_a_unit_not_known_or_ambiguous_is_refused(desk):
+    _engine, who, client = desk
+    for hub, unit_text in (("HH", "USD/GJ"), ("HH", "EUR/MWh"), ("NBP", "GBP/th"),
+                           ("TTF", "EUR/bbl")):
+        refused = client.post("/api/desk/regas-auctions", json=_body(
+            offer=_HH_FORMULA, fx="0.92",
+            prices={"TTF": {"all": "30.60"}, hub: {"all": "3.00", "unit": unit_text}}),
+            headers=who["trader.a"])
+        assert refused.status_code == 422, (hub, unit_text, refused.text)
+        assert "price_unit_invalid" in refused.text, refused.text
+    # The hub's own quotation, or per MWh in its currency, stated explicitly, is accepted.
+    case = _open(client, who["trader.a"], offer=_HH_FORMULA, fx="0.92",
+                 prices={"TTF": {"all": "30.60"}, "HH": {"all": "10.2364", "unit": "usd/mwh"}})
+    assert case["inputs"]["prices"]["HH"]["unit"] == "USD/MWh"
+
+
+def test_a_hand_price_saved_before_units_were_stated_stays_per_mwh():
+    from eurogas_nexus.application.regas_auction import hand_price_unit
+
+    legacy = {"all": {"value": "30.60", "by": "trader.a", "at": "2026-11-28T09:00:00Z"}}
+    assert hand_price_unit("NBP", None, legacy) == "GBP/MWh"
+    assert hand_price_unit("NBP", None, None) == "GBp/th"
+    assert hand_price_unit("NBP", None, {**legacy, "unit": "GBp/th"}) == "GBp/th"

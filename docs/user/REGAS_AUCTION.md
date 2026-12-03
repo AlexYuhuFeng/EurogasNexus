@@ -315,6 +315,13 @@ These figures are the hand-worked examples in `tests/unit/test_regas_auction.py`
   missing ("TTF price: 4 days with no licensed or public price", a cost line, the benchmark rate)
   and offers to enter each by hand. Whatever is entered by hand is listed under the answer and in
   the report.
+- **A hub price entered by hand is typed as the market quotes it**: Henry Hub and JKM in
+  USD/MMBtu, NBP in GBp/th, the continental hubs in EUR/MWh (or per MWh in the hub's currency
+  when the trader states that unit). The product brings it to per MWh with the unit authority's
+  factors and keeps the figure as typed beside it. A unit it does not convert, one in another
+  currency than the hub's, and `GBP/th` (pence or pounds per therm cannot be told apart) are
+  refused. A price saved before units were stated stays per MWh, so a saved case gives the same
+  answer.
 - **Simulated prices** (the demo desk) give an answer labelled "Illustration, not a bid level"
   with the `sim` mark beside the figure; it never reads Room, At the limit or Stop.
 

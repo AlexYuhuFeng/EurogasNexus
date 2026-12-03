@@ -316,6 +316,51 @@ def _hub_currency(hub: str) -> str:
     return quote_currency(hub, "GBP" if hub == "NBP" else "EUR")
 
 
+def hand_price_unit(hub: str, raw: Any, held: dict | None = None) -> str:
+    """The quotation a hand-entered hub price is read in: as stated, else the hub's own.
+
+    A trader types an index as the market quotes it (Henry Hub in USD/MMBtu, NBP in GBp/th,
+    TTF in EUR/MWh); the unit authority (``domain.market.units``) brings it to per MWh. A unit
+    it does not know, or one in another currency than the hub's, is refused. ``GBP/th`` is
+    refused too: the authority reads it as pence per therm, a hundredfold away from pounds per
+    therm, so a trader states ``GBp/th`` (pence) or a per-MWh unit. A price stored before
+    prices carried a unit (``held`` without one) stays per MWh in the hub's currency, so a
+    saved case gives the same answer.
+
+    Raises:
+        RegasAuctionCaseError: ``price_unit_invalid`` with the units the hub accepts.
+    """
+
+    from eurogas_nexus.domain.market.units import (
+        HUB_NATIVE_PRICE_UNIT,
+        UnitConversionError,
+        canonical_price_unit,
+    )
+
+    currency = _hub_currency(hub)
+    text = str(raw or "").strip()
+    if not text:
+        if held and (held.get("all") or held.get("days")) and not held.get("unit"):
+            return f"{currency}/MWh"
+        return HUB_NATIVE_PRICE_UNIT.get(hub) or f"{currency}/MWh"
+    native = HUB_NATIVE_PRICE_UNIT.get(hub) or f"{currency}/MWh"
+    accepted = sorted({native, f"{currency}/MWh"})
+    refusal = (f"{hub} prices are entered in {' or '.join(accepted)}")
+    if text.upper() == "GBP/TH" and text != "GBp/th":
+        raise RegasAuctionCaseError("price_unit_invalid", f"{refusal}; {text} is ambiguous "
+                                    "(pence or pounds per therm): use GBp/th for pence")
+    try:
+        canonical = canonical_price_unit(text)
+    except UnitConversionError as exc:
+        raise RegasAuctionCaseError("price_unit_invalid", f"{refusal}; {text!r} is not a unit "
+                                    "the desk converts") from exc
+    code = canonical.split("/")[0]
+    if ("GBP" if code == "GBp" else code) != currency:
+        raise RegasAuctionCaseError("price_unit_invalid", f"{refusal}; {canonical} is in "
+                                    "another currency")
+    return canonical
+
+
 def _constant_unit(raw: Any) -> str:
     unit_text = str(raw or "MWh")
     if unit_text not in ("MWh", "MMBtu"):
@@ -603,7 +648,10 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
     for price_hub, entry in (values.get("prices") or {}).items():
         price_hub = str(price_hub).upper()
         held = prev_prices.get(price_hub) or {}
-        out_entry: dict[str, Any] = {}
+        if not isinstance(entry, dict):
+            raise RegasAuctionCaseError("price_invalid", f"{price_hub}: a price for the slot or "
+                                        "per day")
+        out_entry: dict[str, Any] = {"unit": hand_price_unit(price_hub, entry.get("unit"), held)}
         if entry.get("all") not in (None, ""):
             out_entry["all"] = _stamp(_number(entry["all"], f"{price_hub} price"),
                                       held.get("all"), actor, now)
@@ -614,7 +662,7 @@ def normalise(values: dict[str, Any], *, definition: Definition, previous: dict 
             out_entry.setdefault("days", {})[day_text] = _stamp(
                 _number(raw, f"{price_hub} {day_text}"), (held.get("days") or {}).get(day_text),
                 actor, now)
-        if out_entry:
+        if set(out_entry) != {"unit"}:
             prices[price_hub] = out_entry
 
     def hand(name: str, label: str) -> dict | None:
@@ -703,23 +751,40 @@ def _native(item) -> tuple[str, str] | None:
 def _price(reader, reads: _Reads, inputs: dict, hub: str, label: str, period) -> Valued:
     """A hub price per MWh: entered by hand for this day or the whole slot, else the reader."""
 
+    from eurogas_nexus.domain.lng.price_terms import price_per_mwh
+    from eurogas_nexus.domain.market.units import UnitConversionError
+
     entry = (inputs.get("prices") or {}).get(hub) or {}
     hand = _entered((entry.get("days") or {}).get(label) or entry.get("all"),
                     f"{hub} {label}")
     if hand is not None:
-        reads.add(f"price:{hub}:{label}", hand)
+        # Typed in the hub's own quotation (stored with the entry); per MWh through the unit
+        # authority, the figure as typed kept beside it. A price stored before prices carried a
+        # unit is per MWh in the hub's currency.
+        quoted = entry.get("unit") or f"{_hub_currency(hub)}/MWh"
+        per_mwh, factor = price_per_mwh(hand.value, quoted)
+        native = None
+        if factor:
+            native = (str(hand.value), quoted)
+            hand = Valued(per_mwh, hand.input_class,
+                          f"{hand.source} ({hand.value} {quoted} {factor})")
+        reads.add(f"price:{hub}:{label}", hand, native=native)
         return hand
     item = reader.price(hub, period)
     valued = _from_input(item, f"{hub} {label}")
     native = _native(item)
-    # An index quoted per MMBtu (Henry Hub, JKM) is brought to per MWh with the ontology's
-    # factor; the native figure stays beside it.
-    if valued.held and "MMBTU" in str(getattr(item, "unit", "") or "").upper():
-        from eurogas_nexus.domain.lng.price_terms import price_per_mwh
-
-        native = native or (str(valued.value), str(item.unit))
-        per_mwh, factor = price_per_mwh(valued.value, "MMBtu")
-        valued = Valued(per_mwh, valued.input_class, f"{valued.source} {factor}")
+    # The reader gives prices per MWh; a reader that ever gives another quotation is converted
+    # by the unit authority, and a unit it does not know is not read as per MWh.
+    quoted = str(getattr(item, "unit", "") or "")
+    if valued.held and "/" in quoted:
+        try:
+            per_mwh, factor = price_per_mwh(valued.value, quoted)
+        except UnitConversionError:
+            valued = missing(f"{hub} {label}: price unit {quoted} not converted")
+        else:
+            if factor:
+                native = native or (str(valued.value), quoted)
+                valued = Valued(per_mwh, valued.input_class, f"{valued.source} {factor}")
     reads.add(f"price:{hub}:{label}", valued, item, native=native)
     return valued
 
@@ -1044,6 +1109,13 @@ def answer(session, caller, inputs: dict[str, Any], *, book_id: str | None = Non
         "last_day": case.days[-1].isoformat(),
     }
     out["terminal_meta"] = meta
+    # The quotation each hub's price is typed in when entered by hand (its own, rule 17).
+    stored_prices = inputs.get("prices") or {}
+    priced = [case.hub] + ([case.cargo.index_hub] if case.cargo.kind == "formula"
+                           and case.cargo.index_hub != case.hub else [])
+    out["price_units"] = {
+        hub: (stored_prices.get(hub) or {}).get("unit")
+        or hand_price_unit(hub, None, stored_prices.get(hub)) for hub in priced}
     # Native quotation beside each day's price (rule 17).
     natives = {row["key"]: row for row in reads.rows}
     for row in out.get("days", []):

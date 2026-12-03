@@ -383,6 +383,26 @@ def test_both_tools_price_a_cargo_through_one_conversion():
     assert price_per_mwh(D("70"), "GBp/th")[0] == price_per_mwh(D("70"), "p_th")[0]
 
 
+@pytest.mark.parametrize("unit", ["USD/GJ", "EUR/th", "per_gj", "USD/bbl", ""])
+def test_a_price_unit_the_authority_does_not_know_is_refused(unit):
+    """Never read as per MWh: USD/GJ used to come back unchanged, as if it were USD/MWh."""
+
+    from eurogas_nexus.domain.market.units import UnitConversionError
+
+    with pytest.raises(UnitConversionError):
+        price_per_mwh(D("3.00"), unit)
+
+
+def test_the_conversion_uses_the_unit_authority_factors():
+    from eurogas_nexus.domain.market.units import price_per_mwh_factor
+
+    assert price_per_mwh(D("3.00"), "USD/MMBtu")[0] == D("3.00") * price_per_mwh_factor(
+        "USD/MMBtu")[1]
+    assert price_per_mwh(D("3.00"), "MMBtu")[0] == D("3.00") * MMBTU_PER_MWH
+    assert price_per_mwh(D("70"), "GBp/th")[0] == D("70") * price_per_mwh_factor("GBp/th")[1]
+    assert price_per_mwh(D("30.6"), "EUR/MWh") == (D("30.6"), "")
+
+
 # ----------------------------------------------------------------------------- one model
 
 
