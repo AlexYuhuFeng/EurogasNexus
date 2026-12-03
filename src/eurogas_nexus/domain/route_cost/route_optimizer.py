@@ -319,6 +319,11 @@ def recommend_route_allocation(
         else:
             evaluated.append(evaluation)
 
+    evaluated, incomparable = _split_incomparable(evaluated)
+    if incomparable:
+        warnings.append("RANKING_BASIS_MIXED")
+        excluded.extend(incomparable)
+
     remaining = request.required_quantity_mwh_per_day
     allocations: list[RouteAllocation] = []
     ranked = sorted(evaluated, key=_ranking_key)
@@ -415,6 +420,8 @@ def recommend_route_allocation(
         assumptions=[
             "Candidates with sale prices are ranked by executable netback.",
             "Candidates without sale prices are ranked by lowest route cost.",
+            "Netbacks or costs stated in more than one currency or unit are not ranked "
+            "against each other; those candidates are excluded (RANKING_BASIS_MIXED).",
             "A candidate whose cost is missing or cannot be priced is excluded; "
             "an unknown cost is never treated as a zero charge.",
             "Caller-supplied source references are echoed as unverified input "
@@ -660,6 +667,58 @@ def _tso_access_blockers(
             for tso in inaccessible_tsos(candidate.required_tso_access, accessible_tsos)
         ]
     return []
+
+
+def _ranking_basis(route: _EvaluatedRoute) -> tuple[str, str, str] | None:
+    """What a candidate's ranking number is stated in: its netback in the sale price's
+    currency and unit, else its route cost in the cost's; None when it has neither."""
+
+    if route.netback is not None:
+        candidate = route.candidate
+        return ("netback", (candidate.price_currency or "").strip(),
+                (candidate.price_unit or "").strip())
+    if route.route_cost is not None:
+        return ("cost", (route.currency or "").strip(), (route.unit or "").strip())
+    return None
+
+
+def _split_incomparable(
+    evaluated: Sequence[_EvaluatedRoute],
+) -> tuple[list[_EvaluatedRoute], list[ExcludedRoute]]:
+    """Keep the candidates whose ranking numbers can be compared with each other.
+
+    Netbacks rank against netbacks and costs against costs; within each group the numbers
+    must share one currency and unit (a GBP cost of 0.9 is not cheaper than an EUR cost of
+    1.0, and 0.1157 p/kWh/d is not comparable with 1.0 EUR/MWh). A group stated in more than
+    one currency or unit cannot be ordered, so its candidates are excluded with
+    ``RANKING_BASIS_MIXED`` (no conversion here; the caller states one basis).
+    """
+
+    bases: dict[str, set[tuple[str, str]]] = {}
+    for route in evaluated:
+        basis = _ranking_basis(route)
+        if basis is not None:
+            bases.setdefault(basis[0], set()).add(basis[1:])
+    mixed = {group for group, identities in bases.items() if len(identities) > 1}
+    if not mixed:
+        return list(evaluated), []
+    kept: list[_EvaluatedRoute] = []
+    excluded: list[ExcludedRoute] = []
+    for route in evaluated:
+        basis = _ranking_basis(route)
+        if basis is None or basis[0] not in mixed:
+            kept.append(route)
+            continue
+        excluded.append(
+            ExcludedRoute(
+                route_id=route.candidate.route_id,
+                route_name=route.candidate.route_name,
+                blockers=[f"RANKING_BASIS_MIXED:{basis[0]} in {basis[1]} {basis[2]}".strip()],
+                route_cost=route.route_cost,
+                netback=route.netback,
+            )
+        )
+    return kept, excluded
 
 
 def _ranking_key(route: _EvaluatedRoute) -> tuple[int, float, float, str]:
