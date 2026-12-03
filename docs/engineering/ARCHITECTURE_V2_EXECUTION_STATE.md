@@ -6,6 +6,21 @@ stays quick to read.
 
 Earlier entries: [2026-10-31 to 2026-11-25](history/ARCHITECTURE_V2_EXECUTION_LOG_2026-10-31_TO_2026-11-25.md) · [to 2026-10-30](history/ARCHITECTURE_V2_EXECUTION_LOG_TO_2026-10-30.md).
 
+## 2026-12-03 — PR #90 review fixes (branch `fix/engine-defects-review`, not pushed)
+
+- **B1, full-curve VaR freshness:** `compute_full_curve_var` refuses (`tenor_history_stale`) when a
+  held month is in delivery or the held months' last common close is more than four days behind
+  the newest; the ladder and the daily report's outlook run the flat-hub method and name the
+  reason; the method note's `closes_to` is the last day used (`var_closes_to`).
+- **Storage:** `time_limit_reached` status with `highs_milp` backend; `LSMC_NOT_CONVERGED` warning;
+  `StorageSolveNotOptimal` (422 `optimization_not_solved`) for a rolling-intrinsic re-solve
+  without a plan; non-concave ratchet curves refused; brute-force direction check under ratchets.
+- **SDK:** `StorageExtrinsicResultDTO.headline_method` defaults to `None`.
+- **Threads:** `EUROGAS_NEXUS_NUMERIC_THREADS` is the one setting; the images and compose no
+  longer set `OPENBLAS_NUM_THREADS` / `OMP_NUM_THREADS`, the templates leave them blank.
+- Open: pricing an in-delivery month on a prompt series inside the full-curve method (needs a
+  day-ahead or balance-of-month series that the roll rule can follow).
+
 ## 2026-12-02 — Waves 8–13 Performance, Quant, SDK, Docs Cleanup & Handoff to Claude
 
 - **Merged on `main` (100% green hosted CI through `80ba050d`):**
