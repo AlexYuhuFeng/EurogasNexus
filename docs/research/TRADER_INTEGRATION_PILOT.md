@@ -1,13 +1,13 @@
 # Trader integration pilot
 
-The ETRM target is Enuit ENTRADE. Its reports, exports and API are documented
-in the [Enuit documentation portal](https://docs.enuitcloud.com/home/en-us/).
-The pilot mapping in examples/integrations/entrade is synthetic and must be
-matched to the customer's approved report. Keep ENTRADE the source of record.
+The target is the desk's ETRM. Its reports, exports and API are documented
+by its vendor; the owner holds the reference.
+The pilot mapping in examples/integrations/etrm_pilot is synthetic and must be
+matched to the customer's approved report. Keep the ETRM the source of record.
 
 Set EUROGAS_NEXUS_DEAL_FORMATS_DIR in a test process to
-examples/integrations/entrade and run scripts/ops/check_deal_format.py for each
-CSV with --format entrade_pilot. The API regression imports the initial,
+examples/integrations/etrm_pilot and run scripts/ops/check_deal_format.py for each
+CSV with --format etrm_pilot. The API regression imports the initial,
 amended, repeated and cancelled files into a scoped book and checks version
 history. Before production, reconcile one customer book against the
 customer's position report. Confirm stable trade/leg IDs, cancellation
@@ -38,6 +38,6 @@ supporting an unsent ticket. Confirm capability and exact listing mapping with
 the project owner before sandbox testing. No vendor outreach is part of this
 pilot.
 
-Local focused validation: ENTRADE API lifecycle and Teams card checks,
+Local focused validation: ETRM pilot lifecycle and Teams card checks,
 6 passed. Existing Excel and Joule proof points are documented in their
 respective handoffs.

@@ -450,9 +450,9 @@ def test_day_pnl_uses_the_ladder_marks_and_carries_values_from_close_to_close(de
     assert day2["status"]["label"] == "desk estimate, before ETRM close"
 
 
-def test_entrade_synthetic_pilot_preserves_lifecycle(desk, monkeypatch):
+def test_etrm_synthetic_pilot_preserves_lifecycle(desk, monkeypatch):
     _, who, client = desk
-    fixture = Path(__file__).resolve().parents[2] / "examples/integrations/entrade"
+    fixture = Path(__file__).resolve().parents[2] / "examples/integrations/etrm_pilot"
     monkeypatch.setenv("EUROGAS_NEXUS_DEAL_FORMATS_DIR", str(fixture))
     headers = {**who["trader.a"], "Content-Type": "text/csv"}
     for phase, expected in (
@@ -461,7 +461,7 @@ def test_entrade_synthetic_pilot_preserves_lifecycle(desk, monkeypatch):
     ):
         response = client.post(
             "/api/desk/deals/import",
-            params={"book_id": "desk-a", "file_name": f"{phase}.csv", "format": "entrade_pilot"},
+            params={"book_id": "desk-a", "file_name": f"{phase}.csv", "format": "etrm_pilot"},
             content=(fixture / f"{phase}.csv").read_bytes(),
             headers=headers,
         )
@@ -471,7 +471,7 @@ def test_entrade_synthetic_pilot_preserves_lifecycle(desk, monkeypatch):
         assert data["counts"][expected] == 1
     history = client.get(
         "/api/desk/deals/history",
-        params={"deal_key": "ENTRADE:synthetic-001"},
+        params={"deal_key": "ETRM:synthetic-001"},
         headers=who["trader.a"],
     ).json()["data"]
     assert [row["status"] for row in history] == ["live", "live", "cancelled"]

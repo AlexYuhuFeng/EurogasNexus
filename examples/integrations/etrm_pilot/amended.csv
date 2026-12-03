@@ -1,0 +1,2 @@
+etrm_deal_id,etrm_trade_date,etrm_market,etrm_product,etrm_side,etrm_quantity,etrm_quantity_unit,etrm_price,etrm_price_unit,etrm_status,etrm_trader
+synthetic-001,2026-11-30,TTF,Jan-27,Buy,12,MWh,31.25,EUR/MWh,live,synthetic-trader
