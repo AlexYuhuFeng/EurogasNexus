@@ -114,15 +114,23 @@ test("every variable a stylesheet reads is declared somewhere", () => {
   );
   const sources = files.map((file) => ({ file, text: readFileSync(new URL(file, srcRoot), "utf8") }));
   const declared = new Set<string>();
-  for (const { text } of sources) {
-    for (const [, name] of text.matchAll(/(--[a-zA-Z0-9-]*[a-zA-Z0-9])\s*:/g)) declared.add(name);
+  const declaredInCss = new Set<string>();
+  for (const { file, text } of sources) {
+    for (const [, name] of text.matchAll(/(--[a-zA-Z0-9-]*[a-zA-Z0-9])\s*:/g)) {
+      declared.add(name);
+      if (file.endsWith(".css")) declaredInCss.add(name);
+    }
     // Variables set from script (style={{ "--x": … }}, setProperty("--x", …)).
     for (const [, name] of text.matchAll(/["'`](--[a-zA-Z0-9-]*[a-zA-Z0-9])["'`]/g)) declared.add(name);
   }
   const undeclared: string[] = [];
   for (const { file, text } of sources.filter(({ file }) => file.endsWith(".css"))) {
     for (const [, name, rest] of text.matchAll(/var\(\s*(--[a-zA-Z0-9-]*[a-zA-Z0-9])\s*([,)])/g)) {
-      if (rest === ")" && !declared.has(name)) undeclared.push(`${file}: ${name}`);
+      if (rest !== ")") continue;
+      // A design token (--ds-*) is declared in a stylesheet, not only named in script: a token's
+      // name written in TypeScript (app/mapPalette.ts lists the map's) does not define it.
+      const known = name.startsWith("--ds-") ? declaredInCss.has(name) : declared.has(name);
+      if (!known) undeclared.push(`${file}: ${name}`);
     }
   }
   assert.deepEqual([...new Set(undeclared)], []);
