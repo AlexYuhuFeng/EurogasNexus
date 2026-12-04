@@ -767,6 +767,8 @@
   "decision.dispatch.withdrawal": "采气",
   "decision.dispatch.withdrawal_cost": "采气成本（GBP/MWh）",
   "decision.dispatch.withdrawal_efficiency": "采气效率",
+  "decision.dispatch.withheld": "不显示：没有可用排程",
+  "decision.dispatch.withheld_help": "本次运行未得到排程（原因见状态与警告），因此没有价值和期末库存可显示。",
   "decision.nomination.accepted": "已接受",
   "decision.nomination.add_instruction": "新增指令",
   "decision.nomination.add_window": "新增窗口",

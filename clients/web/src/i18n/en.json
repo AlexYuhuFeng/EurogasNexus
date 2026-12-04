@@ -767,6 +767,8 @@
   "decision.dispatch.withdrawal": "Withdraw",
   "decision.dispatch.withdrawal_cost": "Withdrawal cost (GBP/MWh)",
   "decision.dispatch.withdrawal_efficiency": "Withdrawal efficiency",
+  "decision.dispatch.withheld": "Withheld: no usable schedule",
+  "decision.dispatch.withheld_help": "The run ended without a schedule (its status and warnings say why), so there is no value and no ending inventory to show.",
   "decision.nomination.accepted": "Accepted",
   "decision.nomination.add_instruction": "Add an instruction",
   "decision.nomination.add_window": "Add a window",
