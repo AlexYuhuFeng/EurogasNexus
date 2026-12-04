@@ -242,7 +242,9 @@ def _daily_rows(
 
 #: The fields of a :func:`curve_close_rows` row, in order. ``day`` is the trade date of
 #: ``observed_at_utc``; ``price_mwh`` is the close in its currency per MWh, as in
-#: :func:`daily_rows`; ``simulated`` as there (a flagged row or a ``*_Sim`` source).
+#: :func:`daily_rows`; ``simulated`` as there (a flagged row or a ``*_Sim`` source);
+#: ``tenor`` the stated tenor, as there, so a close under a rolling label
+#: (:func:`is_rolling_month_tenor`) gives way to the contract's own close at the same time.
 CURVE_CLOSE_FIELDS = (
     "hub",
     "hub_resolved",
@@ -253,7 +255,26 @@ CURVE_CLOSE_FIELDS = (
     "period_end_utc",
     "price_mwh",
     "simulated",
+    "tenor",
 )
+
+#: Stated tenors (lower case, as the rows carry them) that are the rolling front-month
+#: label, not a delivery month: ``month-ahead`` (what the imports store and every reader
+#: keys on) and the aliases ``instrument_catalogue.classify_tenor`` reads as the rolling
+#: ``M+1`` (``ma``, ``m+1``) or the resource pool as month-ahead (``front-month``). A
+#: contract's own close names its delivery month itself; a close under one of these labels is
+#: that contract's price only through the label's roll onto it.
+ROLLING_MONTH_TENORS = ("month-ahead", "front-month", "ma", "m+1")
+
+
+def is_rolling_month_tenor(tenor: str | None) -> bool:
+    """``tenor`` is a rolling front-month label (:data:`ROLLING_MONTH_TENORS`).
+
+    The SQL side of the same test is :func:`_rolling_label_first`; the two must agree.
+    """
+
+    return bool(tenor) and tenor.lower() in ROLLING_MONTH_TENORS
+
 
 #: Marks a :func:`curve_close_rows` read among the composed reads :func:`shared_daily_rows`
 #: answers once, so it never answers a :func:`daily_rows` read of the same window.
@@ -321,7 +342,7 @@ def _curve_close_rows(
                 factor = factors[(unit_text, currency)] = None if scale is None else scale[0]
             if factor is None:
                 continue  # not a price per unit of energy this read can use
-            hub, hub_resolved, _tenor, _settlement, simulated = about(text, product)
+            hub, hub_resolved, tenor, _settlement, simulated = about(text, product)
             append(
                 (
                     hub,
@@ -333,6 +354,7 @@ def _curve_close_rows(
                     end,
                     float(price) * factor,
                     simulated or _simulated_source(source),
+                    tenor,
                 )
             )
     if not read.filter_rows:
@@ -419,7 +441,9 @@ class _Read:
     def __init__(self, principal: Any) -> None:
         self.principal = principal
         #: Selected rows: product, price, unit, currency, observed_at_utc, source_system,
-        #: metadata text, period_start_utc, period_end_utc; time-ordered.
+        #: metadata text, period_start_utc, period_end_utc; in a total order (see
+        #: :func:`_entitled_closes`): time, a rolling label before a contract's own name,
+        #: then the primary key.
         self.records: Any = ()
         #: True when no entitlement was pushed into SQL (the deployment token): the caller
         #: applies the row-level licensing check (``market_reads.filter_entitled_rows``).
@@ -442,6 +466,18 @@ def _entitled_closes(
     :func:`daily_rows`), in time order, bounded at :data:`MAX_OBSERVATION_ROWS`. The rows
     are streamed from a Core statement while the session is open: the ORM's per-row
     entities and a full ``fetchall`` cost more than the SQL itself on a 57 000-row read.
+
+    The order is total, so both databases return the same rows in the same order on every
+    run. Readers keep a day's last close per series, and two closes can share an instant: a
+    contract's own close and the month-ahead close of the same delivery month, published at
+    the same time on the same trade date, both map onto that month's full-curve series.
+    PostgreSQL's parallel sort does not keep the order of rows tied on ``observed_at_utc``,
+    so which of the two won moved the full-curve VaR from run to run (2026-12-04). At equal
+    time a close under a rolling label (:func:`is_rolling_month_tenor`) comes first, so the
+    contract's own close, which names its delivery month itself, is read last and wins;
+    any remaining tie is ordered by the primary key in binary (code point) order, the same
+    on SQLite and on PostgreSQL whatever the database's collation, never by physical order.
+    ``position_inputs.tenor_series_of_closes`` applies the same preference itself.
     """
 
     from datetime import UTC, datetime, time, timedelta
@@ -529,11 +565,35 @@ def _entitled_closes(
                     )
                 )
             statement = statement.where(or_(*windows))
-        statement = statement.order_by(MarketObservationRecord.observed_at_utc).limit(
-            MAX_OBSERVATION_ROWS + 1
-        )
+        observation_id = MarketObservationRecord.observation_id
+        statement = statement.order_by(
+            MarketObservationRecord.observed_at_utc,
+            _rolling_label_first(),
+            # Binary order on both databases (SQLite's default; PostgreSQL's "C").
+            observation_id if naive else observation_id.collate("C"),
+        ).limit(MAX_OBSERVATION_ROWS + 1)
         read.records = _bounded(session.connection().execute(statement))
         yield read
+
+
+def _rolling_label_first() -> Any:
+    """0 for a row whose stated tenor is a rolling month label, else 1: the SQL side of
+    :func:`is_rolling_month_tenor`, on the tenor ``_Described`` states (the metadata's
+    ``tenor`` when it is not empty, else the product, in lower case)."""
+
+    from sqlalchemy import case, func
+
+    from eurogas_nexus.db.models import MarketObservationRecord
+
+    stated = func.lower(
+        func.coalesce(
+            func.nullif(MarketObservationRecord.metadata_json["tenor"].as_string(), ""),
+            MarketObservationRecord.product,
+        )
+    )
+    # A simple CASE: the stated tenor is extracted once per row (the sort evaluates this for
+    # every row of a 57 000-row read; a searched CASE with IN and LIKE extracted it twice).
+    return case({tenor: 0 for tenor in ROLLING_MONTH_TENORS}, value=stated, else_=1)
 
 
 def _bounded(records: Iterable[Any]) -> Iterator[Any]:
