@@ -118,9 +118,11 @@ one carries our id, the trade reads *Booked* with the ETRM's deal number. A tick
 again, and both tickets are in the audit trail. A trade from an exchange file, a cancelled one or
 one already booked gets no ticket. Nexus does not book the trade: the ETRM's own controls do.
 
-**ETRM entry sheet.** *ETRM entry sheet (XLSX)* or *(CSV)*: the day's live deals in the column
-order, headers and formats of the ETRM's entry template, ready to paste or load. A phone trade
-whose ticket was made says so in the sheet's *Source* column, so it is not keyed twice.
+**ETRM entry sheet.** *ETRM entry sheet (XLSX)* or *(CSV)*: the day's live deals the ETRM has not
+booked yet, in the column order, headers and formats of the ETRM's entry template, ready to paste
+or load. It is the desk's check that nothing was missed. A phone trade whose ticket was made stays
+on the sheet, and says so in the *Source* column so it is not keyed twice: a ticket made is not a
+trade booked. A trade leaves the sheet only once the ETRM's own booking replaces it.
 
 ## 5. Close the business day: the ETRM's bookings and the close
 

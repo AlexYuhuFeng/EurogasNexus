@@ -1048,20 +1048,26 @@ def deal_history(session, deal_key: str) -> list[dict[str, Any]]:
 
 
 def etrm_sheet(session, *, day: date, file_format: str) -> tuple[bytes, str, str]:
-    """The day's deals in the ETRM entry layout: (content, media type, file name)."""
+    """The day's deals the ETRM has not booked yet, in the ETRM entry layout.
+
+    Returns (content, media type, file name). A ticketed phone trade stays on the sheet, marked
+    in its Source column, until the ETRM's own booking replaces it (ADR Decision 44): a ticket
+    made is not a trade booked, and the sheet is the desk's check that nothing was missed.
+    """
 
     from eurogas_nexus.domain.deals.sheet import sheet_csv, sheet_xlsx
 
     layout = sheet_layout()
-    records = current_deals(session, day=day)
+    records = [record for record in current_deals(session, day=day)
+               if (record.booking_state or "provisional") != "booked"]
     kinds = position_kinds(session, records, day)
     values = [sheet_values(record, kinds.get(record.deal_key)) for record in records]
     name = f"etrm-entry-{day.isoformat()}"
     if file_format == "xlsx":
         about = [("Business date", day.isoformat()), ("Layout", layout.title),
                  ("Layout file", layout.source_path), ("Deals", str(len(values))),
-                 ("Note", "Captured deals for keying into the ETRM; the ETRM is the official "
-                          "record.")]
+                 ("Note", "Captured deals the ETRM has not booked yet, for keying into the "
+                          "ETRM; the ETRM is the official record.")]
         return (sheet_xlsx(layout, values, about),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 f"{name}.xlsx")
