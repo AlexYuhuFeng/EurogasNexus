@@ -361,7 +361,7 @@ def get_position_ladder(
                 about=about,
             )
         return report_response(
-            payload["rows"],
+            _export_rows(payload["rows"], inputs.resolved),
             report="position-ladder",
             format=format,
             title="Position ladder",
@@ -379,6 +379,42 @@ def get_position_ladder(
             for (hub, month), delta in sorted(tenor_shocks.items())
         ],
     )
+
+
+def _export_rows(rows: list[dict], resolved: dict) -> list[dict]:
+    """Ladder rows for a file: each mark with its own provenance beside it (audit EN-11).
+
+    The mark's instant (UTC), source, kind, freshness state and whether it is simulated come
+    from the one resolved price that marked the row, as the JSON's ``resolved_price`` does; a
+    simulated mark says so in ``mark_simulated`` (the price strip export's convention). The
+    rows' ``marks_as_of``/``state`` describe the hub's daily close history (what VaR and the
+    freshness rule read), not the mark, so the file names them ``close_history_*``.
+    """
+
+    out = []
+    for row in rows:
+        price = resolved.get((row["hub"], row["month"])) or {}
+        mark_kind = price.get("kind") or (
+            "flat_close" if row.get("mark_method") == "flat" else None
+        )
+        item: dict = {}
+        for key, value in row.items():
+            if key == "marks_as_of":
+                item["close_history_as_of"] = value
+            elif key == "state":
+                item["close_history_state"] = value
+            else:
+                item[key] = value
+            if key == "mark_quote_unit":
+                item["mark_as_of_utc"] = price.get("as_of_utc")
+                item["mark_source_system"] = price.get("source_system")
+                item["mark_kind"] = mark_kind
+                item["mark_state"] = price.get("state")
+                item["mark_simulated"] = (
+                    bool(price.get("simulated")) if row.get("mark") is not None else None
+                )
+        out.append(item)
+    return out
 
 
 def _cargo_rows(legs, horizon_start, horizon_end) -> dict[tuple[str, str], list[dict]]:
