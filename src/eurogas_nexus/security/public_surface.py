@@ -111,6 +111,11 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/desk/beach/{contract_id}/nominations",
         "/api/desk/beach/{contract_id}/allocations",
         "/api/desk/beach/{contract_id}/instructions",
+        # Benchmark methodologies (docs/product/BENCHMARK_METHODOLOGY.md): the catalogue, one
+        # series with its versions, recording a version (four eyes) and a model draft.
+        "/api/desk/benchmarks/methodologies",
+        "/api/desk/benchmarks/methodologies/{series}",
+        "/api/desk/benchmarks/methodologies/{series}/draft",
         "/api/reports/catalogue",
         "/api/reports/plan",
         "/api/reports/market",

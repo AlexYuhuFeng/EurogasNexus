@@ -57,7 +57,10 @@ and persona grant nothing.
 | Instruction to the scheduling agent | `gas_day_nomination_events` | prepared, marked as sent (who, when recorded, and `sent_at_utc`, when it was actually sent), confirmed with the quantity; recording sends nothing |
 | Benchmark values | `beach_benchmark_values` | typed by hand (who, when) or imported from the customer's exported file (its name and SHA-256 kept, never the file) |
 
-The product never fetches, embeds or ships a publisher's values.
+The product never fetches, embeds or ships a publisher's values. Where no value is entered for
+the period and the contract's series is public, the cost read forms it from the public prices
+the product already holds under the firm's consent, as the series' methodology in force says
+(never for a licensed series): see [Benchmark methodologies](BENCHMARK_METHODOLOGY.md).
 
 ## Calculations
 
