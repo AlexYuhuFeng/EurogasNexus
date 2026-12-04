@@ -52,10 +52,11 @@ profiles, route modules, API services, and dependency providers.
 
 - Trade execution and order routing endpoints.
 - Nomination submission endpoints.
-- Trade capture endpoints.
+- Endpoints that make the product the record of trades, or edit, cancel or delete
+  an ETRM booking. Provisional trades and pre-filled ETRM tickets are allowed
+  (ADR Decision 44).
 - Official approval endpoints.
 - Legal advice or official recommendation endpoints.
-- Live connector endpoints.
 
 ## Milestone 6 Additions
 

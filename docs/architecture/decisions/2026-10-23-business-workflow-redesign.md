@@ -46,6 +46,10 @@ A business question owns its workflow. A technical module never earns a new page
 merely because it exists. Existing routes remain compatibility entry points while
 task composition changes.
 
+Amended 2026-12-04 by Decision 44: a page is earned by a job and workflow that no
+existing page serves; the live position may include provisional trades, labelled as
+such and replaced by the ETRM's bookings at each close.
+
 ## Personas, responsibility and completion
 
 | Work context | Trigger and question | Main workspace content | Completion artifact |

@@ -204,13 +204,14 @@ Do not add routes for:
 - order entry;
 - order routing;
 - trade execution;
-- trade capture;
+- trade capture as the record of trades (provisional trades and pre-filled ETRM
+  tickets are allowed, ADR Decision 44);
 - nomination submission;
 - official approval;
 - official recommendation;
 - legal advice;
 - auto-trading;
-- ETRM replacement records.
+- ETRM replacement records (editing, cancelling or deleting an ETRM booking).
 
 ## Implementation Gate
 

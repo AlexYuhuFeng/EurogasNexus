@@ -45,7 +45,7 @@ The following rules are binding unless superseded by an accepted ADR.
 25. Web and Tauri share the same business UI.
 26. Different user types share one interaction language.
 27. Work modes change composition, not authority.
-28. A new capability does **not** automatically earn a new page.
+28. A new capability does **not** automatically earn a new page: a page is earned by a job and workflow no existing page serves (AGENTS.md rule 9, ADR Decision 44).
 29. Business users see business-impact health; operators see technical internals.
 30. Product behaviour SHALL be task-oriented rather than feature-page-oriented.
 

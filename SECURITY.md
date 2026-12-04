@@ -66,10 +66,11 @@ The active `1.0.0-beta` line supports the backend/API, PostgreSQL runtime store,
 CLI, React Web workspace, Tauri desktop shells, public-source ingestion, and
 decision-support research workflows.
 
-Trade execution, order entry, order routing, trade capture, nomination submission, official
-approval, legal advice, official trading recommendations, auto-trading, ETRM replacement
-behavior, live commercial provider connectors, multi-tenant SaaS, public signup, and SCIM
-are out of scope. Interactive enterprise OIDC login is delivered for single-organization
+Trade execution, order entry, order routing, trade capture as the record of trades,
+nomination submission, official approval, legal advice, official trading recommendations,
+auto-trading, ETRM replacement behavior, multi-tenant SaaS, public signup, and SCIM are out of
+scope. A provisional copy of the desk's trades and live connectors through the customer's own
+entitlement are in scope (ADR Decision 44). Interactive enterprise OIDC login is delivered for single-organization
 deployments; live enterprise IdP acceptance and external penetration testing (G15) remain
 deployment-specific gates.
 

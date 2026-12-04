@@ -328,7 +328,9 @@ is impossible; the "hub series" mixes contracts and price types (root causes 1 t
    day, and per hour where needed), and optional volume terms (minimum and maximum daily
    quantity, make-up, carry-forward). The version carries the trader, the legal entity, the
    book, the counterparty and the unique transaction identifier (UTI). This is a copy, not
-   trade capture: Decision 11 stands.
+   trade capture: Decision 11 stands. Decision 44 (2026-12-04) adds the provisional copy before
+   the ETRM books a trade (venue trade feeds, a phone trade recorded once), which the ETRM's
+   bookings replace.
 4. **Exact money.** Money, prices and contractual quantities are stored as exact decimals
    (`Numeric(28, 10)` for amounts and prices, `Numeric(20, 6)` for energy) with an explicit ISO
    currency and unit beside them. No column name contains a currency. Physical measurements
@@ -1041,7 +1043,8 @@ Each is a concrete question, with a recommendation and the consequence of each a
 
 1. **Is the ETRM or Nexus the master for trades and the official profit and loss?**
    *Recommendation: the ETRM.* Yes: Nexus keeps a versioned copy, explains and reconciles; no
-   trade capture; Decision 11 holds; the plan as written. No (Nexus as master): Nexus becomes a
+   trade capture; Decision 11 holds; the plan as written. (Owner, 2026-12-04: the ETRM, with a
+   provisional copy in Nexus until the ETRM books each trade; Decision 44.) No (Nexus as master): Nexus becomes a
    trade capture and accounting system with a different regulatory and audit burden, which
    contradicts rule 8's spirit and adds at least a year.
 2. **May Nexus's risk figures become a firm's official risk?**

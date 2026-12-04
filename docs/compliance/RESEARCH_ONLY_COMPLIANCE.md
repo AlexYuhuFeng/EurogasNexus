@@ -7,14 +7,14 @@ Eurogas Nexus must preserve a clear research-only boundary.
 - Execute trades.
 - Enter orders.
 - Route orders.
-- Capture trades as a system of record.
+- Capture trades as a system of record (a provisional copy that the ETRM's
+  bookings replace is allowed; ADR Decision 44).
 - Submit nominations.
 - Provide official approvals.
 - Provide legal advice.
 - Provide official trading recommendations.
 - Auto-trade.
 - Replace an ETRM.
-- Integrate company SSO/OIDC in the current release.
 
 ## Human Review
 

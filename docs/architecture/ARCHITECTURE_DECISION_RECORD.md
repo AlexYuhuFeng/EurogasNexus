@@ -251,6 +251,13 @@ the product must not implement:
 - auto-trading;
 - ETRM replacement behavior.
 
+Amended 2026-12-04 by [Decision 44](decisions/2026-12-04-provisional-trades-etrm-ticket-and-page-rule.md):
+the ETRM is the sole authoritative record of trades; Nexus may keep a provisional copy of the
+desk's trades (the venues' trade feeds, a phone trade recorded once) and pre-fill an ETRM ticket,
+and the ETRM's booking replaces the copy. "Trade capture" above now means capture as a record of
+trades; "ETRM replacement behavior" means editing the ETRM's books or presenting the copy as the
+record. Everything else in the list stands.
+
 ## Decision 12: Documentation And UI Baseline Is Maintained Through One Index And One Primitive Boundary
 
 Decision:
@@ -1173,4 +1180,19 @@ sole store of record).
 - **Cell-granular batched UI (`components/traderBoard/useBatchedBoard.ts`)**: 100ms coalescing
   window + structural cell/row sharing + per-cell tick direction tracking in `TraderScreen.tsx`.
 
+## Decision 44: Provisional trades before the ETRM books them, a pre-filled ETRM ticket, and when a page is earned
 
+Proposed 2026-12-04 at the owner's request; accepted when the owner merges it. Full record:
+[decisions/2026-12-04-provisional-trades-etrm-ticket-and-page-rule.md](decisions/2026-12-04-provisional-trades-etrm-ticket-and-page-rule.md).
+Amends Decision 11, AGENTS.md rules 8 and 9 and constitution rule 28.
+
+- **The ETRM is the record; Nexus keeps a provisional copy** of the desk's trades from the venues'
+  trade feeds and from a phone trade recorded once. The ETRM's bookings replace the copy one to
+  one; only what does not match is an open difference, and the ETRM wins.
+- **A pre-filled ETRM ticket** (a file for the ETRM's import, or its own import interface) is
+  allowed; editing, cancelling or deleting an ETRM booking is not.
+- **No order, bid, nomination, settlement or payment instruction is sent** by Nexus (unchanged).
+- **A page is earned by a job** no existing page serves, written down in the Pages guide; one
+  piece of information has one home.
+- Live commercial connectors (through the customer's entitlement) and company sign-in are no
+  longer listed as out of scope.
