@@ -575,8 +575,11 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     ``history_days`` shortens the daily history (tests); the demo default is a gas year+.
     """
 
+    from eurogas_nexus.domain.market.gas_day import gas_day_label
+
     rng = random.Random(20261107)
     today = now.date()
+    gas_today = date.fromisoformat(gas_day_label(now))
     _clear(session)
 
     for book_id, name, entity, currency in (
@@ -708,9 +711,14 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
                 open_ended=label.endswith("+"),
             )
         )
-        # 90 gas days of nominations and allocations; Haldor under-delivers lately.
+        # 90 gas days of nominations and allocations; Haldor under-delivers lately. Only days
+        # before the current gas day: between midnight and 06:00 CET the calendar day is the
+        # current gas day, whose nomination the demo gas day records against the expected
+        # quantity (review round 4: a history row for it read as a +293 % mismatch).
         for back in range(1, 91):
             day = today - timedelta(days=back)
+            if day >= gas_today:
+                continue
             nominated = dcq * (1 + rng.uniform(-0.04, 0.04))
             allocated = nominated * (1 + rng.gauss(0, 0.01))
             if cid == "demo-haldor-24" and back <= 7:
@@ -3187,7 +3195,11 @@ def _roll_outages(session, now: datetime) -> int:
 def _roll_deliveries(session, now: datetime, rng: random.Random) -> int:
     from sqlalchemy import func
 
-    today = now.date()
+    from eurogas_nexus.domain.market.gas_day import gas_day_label
+
+    # The current gas day, not the calendar day: its row is the nomination the demo gas day
+    # records (between midnight and 06:00 CET the two differ).
+    today = date.fromisoformat(gas_day_label(now))
     written = 0
     for cid, _name, point, _hub, dcq, *_rest in CONTRACTS:
         if session.get(UpstreamResourceContractRecord, cid) is None:

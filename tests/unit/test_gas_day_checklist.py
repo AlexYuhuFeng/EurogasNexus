@@ -368,3 +368,26 @@ def test_a_batch_reports_a_refused_confirmation_without_stopping_the_others(desk
         result = record_statuses(session, _caller("demo.trader"), items=lines, now=NOW)
     assert [line["outcome"] for line in result["lines"]] == ["refused", "recorded", "unchanged"]
     assert result["lines"][0]["code"] == "not_instructed"
+
+
+def test_a_demo_seeded_after_midnight_still_shows_one_mismatch(tmp_path, monkeypatch):
+    """Review round 4: seeded between midnight and 06:00 CET, the calendar day is the current
+    gas day; the delivery history wrote a random nomination for it, so Haldor read +293 % and
+    Kestrel +31 %. The history now ends the day before the current gas day."""
+
+    night = datetime(2026, 11, 20, 0, 30, tzinfo=UTC)  # gas day 19 Nov
+    url = f"sqlite+pysqlite:///{tmp_path / 'night.sqlite'}"
+    monkeypatch.setenv("RUNTIME_STORE_DATABASE_URL", url)
+    monkeypatch.setenv("EUROGAS_NEXUS_DEMO_MARKS", "true")
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    spec = importlib.util.spec_from_file_location("seed_demo_desk", SEED)
+    seed = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(seed)
+    with Session(engine) as session:
+        seed.seed(session, night, history_days=3)
+        session.commit()
+    _, items = _items(engine, "demo.trader", now=night + timedelta(minutes=5))
+    over = sorted((ref, round(item["mismatch"]["pct"], 1)) for (ref, _step), item in items.items()
+                  if item.get("mismatch") and item["mismatch"]["over_tolerance"])
+    assert over == [("contract:demo-haldor-24", -12.0)]
