@@ -499,7 +499,7 @@ export interface GasDayHubDTO {
 export interface TodayGasDayRowDTO {
   key: "gas_day";
   title: string;
-  scope: { kind: "mandate" | "all_books"; mandates: { id: string; name: string; hubs: string[] }[]; books: string[] | null } | null;
+  scope: { kind: "mandate" | "all_books" | "books"; mandates: { id: string; name: string; hubs: string[] }[]; books: string[] | null } | null;
   days: { gas_day: string; which: "today" | "tomorrow"; hours: number; hubs: GasDayHubDTO[] }[];
   simulated: boolean;
   populated: boolean;
@@ -544,6 +544,134 @@ export interface TodayChecklistRowDTO {
   statuses?: string[];
   populated: boolean;
   empty: TodayEmptyDTO | null;
+}
+
+/** A line's recorded status on a tracked gas day (today or tomorrow), from the gas day checklist. */
+export interface OperationsStatusDTO {
+  step: GasDayChecklistItemDTO["step"];
+  /** to_send, sent, confirmed, renominated, mismatch_queried, done. */
+  status: string;
+  /** import: the scheduling import; manual: recorded by hand; delivery_record, none. */
+  origin: string;
+  by: string | null;
+  at_utc: string | null;
+  note: string | null;
+  deadline: GasDayChecklistItemDTO["deadline"];
+  urgency: GasDayChecklistItemDTO["urgency"] | null;
+  mismatch: GasDayChecklistItemDTO["mismatch"];
+  nominated: GasDayQuantityDTO | null;
+  /** The one quantity the desk expects (after outages and re-nominations), with its basis. */
+  expected: (GasDayQuantityDTO & { basis?: string }) | GasDayChecklistItemDTO["expected"];
+  /** What the desk recorded as instructed to the agent (sent or re-nominated by hand). */
+  instructed?: GasDayQuantityDTO | null;
+  /** The whole line where a delegation gives this reader part of it: what the agent nominates
+   *  and the mismatch is read against (review round 3, R2). */
+  expected_whole?: GasDayQuantityDTO | null;
+}
+
+export interface OperationsCellDTO {
+  gas_day: string;
+  /** The line's record on that day (a schedule line's id changes per day). */
+  ref: string;
+  /** Signed into the hub (+) and out (−), in the hub's desk unit. */
+  quantity: GasDayQuantityDTO;
+  basis: string;
+  simulated: boolean;
+  status: OperationsStatusDTO | null;
+  adjustments: { kind: string; source: string; id: string; asset: string; share_out_pct: number; quantity?: GasDayQuantityDTO }[];
+  /** basis "contract_quantity_less_outage": the contract quantity before the outage took its
+   *  part, signed as the line (review round 3, R2). */
+  contract_quantity?: GasDayQuantityDTO | null;
+}
+
+export interface OperationsRowDTO {
+  key: string;
+  ref: string;
+  /** entry (beach and pipeline supply), send_out (a terminal), storage, other, trades. */
+  group: "entry" | "send_out" | "storage" | "other" | "trades";
+  kind: string;
+  direction: "in" | "out";
+  label: string;
+  point: string | null;
+  book_id: string | null;
+  book: string | null;
+  cargo_id: string | null;
+  simulated: boolean;
+  /** Whose gas: the desk's, or a cargo owner's sent out through a slot the desk runs as agent
+   *  (shown apart, never in the balance or on the sheet). Absent from older servers: desk. */
+  whose?: "desk" | "owner";
+  owner?: string | null;
+  /** A trade row's venue (exchange, bilateral), whether it sums today's prompt trades, and how
+   *  many trades it holds. */
+  venue?: string | null;
+  prompt_trade?: boolean;
+  trades?: number | null;
+  /** A summed trade row: the counterparties (bilateral) or venues behind it (round 3, R9). */
+  counterparties?: string[];
+  /** Keyed by gas day; a day the flow does not run is absent. */
+  days: Record<string, OperationsCellDTO>;
+}
+
+/** Capacity the firm holds, paired by the server with the flows through its facility (by the
+ *  facility's identifier, hub and book). */
+export interface OperationsCapacityDTO {
+  booking_id: string;
+  facility_kind: string;
+  facility_id: string;
+  facility_name: string;
+  direction: string | null;
+  book_id: string | null;
+  first_gas_day: string;
+  last_gas_day: string;
+  /** As booked, in the booking's own unit. */
+  held: { value: number; unit: string; basis: string };
+  held_mwh: number | null;
+  days: string[];
+  /** The rows (keys) the booking carries; empty on an unpaired booking. */
+  rows?: string[];
+  /** Per gas day, in the hub's desk unit. */
+  per_day?: Record<string, { needed: GasDayQuantityDTO; held: GasDayQuantityDTO | null; short: GasDayQuantityDTO | null }>;
+}
+
+export interface OperationsHubDayDTO {
+  gas_day: string;
+  state: "long" | "short" | "balanced";
+  band: GasDayHubDTO["band"];
+  in: GasDayQuantityDTO;
+  out: GasDayQuantityDTO;
+  net: GasDayQuantityDTO;
+  cost_of_nothing: GasDayCostDTO;
+  cutoffs: GasDayCutoffDTO[];
+  delegated: GasDayHubDTO["delegated"];
+  simulated: boolean;
+  lines: number;
+}
+
+export interface OperationsHubDTO {
+  hub: string;
+  unit: "th/d" | "MWh/d";
+  currency: string;
+  rows: OperationsRowDTO[];
+  days: OperationsHubDayDTO[];
+  /** Capacity paired with the hub's flows (absent from older servers). */
+  capacity?: OperationsCapacityDTO[];
+}
+
+/** `GET /desk/operations/timeline`: every flow per hub and gas day; read only, nothing is sent. */
+export interface OperationsTimelineDTO {
+  as_of_utc: string;
+  scope: TodayGasDayRowDTO["scope"];
+  days: { gas_day: string; which: "today" | "tomorrow" | "ahead"; hours: number; tracked: boolean }[];
+  hubs: OperationsHubDTO[];
+  /** Capacity held on the days read that no flow links to (absent from older servers). */
+  unpaired_capacity?: OperationsCapacityDTO[];
+  /** Terminal steps and cargo windows that are not a quantity on the instruction sheet. */
+  steps: (GasDayChecklistItemDTO & { gas_day: string })[];
+  statuses: string[];
+  populated: boolean;
+  simulated: boolean;
+  empty: TodayEmptyDTO | null;
+  execution: string;
 }
 
 /** SCHED-1: a quantity in the hub's desk unit, with its MWh and kWh/h. */
@@ -686,11 +814,15 @@ export interface TodayKeyFiguresRowDTO {
   tightest_limit:
     | (TodayFigureDTO & {
         kind: "credit" | "mandate";
+        /** What the limit is (credit_line, mandate, position_limit), as the server names it. */
+        limit_kind?: string;
+        /** What the exposure against it is valued at (credit: "settlement"); mandates: none. */
+        valued_at?: string | null;
         name: string;
         status: string;
         utilisation_pct: number;
         why: TodayWhyDTO;
-        counts: { breach: number; watch: number; expired: number; shown: number };
+        counts: { breach: number; watch: number; expired: number; shown: number; limits_breached?: number };
       })
     | null;
   limit_empty: TodayEmptyDTO | null;
@@ -822,11 +954,22 @@ export interface OpportunityGroupMemberDTO {
   expires_at_utc: string;
 }
 
+/** The span a group's totals add up over: how many delivery periods, the first and the last. */
+export interface OpportunitySpanDTO {
+  periods: number;
+  first_period: string | null;
+  first_period_start?: string | null;
+  last_period: string | null;
+  last_period_start?: string | null;
+  basis?: string;
+}
+
 export interface OpportunityGroupDTO {
   count: number;
   members: OpportunityGroupMemberDTO[];
   total_value: { amount: string | null; currency: string } | null;
-  total_volume: { value: string | null; unit: string } | null;
+  total_volume: { value: string | null; unit: string; over?: OpportunitySpanDTO } | null;
+  span?: OpportunitySpanDTO;
 }
 
 export interface OpportunityBucketDTO {
@@ -1189,6 +1332,9 @@ export interface CapacityContractDTO {
 export interface PositionLadderRowDTO {
   hub: string;
   month: string;
+  /** When the price that marked the row was taken, and its kind (live_tick, settlement...). */
+  mark_as_of_utc?: string | null;
+  mark_kind?: string | null;
   physical_mwh: number;
   financial_mwh: number;
   /** Net volume: physical plus financial MWh. */
@@ -1412,6 +1558,9 @@ export interface TradingBookDTO {
 /** Exposure to one counterparty against its approved credit line. */
 export interface CreditExposureRowDTO {
   counterparty_id: string;
+  /** What the limit is ("credit_line") and what the exposure is valued at ("settlement"). */
+  limit_kind?: string;
+  valued_at?: string | null;
   counterparty: string;
   legal_entity: string | null;
   rating: string | null;
@@ -1443,6 +1592,8 @@ export interface CreditExposureRowDTO {
 /** One trader's open positions against their mandate. */
 export interface MandateUsageRowDTO {
   mandate_id: string;
+  /** What the limit is ("mandate"), as the server names it. */
+  limit_kind?: string;
   trader: string;
   name: string;
   books: string;
@@ -1685,8 +1836,17 @@ export interface CapturedPositionDTO {
   warnings: string[];
 }
 
+/** What a ladder column holds, as the server states it (unit, the period it is per, its basis). */
+export interface LadderColumnDTO {
+  unit: string;
+  per: string;
+  basis: string;
+}
+
 export interface PositionLadderDTO {
   rows: PositionLadderRowDTO[];
+  /** Each volume column's unit and basis (physical_mwh, financial_mwh, net_mwh...). */
+  columns?: Record<string, LadderColumnDTO>;
   /** "desk estimate, before ETRM close" while captured deals of an open day are in it. */
   estimate_label?: string | null;
   /** The captured deals in it, exact, in desk units (newer servers). */

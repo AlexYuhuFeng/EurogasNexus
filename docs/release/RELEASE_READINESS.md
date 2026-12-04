@@ -63,9 +63,11 @@ by a CLI flag.
 
 - Full local Python suite and Web tests/build: see `docs/product/SCHEDULED_AGENT_STATE.md`
   (updated after CR-15 validation).
-- OpenAPI public surface: **323 paths / 356 operations**
+- OpenAPI public surface: **325 paths / 358 operations**
 
-  (2026-12-03: the regas contract layer, `GET /api/desk/regas-auctions/{case_id}/owner-statement`
+  (2026-12-03: `POST /api/desk/gas-day/status/batch`, Operations' reviewed batch record of
+  sent and confirmed statuses, the same permission and audit as the single record;
+  2026-12-03: the regas contract layer, `GET /api/desk/regas-auctions/{case_id}/owner-statement`
   and `GET /api/desk/regas-auctions/{case_id}/optimiser-input`, READ with book scope; nothing is
   sent, invoiced or booked; 323 / 357 before.)
 

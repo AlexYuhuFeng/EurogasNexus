@@ -92,7 +92,8 @@ export function RiskLimitsPanel({ t }: { t: Translate }) {
       render: (row) => (
         <>
           <strong>{row.counterparty}</strong>{" "}
-          <small className="muted">{[row.rating, row.legal_entity, t("limits.legs", { count: row.legs })].filter(Boolean).join(" · ")}</small>
+          <small className="muted">{[row.rating, row.legal_entity, t("limits.legs", { count: row.legs })].filter(Boolean).join(" · ")}</small>{" "}
+          <small className="muted" data-limit-basis={row.limit_kind ?? "credit_line"}>{row.valued_at ? t("deskline.limit_valued", { kind: t(`strip.limit_kind.${row.limit_kind ?? "credit_line"}`, { defaultValue: row.limit_kind }), valued_at: t(`strip.valued_at.${row.valued_at}`, { defaultValue: row.valued_at }) }) : t(`strip.limit_kind.${row.limit_kind ?? "credit_line"}`, { defaultValue: row.limit_kind })}</small>
         </>
       ),
     },

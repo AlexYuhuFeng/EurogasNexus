@@ -8,6 +8,7 @@ import {
 import { useApiStore } from "@/stores/api";
 import { startWarmUp, stopWarmUp } from "@/app/data/warmUp";
 import { warmUpSteps } from "@/app/data/warmUpSteps";
+import { prefetchLandings } from "@/app/data/landingPrefetch";
 import { useThemeStore } from "@/stores/theme";
 import { usePortfolioDecisionModel } from "@/app/model/usePortfolioDecisionModel";
 import { useCockpitControls } from "./useCockpitControls";
@@ -71,6 +72,13 @@ export function useAppController() {
     // The language at the start is enough: a later change reads its own catalogue on the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [warmPrincipal, warmReady]);
+
+  // Right after sign-in, the three areas' landing reads go into the read cache, so key 1, 2 or 3
+  // opens on an answer (app/data/landingPrefetch.ts). Once per principal.
+  useEffect(() => {
+    if (warmPrincipal === null) return;
+    prefetchLandings(useApiStore.getState().currentUser?.permissions);
+  }, [warmPrincipal]);
 
   useWorkspaceRuntime({
     authState: api.authState,

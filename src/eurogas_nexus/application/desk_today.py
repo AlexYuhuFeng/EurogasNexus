@@ -558,7 +558,7 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
     except Exception as exc:  # noqa: BLE001 - one missing section must not lose the read
         read.warnings.append(f"limits: not available ({exc.__class__.__name__})")
         return None
-    visible = _limits_visibility()
+    visible = _limits_visibility(caller)
     candidates: list[tuple[float, str, dict]] = []
     counts = {"breach": 0, "watch": 0, "expired": 0, "shown": 0}
     for kind, result in (("credit", credit), ("mandate", mandates)):
@@ -570,6 +570,8 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
                 counts[row["status"]] += 1
             if row.get("utilisation_pct") is not None:
                 candidates.append((float(row["utilisation_pct"]), kind, row))
+    # The Limits page's count: a line or mandate in breach or expired (one rule, one source).
+    counts["limits_breached"] = counts["breach"] + counts["expired"]
     if not candidates:
         if counts["shown"]:
             return {"empty": empty("no_limit_usage", "No limit has a measured usage",
@@ -631,11 +633,18 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
     return item
 
 
-def _limits_visibility() -> Callable[[tuple[str, ...]], bool]:
-    """A limits row is visible only to a caller who sees every book behind it (alert_scope)."""
+def _limits_visibility(caller: Caller | None = None) -> Callable[[tuple[str, ...]], bool]:
+    """A limits row is visible only to a caller who sees every book behind it (alert_scope).
+    A caller who may read the Limits page sees there every row its calculation returns, so the
+    desk counts those same rows (one count from one source, Operations review T20)."""
 
     from eurogas_nexus.db.session import get_session_factory
+    from eurogas_nexus.security.authorization import Permission, authorize
     from eurogas_nexus.security.portfolio_scope import visible_book_ids
+
+    principal = getattr(caller, "principal", None)
+    if principal is not None and authorize(principal, Permission.RISK_LIMITS_READ).allowed:
+        return lambda _books: True
 
     with get_session_factory()() as session:
         allowed = visible_book_ids(session)

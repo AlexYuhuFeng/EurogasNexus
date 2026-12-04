@@ -234,6 +234,29 @@ test("book look-ups: a month's position per day, credit headroom of a named coun
   assert.equal(lookupIntent("credit rhinmark", { bookAllowed: false }), null);
 });
 
+test("the palette's net position is the desk line's figure: one contract, per hub in its unit, never summed (T19)", async () => {
+  const ladder = async () => ({
+    rows: [
+      { hub: "NBP", month: "2026-12", net_mwh: 574000, physical_mwh: 1054000, financial_mwh: -480000 },
+      { hub: "TTF", month: "2026-12", net_mwh: 31000, physical_mwh: 31000, financial_mwh: 0 },
+    ],
+    horizon: { start: "2026-11-16" },
+  }) as never;
+  const both = await answerFor("net position", { ladder, nowMs: () => NOW.getTime() });
+  // No headline that adds therms to megawatts: one fact per hub, each in its own unit.
+  assert.equal(both.value, null);
+  assert.deepEqual(both.facts?.map((fact) => fact.label), ["NBP", "TTF"]);
+  assert.match(String(both.facts?.[0].value), /th\/d$/);
+  assert.match(String(both.facts?.[1].value), /MW$/);
+  assert.deepEqual(both.label, { key: "answer.position.label_for", values: { what: "Dec-26" } });
+  // The contract the desk line shows is the one answered.
+  const chosen = await answerFor("net position", { ladder, nowMs: () => NOW.getTime(), selectedContract: () => "M2" });
+  assert.deepEqual(chosen.label, { key: "answer.position.label_for", values: { what: "Jan-27" } });
+  assert.equal(chosen.sentence && typeof chosen.sentence === "object" ? chosen.sentence.key : chosen.sentence, "answer.position.none");
+  const nbp = await answerFor("position NBP", { ladder, nowMs: () => NOW.getTime() });
+  assert.equal(nbp.unit, "th/d");
+});
+
 const FX = { source: "ECB", rates: { GBP: { rate: 0.85, date: "2026-11-13" }, USD: { rate: 1.08, date: "2026-11-13" } } };
 
 function quote(hub: string, product: string, bid: number, ask: number, unit: { currency: string; unit: string }, observed: string, start: string, end: string) {

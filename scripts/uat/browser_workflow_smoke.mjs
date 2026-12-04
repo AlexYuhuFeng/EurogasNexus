@@ -41,6 +41,7 @@ import { inspectNativeCapacityInteraction } from "./nativeCapacityInteraction.mj
 import { inspectReferenceIndexInteraction } from "./referenceIndexInteraction.mjs";
 import { readStripShape, situationStripInteraction, stripShapeProblems } from "./situationStrip.mjs";
 import { contractKindsInteraction } from "./contractKindsInteraction.mjs";
+import { operationsRowClippingCheck } from "./operationsRowClipping.mjs";
 import { checkPageContract, ENUM_RULE_EXEMPT_ROUTES, findIdInputs, findVisibleEnums, ID_INPUT_EXEMPT_ROUTES, JSON_UPLOAD_PENDING_REMOVAL, measurePhoneOverflow, PHONE_ROUTES, PURPOSE_ROUTES } from "./phoneOverflow.mjs";
 
 const require = createRequire(import.meta.url);
@@ -454,6 +455,76 @@ async function traderBoardCheck(page, failures) {
     const prepare = drawer.locator("footer button, .nx-drawer-foot button").first();
     if ((await prepare.count()) > 0 && !(await prepare.isDisabled())) recordFailure(failures, scope, "the drawer's Prepare order is enabled");
     await page.keyboard.press("Escape");
+  } catch (error) {
+    recordFailure(failures, scope, error);
+  } finally {
+    if (viewport) await page.setViewportSize(viewport).catch(() => undefined);
+  }
+}
+
+/**
+ * Operations (web client stage 2): one rolling timeline of every physical flow. Whatever the seed
+ * holds, the screen answers (a timeline, or the empty sentence after a successful empty read),
+ * never scrolls sideways (the page scrolls down: rows are never cut in half, review round 3 R1;
+ * the desk shard's operationsRowClippingCheck holds that), prints no ISO date and names
+ * the zone of every clock time. The instruction sheet offers only what the server allows and never
+ * sends anything (rule 8).
+ */
+async function operationsCheck(page, failures) {
+  const scope = "interaction/operations";
+  const viewport = page.viewportSize();
+  try {
+    await setLanguage(page, "en");
+    for (const size of [{ width: 1920, height: 1080, noVertical: false }, { width: 1440, height: 900, noVertical: false }, { width: 390, height: 844, noVertical: false }]) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.goto(`${BASE}/?workspace=market&task=operations`, { waitUntil: "domcontentloaded" });
+      const screen = page.locator("[data-ops-screen]");
+      await screen.waitFor({ state: "visible", timeout: 30_000 });
+      await page.waitForFunction(() => document.querySelector("[data-ops-screen]")?.getAttribute("data-state") !== "loading", null, { timeout: 45_000 });
+      await page.waitForTimeout(1_000);
+      const box = await page.evaluate(() => {
+        const root = document.querySelector("[data-ops-screen]");
+        const text = root?.innerText ?? "";
+        return {
+          state: root?.getAttribute("data-state") ?? "",
+          sw: document.documentElement.scrollWidth,
+          sh: document.documentElement.scrollHeight,
+          iw: window.innerWidth,
+          ih: window.innerHeight,
+          iso: (text.match(/\b20\d\d-\d\d-\d\d\b/g) ?? []).slice(0, 3),
+          zoneless: (text.match(/\b\d{1,2}:\d{2}\b(?!\s*(?:UK|CET|CEST|UTC|GMT|BST)\b)[^\n]{0,12}/g) ?? []).slice(0, 3),
+          panels: [...document.querySelectorAll("[data-ops-screen] [data-ops-panel]")].map((el) => el.getAttribute("data-ops-panel")),
+          live: [...document.querySelectorAll("header *")].some((el) => el.children.length === 0 && /^\s*Live\s*$/.test(el.textContent ?? "")),
+          simulated: Boolean(document.querySelector("[data-ops-screen] [data-state=simulated]")),
+        };
+      });
+      const at = `${size.width}px`;
+      if (box.state === "error") recordFailure(failures, scope, `${at}: the timeline read failed`);
+      if (box.sw > box.iw) recordFailure(failures, scope, `${at}: the page scrolls sideways (${box.sw} > ${box.iw})`);
+      if (size.noVertical && box.sh > box.ih) recordFailure(failures, scope, `${at}: the page scrolls down (${box.sh} > ${box.ih})`);
+      if (box.iso.length) recordFailure(failures, scope, `${at}: ISO dates on screen: ${box.iso.join(", ")}`);
+      if (box.zoneless.length) recordFailure(failures, scope, `${at}: times without a zone: ${box.zoneless.join(" | ")}`);
+      if (box.simulated && box.live) recordFailure(failures, scope, `${at}: a Live pill beside simulated figures`);
+      if (size.width >= 1440) {
+        for (const panel of ["flows", "deadlines", "sheet", "capacity"]) {
+          if (!box.panels.includes(panel)) recordFailure(failures, scope, `${at}: no ${panel} panel`);
+        }
+      }
+    }
+    // A bare key typed in the search box stays the user's typing: "1" does not leave Operations.
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const search = page.locator('header input[type="search"], header [role="combobox"]').first();
+    if ((await search.count()) > 0) {
+      await search.click().catch(() => undefined);
+      await page.keyboard.press("1");
+      await page.waitForTimeout(500);
+      if ((await page.locator("[data-ops-screen]").count()) === 0) recordFailure(failures, scope, "a bare 1 typed in the search box left Operations");
+      await page.keyboard.press("Escape");
+    }
+    // Nothing on the screen submits a nomination or sends the sheet: the only sheet actions record.
+    const sendLike = await page.locator('[data-ops-screen] button').evaluateAll((buttons) =>
+      buttons.map((b) => (b.textContent ?? "").trim()).filter((label) => /^(send|submit|nominate)\b/i.test(label)));
+    if (sendLike.length) recordFailure(failures, scope, `actions that read as sending: ${sendLike.join(", ")}`);
   } catch (error) {
     recordFailure(failures, scope, error);
   } finally {
@@ -2639,6 +2710,14 @@ export async function runWorkflowSmoke() {
       }
     }
 
+    // Operations rows are never cut in half at 1440, 1920 and 2560 (review round 3, R1).
+    if (shard.workspaces.includes("market")) {
+      currentScope = "market/operations-row-clipping";
+      await recoverPage("en");
+      await setLanguage(page, "en");
+      await operationsRowClippingCheck(page, { base: BASE, recordFailure, failures });
+    }
+
     if (shard.stages.includes("phone-overflow")) {
       currentScope = "phone-overflow";
       await recoverPage(null);
@@ -2656,6 +2735,10 @@ export async function runWorkflowSmoke() {
 
       currentScope = "interaction/trader-board";
       await traderBoardCheck(page, failures);
+
+      // Operations: the rolling timeline, its states and rule 8 on screen.
+      currentScope = "interaction/operations";
+      await operationsCheck(page, failures);
 
       // Desk → Cargoes → Regas auctions: the answer, its states and rule 8 on screen.
       currentScope = "interaction/regas-auction";

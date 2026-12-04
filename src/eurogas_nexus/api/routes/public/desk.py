@@ -1,5 +1,6 @@
 """The Today read: ``GET /api/desk/today`` (UX-05, STAB-02, FRESH-02), the gas day's status
-writes and its reconciliation (``GET /api/desk/gas-day/{gas_day}/reconciliation``, SCHED-1).
+writes, its reconciliation (``GET /api/desk/gas-day/{gas_day}/reconciliation``, SCHED-1) and the
+Operations timeline (``GET /api/desk/operations/timeline``).
 
 What changed and does it touch us, from the data that exists, computed once on the server
 (``application/desk_today.py``): key figures, what changed, the book against the market and
@@ -114,9 +115,84 @@ def post_gas_day_status(body: GasDayStatusRequest, request: Request) -> dict:
                 note=body.note, now=datetime.now(UTC),
             )
             session.commit()
+        if not result.get("unchanged"):
+            _gas_day_recorded()
     except ChecklistError as exc:
         status = 404 if exc.code == "line_not_in_scope" else 422
         raise HTTPException(status_code=status,
+                            detail={"code": exc.code, "message": exc.detail}) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "runtime_db_unavailable", "error_class": exc.__class__.__name__},
+        ) from exc
+    return _env(result, request, "runtime-postgresql:desk-gas-day", [])
+
+
+def _gas_day_recorded() -> None:
+    """A status was recorded: the timeline and Today read it, for every reader of the desk,
+    so the next read of either computes instead of answering from before it (review round 3,
+    R11: a colleague's record showed about two minutes later, the poll plus a warm view
+    answering from before the write). Those views follow captured deals; a record is rare
+    (a few a gas day), so it uses the same signal."""
+
+    import contextlib
+
+    from eurogas_nexus.application.warm_views import views
+
+    with contextlib.suppress(Exception):
+        views().note_deals()
+
+
+class GasDayStatusBatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[GasDayStatusRequest] = Field(min_length=1, max_length=200)
+
+
+@router.post("/api/desk/gas-day/status/batch")
+def post_gas_day_status_batch(body: GasDayStatusBatchRequest, request: Request) -> dict:
+    """Record several lines' statuses at once (an instruction sheet's lines).
+
+    批量记录提名状态（每行单独审计，重复记录不新增）；不提交任何提名。
+
+    The same check and record as ``POST /api/desk/gas-day/status`` for each line, the caller's
+    gas day read once: each line gets its own audit row, a line already at the same status and
+    quantity is left as it is (``unchanged``), and a line that cannot be recorded is reported
+    (``refused`` with the reason) without stopping the others. Needs ``gas_day.record``.
+    Nothing is nominated or sent.
+    """
+
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.gas_day_checklist import ChecklistError, record_statuses
+    from eurogas_nexus.db.session import get_session_factory, resolve_database_url
+    from eurogas_nexus.security.authorization import Permission, authorize
+
+    principal = getattr(request.state, "identity", None)
+    if principal is None or not authorize(principal, Permission.GAS_DAY_RECORD).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "permission_denied", "permission": Permission.GAS_DAY_RECORD.value},
+        )
+    if resolve_database_url() is None:
+        raise HTTPException(status_code=503, detail={"code": "runtime_db_not_configured"})
+    try:
+        with get_session_factory()() as session:
+            result = record_statuses(
+                session, caller_of(request), now=datetime.now(UTC),
+                items=[{"gas_day": line.gas_day, "line_ref": line.line_ref, "step": line.step,
+                        "status": line.status, "quantity_mwh": line.quantity_mwh,
+                        "note": line.note} for line in body.lines],
+            )
+            session.commit()
+        if result.get("recorded"):
+            _gas_day_recorded()
+    except ChecklistError as exc:
+        raise HTTPException(status_code=422,
                             detail={"code": exc.code, "message": exc.detail}) from exc
     except SQLAlchemyError as exc:
         raise HTTPException(
@@ -195,3 +271,53 @@ def get_gas_day_reconciliation(
         return csv_response(csv_rows(payload), report=f"gas-day-reconciliation-{gas_day}",
                             columns=CSV_COLUMNS)
     return _env(payload, request, "runtime-postgresql:desk-gas-day-reconciliation", [])
+
+
+@router.get("/api/desk/operations/timeline")
+# Measured 1.1-1.6 s a read on the demo desk before the read stopped resolving marks it never
+# uses (2026-12-03). Kept warm like deal P&L: a captured deal makes it unservable
+# (``follows_deals``), and a recorded status (a write) makes the writer's view due first.
+@warm_view(ViewSpec("desk.operations_timeline", max_age_seconds=60, follows_deals=True))
+def get_operations_timeline(
+    request: Request,
+    days: int = Query(default=8, ge=2, le=14),
+) -> dict:
+    """Operations: every physical flow per hub and gas day, from today's gas day on.
+
+    运营时间线：从今日燃气日起，按枢纽列出每条实物流、每日平衡、截止时间与提名状态（只读）。
+
+    The same lines and scope as "My gas day" and the daily balance, for ``days`` gas days; for
+    today's and tomorrow's gas day each line carries its recorded status from the gas day
+    checklist (to send, sent, confirmed, renominated; who recorded it and when). Quantities are
+    in each hub's desk unit, signed into the hub + and out -, never added across hubs or days.
+    Needs ``portfolio.read``. Read only: the product prepares the instruction sheet; a person
+    sends it to the scheduling agent and records it with ``POST /api/desk/gas-day/status``.
+    """
+
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.operations_timeline import operations_timeline
+    from eurogas_nexus.db.session import get_session_factory, resolve_database_url
+    from eurogas_nexus.security.authorization import Permission, authorize
+
+    principal = getattr(request.state, "identity", None)
+    if principal is None or not authorize(principal, Permission.PORTFOLIO_READ).allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "permission_denied", "permission": Permission.PORTFOLIO_READ.value},
+        )
+    if resolve_database_url() is None:
+        raise HTTPException(status_code=503, detail={"code": "runtime_db_not_configured"})
+    try:
+        with get_session_factory()() as session:
+            payload = operations_timeline(session, caller_of(request), now=datetime.now(UTC),
+                                          days=days)
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "runtime_db_unavailable", "error_class": exc.__class__.__name__},
+        ) from exc
+    return _env(payload, request, "runtime-postgresql:desk-operations-timeline", [])

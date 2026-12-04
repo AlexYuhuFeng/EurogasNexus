@@ -55,6 +55,9 @@ export function phraseText(phrase: Phrase, t: Translate, language: string, nowMs
     values.until = spanText(Date.parse(iso) - nowMs, t);
     values.clock = clockText(iso, language);
   }
+  // A limit's kind and valuation basis arrive as the server's codes; they are said in words.
+  if (typeof phrase.values.limit_kind === "string") values.limit_kind = t(`strip.limit_kind.${phrase.values.limit_kind}`, { defaultValue: phrase.values.limit_kind.replace(/_/g, " ") });
+  if (typeof phrase.values.valued_at === "string" && phrase.values.valued_at) values.valued_at = t(`strip.valued_at.${phrase.values.valued_at}`, { defaultValue: phrase.values.valued_at });
   return t(phrase.key, values);
 }
 

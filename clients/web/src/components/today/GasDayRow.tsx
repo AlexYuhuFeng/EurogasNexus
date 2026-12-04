@@ -224,7 +224,9 @@ export function GasDayRow({ row, t, language, nowMs, onOpen }: GasDayRowProps) {
     ? null
     : scope.kind === "mandate"
       ? t("today.gas_day.scope_mandate", { names: scope.mandates.map((item) => item.name).join(", ") })
-      : t("today.gas_day.scope_all");
+      : scope.kind === "books"
+        ? t("today.gas_day.scope_books", { count: scope.books?.length ?? 0 })
+        : t("today.gas_day.scope_all");
   return (
     <section className="today-row today-row-gas_day" aria-labelledby="today-row-gas_day" data-today-row="gas_day">
       <header className="today-row-head">

@@ -10,6 +10,7 @@ import { useNow } from "@/app/data/connection";
 
 import type { DealPnlDTO } from "@/api/deals";
 import { formatMeasure } from "@/app/time/valueFormat";
+import { deskDay } from "@/app/time/timeFormat";
 import { sourceSystemLabel } from "@/app/model/enumLabels";
 import { boardReasonText } from "@/app/model/spreadsBoard";
 import {
@@ -338,9 +339,18 @@ function spreadText(figure: SpreadFigure | null, field: "gross" | "net", t: Tran
   return formatMeasure("spread", value);
 }
 
+/** The pair as the server signs it ("NBP minus TTF" reads "NBP − TTF"), else the pair's name. */
+function spreadSign(row: HubSpreadRow): string {
+  const sign = (row.da ?? row.ma)?.sign;
+  return sign ? sign.replace(" minus ", " − ") : row.pair.replace("–", " − ");
+}
+
 function transportTitle(figure: SpreadFigure | null, t: Translate): string | undefined {
   if (!figure || !figure.available) return figure?.reason ? boardReasonText(figure.reason, t) : undefined;
   const parts: string[] = [];
+  // The server's sign and the legs' basis first: which leg is subtracted, priced at what.
+  if (figure.sign) parts.push(t("board.spread.sign_title", { sign: figure.sign }));
+  if (figure.priceBasis) parts.push(t(`board.spread.basis_title.${figure.priceBasis}`, { day: figure.closeDay ? deskDay(figure.closeDay) : "" }));
   if (figure.basis === "held") parts.push(t("board.spread.held_title"));
   else if (figure.basis === "part") parts.push(t("board.spread.part_title"));
   else if (figure.basis === "default") parts.push(t("board.spread.default_title"));
@@ -348,7 +358,7 @@ function transportTitle(figure: SpreadFigure | null, t: Translate): string | und
   if (figure.capacity !== null) parts.push(t("board.spread.capacity_part", { value: formatMeasure("tariff", figure.capacity), product: figure.capacityProduct ?? "" }));
   if (figure.flow !== null) parts.push(t("board.spread.flow_part", { value: formatMeasure("tariff", figure.flow) }));
   if (figure.factor !== null && figure.gbpPerEur !== null) {
-    parts.push(t("board.spread.nbp_rate", { rate: formatMeasure("fx_rate", figure.gbpPerEur), day: figure.closeDay ?? "" }));
+    parts.push(t("board.spread.nbp_rate", { rate: formatMeasure("fx_rate", figure.gbpPerEur), day: figure.closeDay ? deskDay(figure.closeDay) : "" }));
   }
   if (figure.direction) parts.push(t("board.spread.flows", { direction: figure.direction }));
   return parts.join(" · ");
@@ -389,9 +399,11 @@ export function Spreads({ rows, time, hubs = HUBS, t, compact = false, onSelect,
         rowHeader: true,
         value: (row) => row.pair,
         render: (row) => (
-          <span className="trader-pair">
-            {row.pair.replace("–", " − ")}
-            <span className="ds-grid-unit">{row.da?.unit ?? row.ma?.unit ?? ""}</span>
+          <span className="trader-pair" data-sign={(row.da ?? row.ma)?.sign ?? undefined}>
+            {spreadSign(row)}
+            <span className="ds-grid-unit" data-price-basis={(row.da ?? row.ma)?.priceBasis ?? undefined}>
+              {[row.da?.unit ?? row.ma?.unit ?? "", (row.da ?? row.ma)?.priceBasis ? t(`board.spread.basis_short.${(row.da ?? row.ma)!.priceBasis}`) : ""].filter(Boolean).join(" · ")}
+            </span>
           </span>
         ),
         cellTitle: (row) => (row.route ? t("board.spread.route", { route: row.route }) : undefined),

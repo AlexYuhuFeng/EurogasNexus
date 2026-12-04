@@ -367,6 +367,9 @@ export interface FlowEntityDTO {
   vs_average: LngEntityDTO["vs_average"];
   spark: { day: string; flow_7d_gwh_d: number | null }[];
   season?: StorageEntityDTO["season"];
+  /** The source systems the series was read from, and the server's name for them. */
+  sources?: string[];
+  source_label?: string;
 }
 
 export interface HedgeApprovalMonthDTO {

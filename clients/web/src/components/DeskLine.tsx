@@ -68,6 +68,12 @@ function errorText(error: unknown): string | null {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What the limit is and what it is valued at, in words: "credit line, at settlement". */
+function limitBasisText(limitKind: string | undefined, valuedAt: string | null | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const kind = t(`strip.limit_kind.${limitKind ?? "limit"}`, { defaultValue: (limitKind ?? "limit").replace(/_/g, " ") });
+  return valuedAt ? t("deskline.limit_valued", { kind, valued_at: t(`strip.valued_at.${valuedAt}`, { defaultValue: valuedAt }) }) : kind;
+}
+
 export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: boolean; onOpenBook: (task: "position" | "limits") => void }) {
   const desk = useDeskToday(enabled);
   const selectedKey = useDeskSelection((state) => state.contractKey);
@@ -129,11 +135,12 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
         )}
         {read.kind === "kept" && shown.pnl.length > 0 ? <ReadNote state={read} t={t} nowMs={nowMs} /> : null}
       </button>
-      <button type="button" className="desk-line-item" data-desk-line-item="mandate" data-limit-kind={shown.mandate?.kind} data-breach={shown.mandate?.breach ? "true" : undefined} onClick={() => onOpenBook("limits")}>
+      <button type="button" className="desk-line-item" data-desk-line-item="mandate" data-limit-kind={shown.mandate?.kind} data-breach={shown.mandate?.breach ? "true" : undefined} title={shown.mandate ? [limitLabel, figureText(shown.mandate, "pct"), shown.mandate.name, limitBasisText(shown.mandate.limitKind, shown.mandate.valuedAt, t), shown.mandate.breaches > 1 ? t("deskline.breaches", { count: shown.mandate.breaches }) : null].filter(Boolean).join(" · ") : undefined} onClick={() => onOpenBook("limits")}>
         <span className="desk-line-name">{limitLabel}</span>
         {shown.mandate ? (
           <span className="desk-line-value" data-simulated={shown.mandate.simulated ? "true" : undefined}>
             <span className="num">{figureText(shown.mandate, "pct")}</span> <span className="nx-quiet">{shown.mandate.name}</span>
+            <span className="nx-quiet" data-limit-basis={shown.mandate.limitKind}> · {limitBasisText(shown.mandate.limitKind, shown.mandate.valuedAt, t)}</span>
             {shown.mandate.breaches > 1 ? <span className="nx-quiet"> · {t("deskline.breaches", { count: shown.mandate.breaches })}</span> : null}
             {shown.mandate.simulated ? <SimTag t={t} /> : null}
           </span>
@@ -160,7 +167,8 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
             <span className="desk-line-value">{t("deskline.flat")}</span>
           ) : (
             <span className="desk-line-value num">
-              {chosen.nets.filter((item) => item.net !== null).map((item, index) => (
+              {/* A hub with no position is left out (the line holds the hubs that hold one). */}
+              {chosen.nets.filter((item) => item.net !== null && item.net !== 0).map((item, index) => (
                 <span key={item.hub}>
                   {index > 0 ? " · " : ""}
                   {item.hub} {figureText({ value: item.net, unit: item.unit }, "volume")}

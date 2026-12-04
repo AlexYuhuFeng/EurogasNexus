@@ -63,8 +63,11 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/desk/today",
         # My gas day, stage 2: a nomination or terminal step status recorded by hand.
         "/api/desk/gas-day/status",
+        "/api/desk/gas-day/status/batch",
         # SCHED-1: why trades, confirmations and nominations disagree (read only).
         "/api/desk/gas-day/{gas_day}/reconciliation",
+        # Operations: one rolling timeline of every flow, from today's gas day (read only).
+        "/api/desk/operations/timeline",
         # Deal capture (SMALL_DESK_PLAN step 1-2): imports, blotter, ETRM sheet, the
         # end-of-day check and close, and the daily pack.
         "/api/desk/deals",

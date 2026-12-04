@@ -117,6 +117,7 @@ import type {
   FxRateDTO,
   GasDayReconciliationDTO,
   GasDayReconciliationFilters,
+  OperationsTimelineDTO,
   GasForPowerDayDTO,
   GieConnectionTestDTO,
   GlossaryContextDTO,
@@ -1649,9 +1650,23 @@ export const api = {
   recordGasDayStatus: (body: { gas_day: string; line_ref: string; step: string; status: string; quantity_mwh?: number | null; note?: string | null }) =>
     post<{ event_id: string; status: string; origin: string; recorded_by: string; recorded_at_utc: string }>("/desk/gas-day/status", body),
 
+  /** Several lines' statuses in one write (an instruction sheet's reviewed lines): each line
+   *  recorded, unchanged or refused with its reason; nothing is nominated or sent. */
+  recordGasDayStatusBatch: (lines: { gas_day: string; line_ref: string; step: string; status: string; quantity_mwh?: number | null; note?: string | null }[]) =>
+    post<{
+      lines: { line_ref: string | null; step: string | null; outcome: "recorded" | "unchanged" | "refused"; code?: string; message?: string | null; status?: string }[];
+      recorded: number;
+      unchanged: number;
+      refused: number;
+    }>("/desk/gas-day/status/batch", { lines }),
+
   /** Why the gas day's trades, confirmations and nominations disagree (SCHED-1; read only). */
   gasDayReconciliation: (gasDay: string, filters: GasDayReconciliationFilters = {}, options?: ApiRequestOptions) =>
     get<GasDayReconciliationDTO>(`/desk/gas-day/${encodeURIComponent(gasDay)}/reconciliation`, reconciliationParams(filters), options),
+
+  /** Operations: every flow per hub and gas day from today's, with its recorded status (read only). */
+  operationsTimeline: (days = 8, options?: ApiRequestOptions) =>
+    get<OperationsTimelineDTO>("/desk/operations/timeline", { days: String(days) }, options),
 
   /** The same reconciliation as CSV, one row per break (the export decision applies). */
   downloadGasDayReconciliation: (gasDay: string, filters: GasDayReconciliationFilters = {}) =>
