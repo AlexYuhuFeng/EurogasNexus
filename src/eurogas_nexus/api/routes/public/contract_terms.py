@@ -27,7 +27,6 @@ from eurogas_nexus.api.routes.public.portfolio_common import env as _env
 router = APIRouter(tags=["contract-terms"])
 
 _SOURCE = "runtime-postgresql:contract-term-bank"
-_BASE = "/api/contracts/{contract_id}/terms"
 
 
 def _now() -> datetime:
@@ -88,7 +87,7 @@ class TermBody(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
-@router.get(_BASE)
+@router.get("/api/contracts/{contract_id}/terms")
 def get_terms(contract_id: str, request: Request) -> dict:
     """The contract's terms (in force and waiting), the documents read and its methodology.
 
@@ -101,7 +100,7 @@ def get_terms(contract_id: str, request: Request) -> dict:
     return _env(_run(lambda session: bank(session, contract_id)), request, _SOURCE, [])
 
 
-@router.get(_BASE + "/ledger")
+@router.get("/api/contracts/{contract_id}/terms/ledger")
 def get_ledger(contract_id: str, request: Request, first: date | None = Query(None),
                last: date | None = Query(None)) -> dict:
     """The confirmed terms run over the allocated quantities: the tolerance band each day,
@@ -124,7 +123,7 @@ def get_ledger(contract_id: str, request: Request, first: date | None = Query(No
     return _env(data, request, _SOURCE, warnings)
 
 
-@router.get(_BASE + "/{term_key}/revisions")
+@router.get("/api/contracts/{contract_id}/terms/{term_key}/revisions")
 def get_revisions(contract_id: str, term_key: str, request: Request) -> dict:
     """Every revision of one term, oldest first. 单条条款的全部修订。"""
 
@@ -135,7 +134,7 @@ def get_revisions(contract_id: str, term_key: str, request: Request) -> dict:
                 _SOURCE, [])
 
 
-@router.put(_BASE + "/{term_key}")
+@router.put("/api/contracts/{contract_id}/terms/{term_key}")
 def put_term(contract_id: str, term_key: str, body: TermBody, request: Request) -> dict:
     """Record one term by hand, confirm or reject the proposal waiting on it, or remove it.
 
@@ -173,7 +172,7 @@ def _read_document(contract_id: str, content: bytes, file_name: str, actor: str,
     return _run(work, commit=True)
 
 
-@router.post(_BASE + "/documents")
+@router.post("/api/contracts/{contract_id}/terms/documents")
 async def post_document(
     contract_id: str,
     request: Request,

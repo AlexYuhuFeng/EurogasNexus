@@ -6,9 +6,9 @@ patterns and records each term it finds as a **proposal**, with the page and the
 the administrator allows contract text to be sent to the model (both AI data-sharing
 categories, individual contracts and counterparty names, are on), the model may propose the
 terms the patterns missed; a term is kept only when it quotes the document's words on the page
-it names and its parameters read; otherwise it is set aside. Nothing a reader or the model proposes drives a
-calculation: a person confirms each term (or rejects it), and may add, change or remove any
-term by hand when the reading or the understanding is wrong.
+it names and its parameters read; otherwise it is set aside. Nothing a reader or the model
+proposes drives a calculation: a person confirms each term (or rejects it), and may add,
+change or remove any term by hand when the reading or the understanding is wrong.
 
 From the confirmed terms the contract's own calculation methodology is written
 (``domain/contracts/term_bank.methodology``) and run over the allocated quantity of each gas
