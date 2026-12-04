@@ -7,7 +7,10 @@
   ``site_refuses``), the count of failed checks in a row and the time before which the next
   check waits (back-off on errors, a publisher's ``Retry-After``).
 
-Expand-only; the downgrade drops the table and the two columns. It leaves the widened state
+Expand-only. The downgrade drops the table and the two columns only while no consent state is
+recorded: a withdrawal forgotten by a downgrade would let the product fetch a withdrawn
+publisher again, so with rows held it refuses and going back means restoring a verified
+backup. It leaves the widened state
 check in place (no row is rewritten in a migration); code of the earlier version never writes
 the three new states. Chained after ``0101_regas_auction_cases``.
 """
@@ -21,12 +24,12 @@ down_revision = "0101_regas_auction_cases"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
-    "The downgrade forgets which consents an administrator withdrew (the audit log keeps the "
-    "withdrawal) and the failure count of each watched publication; consented publications "
-    "would be fetched again after a downgrade, so withdraw them again or switch the watch off "
-    "(EUROGAS_NEXUS_PUBLICATION_WATCH=off) first."
+    "The downgrade refuses while any publisher consent withdrawal or restoration is recorded: "
+    "dropping it would let the product fetch a withdrawn publisher again. Going back then means "
+    "restoring a verified backup taken before this revision. With no consent state recorded "
+    "the downgrade drops the table and forgets each watched publication's failure count."
 )
 
 _EARLIER_STATES = ("'current', 'needs_confirmation', 'unreachable', 'never_fetched', "
@@ -58,6 +61,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    held = op.get_bind().execute(sa.text("SELECT count(*) FROM publisher_consent_states")).scalar()
+    if held:
+        raise RuntimeError(
+            f"refusing to downgrade below 0102_publisher_consents: {held} publisher consent "
+            "state(s) are recorded (withdrawals would be forgotten and fetching resume); "
+            "restore a verified backup taken before this revision instead"
+        )
     with op.batch_alter_table("watched_publications") as batch:
         batch.drop_column("next_check_at_utc")
         batch.drop_column("consecutive_failures")

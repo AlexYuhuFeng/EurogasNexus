@@ -78,7 +78,9 @@ own use, no resale); not seen by the development team.
 - Board: published daily prices fill NBP/TTF/THE WD and PVB DA, M1, Q1, Cal, dated, no bid or
   offer; spreads never mix a real and a simulated leg; My gas day uses the published cash-out.
 - Data model: migration `0102_publisher_consents` (one table, three states, two columns),
-  reversible, chained after `0101_regas_auction_cases`.
+  chained after `0101_regas_auction_cases`. Both are `conditional` since the 2026-12-04 audit
+  (EN-02): each downgrade refuses while its tables hold rows (auction cases and snapshots,
+  consent states) and going back is then a verified backup restore.
 
 ## 2026-11-28 — Package G: what is published is fetched, not typed (branch `sd-publications`, not pushed)
 
