@@ -19,7 +19,7 @@ import {
 } from "../src/app/model/opportunitiesScreenModel.ts";
 import { caseSteps, CASE_WORDS } from "../src/app/model/regasCaseModel.ts";
 import { countdown, deskTimeZone, zonedClock } from "../src/components/ui/countdownModel.ts";
-import { deskLine } from "../src/app/model/deskLineModel.ts";
+import { deskLimitParts, deskLine } from "../src/app/model/deskLineModel.ts";
 import { liveIndicatorState } from "../src/components/ui/liveIndicatorModel.ts";
 import { quoteAge } from "../src/components/ui/countdownModel.ts";
 import { spreadInputStale } from "../src/app/model/opportunitiesScreenModel.ts";
@@ -179,6 +179,29 @@ test("amendment 4: the desk line's P&L (an estimate), the largest mandate use or
   assert.deepEqual(chosen.position?.hubs, [{ hub: "NBP", value: 15000, unit: "th/d" }, { hub: "TTF", value: 40, unit: "MW" }]);
   assert.equal(chosen.position?.selected, true);
   assert.deepEqual(deskLine(null, null), { pnl: [], mandate: null, position: null });
+});
+
+test("audit EN-15: a breach is said of the limit in breach, never beside another limit's percentage", () => {
+  const note = { code: "MANDATE_HUB_OUTSIDE", params: { hub: "NBP", ref: "deal-1" }, text: "NBP is outside the mandate (deal-1)" };
+  const watch = { name: "TTF desk trader", kind: "mandate", utilisation_pct: 93, status: "watch", simulated: false };
+  const keyFigures = (limit: Record<string, unknown>) => ({ rows: [{ key: "key_figures", tightest_limit: limit }] }) as never;
+  const counts = { breach: 1, watch: 1, expired: 0, shown: 2, limits_breached: 1 };
+  // The server names the breached mandate: the line shows it, its reason and no percentage.
+  const named = deskLine(keyFigures({ ...watch, counts, breached: [{ kind: "mandate", id: "DEMO-UK-1", name: "NBP desk trader", limit_kind: "mandate", status: "breach", utilisation_pct: null, breach_notes: [note] }] }), null).mandate;
+  assert.equal(named?.breach, true);
+  assert.equal(named?.name, "NBP desk trader");
+  assert.equal(named?.value, null);
+  assert.deepEqual(deskLimitParts(named), { pct: null, reason: { kind: "note", note }, count: null });
+  // An older server that only counts: the 93% stays a use, and the count is said on its own.
+  const counted = deskLine(keyFigures({ ...watch, counts }), null).mandate;
+  assert.equal(counted?.breach, false);
+  assert.equal(counted?.name, "TTF desk trader");
+  assert.deepEqual(deskLimitParts(counted), { pct: 93, reason: null, count: { key: "deskline.limits_in_breach", count: 1 } });
+  // The largest use is itself in breach: its own name, percentage and reason.
+  const own = deskLine(keyFigures({ ...watch, utilisation_pct: 104, status: "breach", counts: { ...counts, limits_breached: 2 }, breached: [{ kind: "mandate", id: "DEMO-NL-1", name: "TTF desk trader", status: "breach", utilisation_pct: 104, breach_notes: [] }, { kind: "mandate", id: "DEMO-UK-1", name: "NBP desk trader", status: "breach", utilisation_pct: null, breach_notes: [note] }] }), null).mandate;
+  assert.equal(own?.name, "TTF desk trader");
+  assert.deepEqual(deskLimitParts(own), { pct: 104, reason: null, count: { key: "deskline.breaches", count: 2 } });
+  for (const key of ["deskline.limits_in_breach_one", "deskline.limits_in_breach_other", "deskline.limit_expired"]) assert.ok(en[key] && zh[key], key);
 });
 
 test("amendment 7: tenor and term abbreviations explain themselves on hover", () => {

@@ -823,9 +823,23 @@ export interface TodayKeyFiguresRowDTO {
         utilisation_pct: number;
         why: TodayWhyDTO;
         counts: { breach: number; watch: number; expired: number; shown: number; limits_breached?: number };
+        /** Each line or mandate in breach or expired (up to 10), by its own name (audit EN-15). */
+        breached?: TodayBreachedLimitDTO[];
       })
     | null;
   limit_empty: TodayEmptyDTO | null;
+}
+
+/** A limit in breach or expired as Today names it: its own utilisation (none for a mandate
+ * breached by scope) and the breaches the risk engine declared. */
+export interface TodayBreachedLimitDTO {
+  kind: "credit" | "mandate";
+  id: string | null;
+  name: string;
+  limit_kind?: string;
+  status: string;
+  utilisation_pct: number | null;
+  breach_notes: { code: string; params?: Record<string, unknown>; text?: string }[];
 }
 
 export interface TodayChangesRowDTO {

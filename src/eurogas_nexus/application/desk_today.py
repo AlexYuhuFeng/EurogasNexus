@@ -560,6 +560,9 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
         return None
     visible = _limits_visibility(caller)
     candidates: list[tuple[float, str, dict]] = []
+    # Each line or mandate in breach or expired, by its own name and reason: the desk line says
+    # a breach of the limit that has it, never beside another limit's percentage (audit EN-15).
+    breached: list[dict[str, Any]] = []
     counts = {"breach": 0, "watch": 0, "expired": 0, "shown": 0}
     for kind, result in (("credit", credit), ("mandate", mandates)):
         for row, books in zip(result.rows, result.books, strict=True):
@@ -568,6 +571,8 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
             counts["shown"] += 1
             if row["status"] in counts:
                 counts[row["status"]] += 1
+            if row["status"] in ("breach", "expired"):
+                breached.append(_breached_limit(kind, row))
             if row.get("utilisation_pct") is not None:
                 candidates.append((float(row["utilisation_pct"]), kind, row))
     # The Limits page's count: a line or mandate in breach or expired (one rule, one source).
@@ -630,7 +635,23 @@ def _tightest_limit(caller: Caller, now: datetime, read: _Read) -> dict[str, Any
         )
     read.add(item)
     item["counts"] = counts
+    item["breached"] = breached[:10]
     return item
+
+
+def _breached_limit(kind: str, row: dict[str, Any]) -> dict[str, Any]:
+    """A limit in breach or expired as the desk line names it: its name, status, its own
+    utilisation (none for a mandate breached by scope) and the breaches the engine declared."""
+
+    return {
+        "kind": kind,
+        "id": row.get("counterparty_id") if kind == "credit" else row.get("mandate_id"),
+        "name": row.get("counterparty") if kind == "credit" else row.get("name"),
+        "limit_kind": row.get("limit_kind", "credit_line" if kind == "credit" else "mandate"),
+        "status": row["status"],
+        "utilisation_pct": row.get("utilisation_pct"),
+        "breach_notes": list(row.get("breach_notes") or [])[:3],
+    }
 
 
 def _limits_visibility(caller: Caller | None = None) -> Callable[[tuple[str, ...]], bool]:

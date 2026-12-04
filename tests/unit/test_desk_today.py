@@ -417,3 +417,36 @@ def test_today_and_the_position_ladder_show_one_net_position_per_hub(desk):
     assert today and set(today) <= set(ladder)
     for hub, net in today.items():
         assert net == pytest.approx(ladder[hub], abs=0.1), hub
+
+
+def test_the_breached_limit_is_named_by_itself_not_by_the_largest_use(monkeypatch):
+    """Audit EN-15: the largest use is a 93% TTF mandate on watch; the breach is another mandate
+    (an NBP trade outside its hub list, no percentage). Today names the breached mandate with
+    its own reason, so the desk line never puts "breach" beside the 93%."""
+
+    from eurogas_nexus.application import desk_today, limits_service
+    from eurogas_nexus.application.limits_service import LimitRows
+
+    watch = {"mandate_id": "DEMO-NL-1", "name": "TTF desk trader", "status": "watch",
+             "utilisation_pct": 93.0, "max_net_mwh_per_month": 60_000.0,
+             "largest_net_mwh": 55_800.0, "breach_notes": []}
+    note = {"code": "MANDATE_HUB_OUTSIDE", "params": {"hub": "NBP", "ref": "deal-1"},
+            "text": "NBP is outside the mandate (deal-1)"}
+    breach = {"mandate_id": "DEMO-UK-1", "name": "NBP desk trader", "status": "breach",
+              "utilisation_pct": None, "max_net_mwh_per_month": None, "largest_net_mwh": 0.0,
+              "breach_notes": [note]}
+    monkeypatch.setattr(limits_service, "credit_exposure_rows", lambda *_a: LimitRows())
+    monkeypatch.setattr(
+        limits_service, "mandate_usage_rows",
+        lambda *_a: LimitRows(rows=[watch, breach], books=[("nl",), ("uk",)]),
+    )
+    monkeypatch.setattr(desk_today, "_limits_visibility", lambda *_a: lambda _books: True)
+    item = desk_today._tightest_limit(_principal("*"), NOW, desk_today._Read())
+    assert (item["name"], item["status"], item["utilisation_pct"]) == (
+        "TTF desk trader", "watch", 93.0)
+    assert item["counts"]["limits_breached"] == 1
+    assert item["breached"] == [{
+        "kind": "mandate", "id": "DEMO-UK-1", "name": "NBP desk trader",
+        "limit_kind": "mandate", "status": "breach", "utilisation_pct": None,
+        "breach_notes": [note],
+    }]
