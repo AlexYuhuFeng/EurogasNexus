@@ -770,6 +770,15 @@ installs (an unaudited path round the control); effective-dated scheduling now (
 Tests: `tests/api/test_maker_checker_api.py`, `tests/unit/test_maker_checker.py`,
 `tests/integration/test_maker_checker_postgres.py`.
 
+Amended 2026-12-04 (owner decision): credit lines and trader mandates left this register. Risk
+keeps both in the ETRM, which already holds their approval, so a second approval here would
+repeat it and an edit here would make two records of the same limit. They now change only by
+the `etrm.credit_lines.v1` and `etrm.trader_mandates.v1` imports
+([ETRM_ERP_IMPORT_CONTRACTS.md](../integration/ETRM_ERP_IMPORT_CONTRACTS.md)), each changed row
+a governed write audited with its fields before and after, and their edit routes are removed.
+The register keeps hedge bands, the firm's marks, LNG terminal terms and freight routes.
+Tests: `tests/api/test_etrm_risk_reference_import.py`.
+
 ## Decision 33: ERP counterparty and invoice references are kept in one reference table
 
 Accepted 2026-11-24 (branch `wip/data1`, programme

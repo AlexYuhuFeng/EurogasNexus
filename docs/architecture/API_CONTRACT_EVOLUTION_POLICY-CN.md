@@ -343,6 +343,7 @@ Windows/Linux 桌面外壳和双语运营文档。所有消费方都是同一契
 
 | 路径 | 字段 | 契约 |
 |---|---|---|
+| `GET /api/portfolio/credit-exposure`、`GET /api/portfolio/mandate-usage` | `data.last_import_at_utc`（ISO 8601 或 `null`）与每行 `provenance.from_etrm`（布尔），附加字段，2026-12-04 | ETRM 导入最近一次在此变更额度（或授权）的时间，以及每行是否由该导入设定 |
 | `POST /api/route-cost/recommend` | `analysis_snapshot_id`（请求可选，`data` 回显） | Architecture V2 Wave 4：产出建议所引用的可复现引用。运行前对持久化的 Analysis Snapshot 校验——未知引用返回 `422 analysis_snapshot_not_found`，无法校验时返回 `503 runtime_db_not_configured` |
 | `POST /api/route-cost/resource-pool/optimize` | `analysis_snapshot_id`（请求可选，`data` 回显） | Wave 5 后续把 Wave 4 的范围扩展到该运行路径：校验方式与拒绝码同建议路径一致；未引用快照时 `data` 中不出现该字段，因此此类调用方的载荷保持不变 |
 | `POST /api/strategy-runs`（`run_type=BACKTEST`） | `analysis_snapshot_id`（请求可选，`data` 回显） | Wave 4 范围扩展到策略回测运行：运行前对持久化的 Analysis Snapshot 校验（被拒绝时不创建运行行、不创建作业），并在响应中回显；未引用时不出现 |
@@ -432,6 +433,7 @@ Windows/Linux 桌面外壳和双语运营文档。所有消费方都是同一契
 
 | 表面 | 弃用起始 | 计划移除 | 状态 |
 |---|---|---|---|
+| 在产品内编辑信用额度与交易员授权：`PUT /api/portfolio/credit-lines/{counterparty_id}`、`GET /api/portfolio/credit-lines/{counterparty_id}`（编辑表单的读取）、`PUT /api/portfolio/trader-mandates/{mandate_id}`；四眼类型 `credit_line`、`trader_mandate` 及审计动作 `risk.credit_line.update`、`risk.mandate.update` | 2026-12-04（所有者决定：风控在 ETRM 中维护额度与授权） | 随决定移除 | **已移除**：路径返回 404 或 405。额度与授权只通过 `etrm.credit_lines.v1`、`etrm.trader_mandates.v1` 导入变更，逐行审计为 `risk.credit_line.import`、`risk.mandate.import`，记录每个字段的前后值。仍待审批的相关提案不能再批准，可拒绝或撤回 |
 | `/api/workflows/*`（10 个遗留壳） | 0.5.x（S4.3） | Web/SDK/CLI 全部迁移到领域化 `/api` 端点后 | 0.5.x 在 Web/SDK/CLI 迁移完成后已移除；旧路径现在返回 404 |
 | 策略实验室：`/api/strategies*`、`/api/strategy-versions/*`、`/api/strategy-runs*`、`/api/backtest-experiments*`、`/api/strategy-lab/*`、`/api/shadow-*`、`/api/research/strategy-tracks*`、`/api/internal/shadow-scheduler/tick`；延后提供的受治理研究智能体 `/api/agent/research`、`/api/agent/runs*`、`/api/agent/profiles`、`/api/agent/plans/validate`、`/api/agent/strategy-ir/validate`；`strategy.*`、`backtest.*`、`shadow.*` 能力；发布元数据键 `backtest_engine_version`、`legacy_backtest_engine_version`、`strategy_schema_version`、`strategy_run_schema_version` | 2026-11-27（所有者批准，`ARCHITECTURE_V3_PLAN.md` 第 5 节） | 随功能移除 | **已移除**：路径返回 404，迁移 `0099_remove_strategy_laboratory` 删除其数据表（不可逆）。`POST /api/reports/portfolio` 的 `selected_strategies` 仍声明并被拒绝 |
 | `POST /api/review/decisions` 的 `actor`（请求字段） | 0.5.x（W0-03 C13） | 待无调用方再发送该字段 | 仍可接受但绝不使用：平台将已认证身份记录为决策及其审计事件的操作者。若该值与身份不一致，会以 `ACTOR_CLAIM_IGNORED:<claim>` 信封告警返回，让调用方得知其声明未被记录。同一次变更中该字段已改为可选，因此不发送才是受支持的形式 |
