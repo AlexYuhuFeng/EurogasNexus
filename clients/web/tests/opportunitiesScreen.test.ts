@@ -22,7 +22,8 @@ import { countdown, deskTimeZone, zonedClock } from "../src/components/ui/countd
 import { deskLimitParts, deskLine } from "../src/app/model/deskLineModel.ts";
 import { liveIndicatorState } from "../src/components/ui/liveIndicatorModel.ts";
 import { quoteAge } from "../src/components/ui/countdownModel.ts";
-import { spreadInputStale } from "../src/app/model/opportunitiesScreenModel.ts";
+import { oppListAllLabel, spreadInputStale } from "../src/app/model/opportunitiesScreenModel.ts";
+import { fundamentalSections } from "../src/components/traderBoard/fundamentalSections.ts";
 import { tenorTitle } from "../src/app/model/tenorTerms.ts";
 
 const NOW = Date.parse("2026-12-03T11:22:00Z");
@@ -256,4 +257,16 @@ test("amendment 3: no green Live while a shown source is delayed; a delayed cell
   assert.equal(spreadInputStale("TTF-NBP", rows, cells, "da"), false);
   assert.equal(spreadInputStale("TTF-NBP", rows, cells, "ma"), true);
   assert.equal(spreadInputStale("ZTP-NBP", rows, cells, "ma"), false);
+});
+
+
+test("the landing states a count or an empty list only after its read has completed (audit EN-07)", () => {
+  const t = (key: string, options?: Record<string, unknown>) => (options ? `${key}:${JSON.stringify(options)}` : key);
+  assert.equal(oppListAllLabel(t, 0, true), "opp.list.all_pending");
+  assert.equal(oppListAllLabel(t, 0, false), 'opp.list.all:{"count":0}');
+  const outages = (input: Parameters<typeof fundamentalSections>[0]) =>
+    fundamentalSections(input, t).find((section) => section.key === "outages")!.lines.map((line) => line.key);
+  assert.deepEqual(outages({ outages: null }), ["outage-unread"]);
+  assert.deepEqual(outages({}), ["outage-unread"]);
+  assert.deepEqual(outages({ outages: [] }), ["outage-none"]);
 });

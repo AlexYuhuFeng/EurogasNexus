@@ -382,3 +382,12 @@ export function spreadInputStale(
   const contract = tenor === "da" ? "DA" : "M1";
   return [row.hub, row.reference].some((hub) => Boolean(cells[contract]?.[hub]?.stale));
 }
+
+/** The list's "All" button: the count only once the read has completed (audit EN-07). */
+export function oppListAllLabel(
+  t: (key: string, options?: Record<string, unknown>) => string,
+  total: number,
+  pending: boolean,
+): string {
+  return pending ? t("opp.list.all_pending") : t("opp.list.all", { count: total });
+}

@@ -57,6 +57,7 @@ import {
   deadlineLines,
   dueElsewhere,
   engineDeadline,
+  oppListAllLabel,
   rankedItems,
   regasRoom,
   screenLayout,
@@ -926,7 +927,7 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
         <h2 id="opp-list-title">{t("opp.list.title")}</h2>
         <span className="nx-meta">{t("opp.list.meta")}</span>
         <span className="nx-ph-actions">
-          <Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "all" })} data-opp-all="">{t("opp.list.all", { count: total })}</Button>
+          <Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "all" })} data-opp-all="">{oppListAllLabel(t, total, loading || failed || !canSeeBook)}</Button>
         </span>
       </header>
       <div className="nx-pb">
