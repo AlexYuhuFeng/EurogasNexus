@@ -1,9 +1,14 @@
 /**
- * Today, the scheduler's reconciliation (SCHED-1): per hub (point) and counterparty, what was
+ * The scheduler's reconciliation (SCHED-1): per hub (point) and counterparty, what was
  * traded, confirmed, nominated and matched by the TSO for the gas day, and each break in plain
  * words with its arithmetic and the next step, soonest cut-off first. Decision support only
  * (AGENTS.md rule 8): nothing here nominates, confirms or sends.
  * Its own read (`GET /api/desk/gas-day/{gas_day}/reconciliation`), today and tomorrow.
+ *
+ * Not mounted on any page: its only page was Today, retired for Operations → Gas days
+ * (owner, 2026-12-04). Gas days shows each line's agent nomination against the expected
+ * quantity, not the per-counterparty trade, confirmation and TSO match kept here; where this
+ * row lives is the owner's decision, so the component is kept, not deleted.
  */
 import { useEffect, useState } from "react";
 
@@ -96,7 +101,7 @@ function GroupRows({ group, breaks, t, language, nowMs, open, onToggle }: { grou
       <tr className="recon-group" data-state={group.state} data-urgency={group.urgency}>
         <th scope="row" className="recon-cell-name">
           {breaks.length > 0 ? (
-            <button type="button" className="gasday-link" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+            <button type="button" className="recon-link" aria-expanded={open} aria-controls={id} onClick={onToggle}>
               {group.counterparty}
             </button>
           ) : (
@@ -172,10 +177,10 @@ export function ReconciliationRow({ gasDay, t, language, nowMs }: Reconciliation
   const breakCount = data?.breaks.length ?? 0;
   const hubs = hubOptions(data);
   return (
-    <section className="today-row today-row-reconciliation" aria-labelledby="today-row-reconciliation" data-today-row="reconciliation">
-      <header className="today-row-head">
-        <h2 id="today-row-reconciliation">{t("today.row.reconciliation")}</h2>
-        <span className="today-row-meta">
+    <section className="recon-row" id="reconciliation" aria-labelledby="recon-row-title" data-reconciliation="">
+      <header className="recon-row-head">
+        <h2 id="recon-row-title">{t("today.row.reconciliation")}</h2>
+        <span className="recon-row-meta">
           {breakCount > 0 ? t("recon.summary", { count: breakCount, mwh: Math.round(data?.mwh_at_risk ?? 0).toLocaleString("en-GB") }) : t("recon.purpose")}
         </span>
       </header>

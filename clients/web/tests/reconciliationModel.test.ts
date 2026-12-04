@@ -105,7 +105,7 @@ test("every break kind and the row are named in English and Chinese", () => {
   const en = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
   const zh = JSON.parse(readFileSync(new URL("../src/i18n/zh.json", import.meta.url), "utf8")) as Record<string, string>;
   const kinds = ["not_nominated", "nomination_without_trade", "quantity_mismatch", "counterparty_mismatch", "shipper_code_mismatch", "wrong_direction", "lesser_rule_cut", "late", "unit_mismatch", "gas_day_misaligned", "not_confirmed"];
-  for (const key of [...kinds.map((kind) => `recon.kind.${kind}`), "today.row.reconciliation", "today.needs.kind.reconciliation"]) {
+  for (const key of [...kinds.map((kind) => `recon.kind.${kind}`), "today.row.reconciliation"]) {
     assert.ok(en[key], key);
     assert.ok(zh[key] && zh[key] !== en[key], key);
   }
@@ -114,7 +114,7 @@ test("every break kind and the row are named in English and Chinese", () => {
 });
 
 test("the row is read only and draws from the shared components", () => {
-  const source = readFileSync(new URL("../src/components/today/ReconciliationRow.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/components/ReconciliationRow.tsx", import.meta.url), "utf8");
   assert.ok(source.includes('from "@/components/ui"'));
   assert.ok(!/api\.(post|put|record)/.test(source));
   assert.ok(source.includes("aria-expanded") && source.includes("<caption"));
