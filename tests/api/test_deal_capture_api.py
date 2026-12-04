@@ -333,6 +333,18 @@ def test_daily_pack_in_both_languages_says_what_failed_at_the_top(desk):
         assert heading in text
     assert "no mandate recorded for this trader" in text
     assert "option: the mandate allows no options" not in text  # no option on day 1
+    # Every reason reads in full and in the pack's language (audit EN-10).
+    assert "no mark held for a delivery month" in text and "no_ma" not in text
+    assert "'ZZZM' is not a gas hub" in text and "Hub Period Reason" in text
+    zh = client.get("/api/desk/deals/pack", params={
+        "day": DAY.isoformat(), "kind": "risk", "language": "zh-CN", "format": "pdf"},
+        headers=who["head"])
+    zh_text = "".join(page.extract_text() for page in pypdf.PdfReader(
+        io.BytesIO(zh.content)).pages)
+    assert "交割月无标记价格" in zh_text and "no_mark" not in zh_text
+    assert "不是天然气枢纽：ZZZM" in zh_text and "is not a gas hub" not in zh_text
+    assert "决策支持" in zh_text and "Decision support" not in zh_text
+    assert "·" not in zh_text
     viewer = client.get("/api/desk/deals/pack", params={"kind": "risk"}, headers=who["viewer"])
     assert viewer.status_code == 403
 
