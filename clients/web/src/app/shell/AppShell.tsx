@@ -54,6 +54,8 @@ import { DeskLine } from "@/components/DeskLine";
 import { useDeskSelection } from "@/stores/deskSelection";
 import { useTimePreferenceStore } from "@/stores/timePreference";
 import { invalidateReads, setReadCacheScope, useCachedRead } from "@/app/data/readCache";
+import { operationsTimelineKey, readOperationsTimeline } from "@/app/data/landingPrefetch";
+import { operationsEntryPoints } from "@/app/model/operationsModel";
 import { CARGO_BOARD_KEY, readCargoBoard } from "@/app/hooks/useCargoBoard";
 import { api as apiClient, onApiWrite } from "@/api/client";
 import { boardContracts, gasDayOf } from "@/app/model/traderBoardModel";
@@ -345,6 +347,10 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
   const canReadLimits = Array.isArray(currentUser?.permissions) && currentUser.permissions.includes("risk.limits.read");
   const paletteCredit = useCachedRead(cargoesWanted && canReadLimits ? "/portfolio/credit-exposure" : null, () => apiClient.creditExposure());
   const paletteCounterparties = useMemo(() => counterpartyOptions(paletteCredit.data?.data.rows ?? []).map((item) => item.label), [paletteCredit.data]);
+  // Entry points and capacity facilities for "capacity" and "Easington" (review T5): the
+  // timeline's own cached read (the sign-in prefetch fills it), once the palette has been opened.
+  const paletteTimeline = useCachedRead(cargoesWanted && canReadBook ? operationsTimelineKey() : null, readOperationsTimeline);
+  const paletteEntryPoints = useMemo(() => operationsEntryPoints(paletteTimeline.data), [paletteTimeline.data]);
   const palette = useCommandPalette({
     // AI off (small-desk 3.6): the palette offers no AI command at all.
     includeAiActions: aiAvailabilityOf(currentUser).available,
@@ -360,6 +366,7 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
     cargoes: paletteCargoes.data ?? undefined,
     contracts: paletteContracts,
     counterparties: paletteCounterparties,
+    entryPoints: paletteEntryPoints,
     aliases: paletteAliases,
     visible: paletteVisible,
     onNavigate: (command: PaletteCommand) => {
@@ -390,6 +397,13 @@ function AuthenticatedShell({ controller }: AuthenticatedShellProps) {
           // The cargo board opens at the cargo it was found by (its `cargo` URL parameter).
           const url = new URL(window.location.href);
           url.searchParams.set("cargo", command.target.cargo);
+          window.history.replaceState(window.history.state, "", url);
+          window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+        }
+        if (command.target.ops) {
+          // Operations opens its instruction sheet or its capacity panel (its `ops_open` parameter).
+          const url = new URL(window.location.href);
+          url.searchParams.set("ops_open", command.target.ops);
           window.history.replaceState(window.history.state, "", url);
           window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
         }

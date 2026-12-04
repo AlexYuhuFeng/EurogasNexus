@@ -258,6 +258,16 @@ test("risk: every breach, a new credit watch and an overdue case; quiet counts o
   assert.deepEqual(situation.items.map((item) => item.audience).sort(), ["case_overdue", "credit_watch", "limit_breach", "limit_breach"]);
   const quiet = buildSituation(inputs({ cases: [overdue] }), { ...risk, nowMs: NOW + BREAKING_WINDOW_MS + 3600_000 });
   assert.deepEqual(quiet.quiet?.phrase, { key: "strip.quiet.risk_counts", values: { breach: 1, watch: 2, waiting: 1 } });
+  // Review round 3, R5: never a zero before the answer. Today not read yet: the limits are
+  // being read; the cases not read yet: the waiting count is.
+  const later = { ...risk, nowMs: NOW + BREAKING_WINDOW_MS + 3600_000 };
+  const pending = buildSituation(inputs({ cases: [overdue], today: null }), later);
+  assert.equal(pending.quiet?.phrase.key, "strip.quiet.risk_counts_reading");
+  assert.doesNotMatch(JSON.stringify(pending.quiet?.phrase.values), /"breach":0|"watch":0/);
+  const casesPending = buildSituation(inputs({ cases: null }), later);
+  assert.equal(casesPending.quiet?.phrase.key, "strip.quiet.risk_counts_cases_reading");
+  const keys = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
+  for (const key of ["strip.quiet.risk_counts_reading", "strip.quiet.risk_counts_cases_reading", "strip.quiet.risk_counts_none", "strip.quiet.desk_head_pnl"]) assert.ok(keys[key], key);
 });
 
 test("originator: a decision on their own case; desk head: a case past half its time and the day's P&L", () => {

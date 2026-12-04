@@ -107,7 +107,7 @@ export function useMapScene(options: MapSceneOptions): { flows: Pick<FlowLayers,
         return asset ? assetCard(asset, new Date(), tr) : null;
       }
       if (layer === "scene-flow-lines") {
-        return flowCard({ name: String(props.name ?? ""), direction: String(props.direction ?? ""), gwh_d: Number(props.gwh_d ?? 0), gas_day: props.gas_day ? String(props.gas_day) : null }, tr);
+        return flowCard({ name: String(props.name ?? ""), direction: String(props.direction ?? ""), gwh_d: Number(props.gwh_d ?? 0), gas_day: props.gas_day ? String(props.gas_day) : null, source: props.source ? String(props.source) : null }, tr);
       }
       return null;
     };

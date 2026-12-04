@@ -46,7 +46,7 @@ import {
 } from "@/app/model/traderBoardModel";
 import { DEFAULT_SELECTION, selectionKey, type BoardSelection } from "@/app/model/traderDetailModel";
 import { boardEvents, calendarEvents } from "@/app/model/traderEventsModel";
-import { dueOf, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
+import { dueOf, groupSpan, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
 import { boardExcelTable } from "@/app/model/traderBoardModel";
 import { sourceSystemLabel } from "@/app/model/enumLabels";
 import { deskDatesIn, deskPeriod } from "@/app/time/timeFormat";
@@ -1047,6 +1047,13 @@ function DeadlineCell({ iso, nowMs, sub, timeZone, words, title }: { iso: string
   );
 }
 
+/** "over 36 months, Dec-26 to Nov-29": the span a several-month total adds up over (never a unit). */
+function spanText(row: OpportunityRowDTO, t: Translate): string {
+  const span = groupSpan(row);
+  if (!span) return "";
+  return span.first && span.last ? t("opp.worth.over", { count: span.periods, first: span.first, last: span.last }) : t("opp.worth.over_count", { count: span.periods });
+}
+
 /** The worth column in one form: what the figure is, the figure, its unit (review item 4a). */
 function Worth({ label, figure, unit, marks }: { label: string; figure: ReactNode; unit: string; marks?: ReactNode }) {
   return (
@@ -1121,7 +1128,7 @@ function EngineRow({ row, nowMs, t, words, onOpen }: { row: OpportunityRowDTO; n
         <span className="opp-line" title={claim}>{claim}</span>
       </span>
       {/* The figure carries its own unit ("15.39 TWh", "GBP 2,136"): no second unit under it (B6). */}
-      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit="" marks={row.simulated ? <SimTag t={t} /> : null} />
+      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit={spanText(row, t)} marks={row.simulated ? <SimTag t={t} /> : null} />
       {deadline.kind === "deadline" ? (
         <DeadlineCell iso={deadline.iso} nowMs={nowMs} timeZone={deskTimeZone(row.subject)} words={words} title={dueWords} />
       ) : deadline.kind === "under_way" ? (

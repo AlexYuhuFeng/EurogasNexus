@@ -159,6 +159,10 @@ export interface BoardTenorDTO {
   delivery?: string;
   legs?: { hub: string; native_value: number; native_unit: string; value: number }[];
   gross?: number;
+  /** Which leg is subtracted from which, as the server states it ("NBP minus TTF"). */
+  sign?: string;
+  /** What the legs are priced at: the one price now, or the closes of `close_day`. */
+  price_basis?: "one_price" | "close";
   direction?: string;
   cost?: number | null;
   net?: number | null;

@@ -41,7 +41,7 @@ interface DetailProps {
   quotes: readonly MarketQuoteDTO[];
   markets: readonly NormalizedMarketObsDTO[];
   spreads: SpreadBoardDTO | null | undefined;
-  flows: { totals: { code: string; spark: { day: string; flow_7d_gwh_d: number | null }[]; as_of: string; simulated: boolean }[] } | null | undefined;
+  flows: { totals: { code: string; spark: { day: string; flow_7d_gwh_d: number | null }[]; as_of: string; simulated: boolean; sources?: string[]; source_label?: string }[] } | null | undefined;
   lng: { countries: { code: string; spark: { day: string; send_out_7d_gwh_d: number | null }[]; as_of: string; simulated: boolean; sources: string[] }[] } | null | undefined;
   points: readonly FlowObsDTO[] | null | undefined;
   gasDay: string;
@@ -328,7 +328,8 @@ export function flowSeries(
       unit: inMcm ? "mcm/d" : "GWh/d",
       simulated: row.simulated,
       asOf: row.as_of,
-      source: row.simulated ? "flows_sim" : "ENTSOG",
+      // The server names the source it read (stage 1 carry-over): never a name it did not come from.
+      source: row.source_label ?? row.sources?.[0] ?? (row.simulated ? "flows_sim" : null),
     };
   }
   if (key.startsWith("lng-")) {
