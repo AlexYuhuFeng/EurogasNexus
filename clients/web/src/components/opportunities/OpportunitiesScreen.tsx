@@ -448,8 +448,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
         <h2 id="opp-due-title">{layout === "phone" || layout === "tablet" ? t("opp.due.title_short") : t("opp.due.title")}</h2>
         {layout === "tablet" ? <span className="nx-meta">{t("opp.due.meta")}</span> : null}
       </header>
-      {/* A scrolling list is reachable from the keyboard (axe scrollable-region-focusable). */}
-      <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-due-title">
+      {/* A scrolling list is reachable from the keyboard (axe scrollable-region-focusable),
+          named apart from its panel (axe landmark-unique). */}
+      <div className="nx-pb" tabIndex={0} role="region" aria-label={t("opp.due.list_label")}>
         <DueList lines={due} t={t} nowMs={nowMs} words={words} loading={desk.loading && !desk.today} failed={Boolean(desk.error) && !desk.today} onRetry={desk.refresh} onOpen={(line) => {
           if (line.where === "map") setDrawer({ kind: "map" });
           else if (line.where === "book") onOpen({ kind: "book", task: "limits" });
@@ -465,7 +466,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
         <h2 id="opp-deadlines-title">{t("opp.deadlines.title")}</h2>
         <span className="nx-meta">{t("opp.deadlines.meta")}</span>
       </header>
-      <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-deadlines-title">
+      <div className="nx-pb" tabIndex={0} role="region" aria-label={t("opp.deadlines.list_label")}>
         {deadlines.length === 0 ? (
           calendar.error && !calendar.data ? (
             // A failed read never says "no deadlines" (review item 7).

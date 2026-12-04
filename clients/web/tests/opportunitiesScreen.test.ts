@@ -270,3 +270,15 @@ test("the landing states a count or an empty list only after its read has comple
   assert.deepEqual(outages({}), ["outage-unread"]);
   assert.deepEqual(outages({ outages: [] }), ["outage-none"]);
 });
+
+test("the landing's scrolling regions are named apart from their panels and no header is blank (audit EN-08)", () => {
+  const screen = readFileSync(new URL("../src/components/opportunities/OpportunitiesScreen.tsx", import.meta.url), "utf8");
+  const regions = [...screen.matchAll(/role="region"([^>]*)>/g)].map((match) => match[1]);
+  assert.ok(regions.length >= 2);
+  // A region labelled by its panel's heading is a second landmark of the same name (landmark-unique).
+  for (const attributes of regions) assert.match(attributes, /aria-label=\{t\("opp\.[a-z_.]+list_label"\)\}/);
+  const board = readFileSync(new URL("../src/components/traderBoard/TraderBoardPanels.tsx", import.meta.url), "utf8");
+  // A column header names its column, visibly or not (empty-table-header).
+  assert.doesNotMatch(board, /header: ""/);
+  assert.match(board, /id: "detail", header: <span className="ds-visually-hidden">\{t\("board\.fund\.detail"\)\}<\/span>/);
+});
