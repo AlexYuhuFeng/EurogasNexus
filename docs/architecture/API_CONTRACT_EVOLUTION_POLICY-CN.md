@@ -1,5 +1,18 @@
 # API 契约演化策略
 
+2026-12-04 新增（ADR 决策 44 第三部分，交易页）：一条路径、一个操作。`POST /api/desk/deals/assign`（WRITE，
+`portfolio.write`，账簿范围，有审计）接收 `deal_key`，以及 `trader`、`book`、`decision_kind`（`opportunity` 或
+`hedge_band`）与 `decision_ref`、`clear_decision`、`keep_apart_from`（同日最多 20 个交易编号）中的任意项。修改交易员或
+账簿会生成交易的新版本，仅限 ETRM 尚未记账（`409 trade_booked_in_etrm`）且目标为调用者自己的账簿
+（`404 book_not_in_scope`）；同一屏幕交易的后续导出会保留该指定。决策须为调用者可见（`404 decision_not_found`）；
+未提供任何内容时 `422 assignment_empty`，已取消交易 `409 trade_not_live`。返回 `outcome`（`assigned` 或 `unchanged`）、
+`changed`、`trader`、`book_id`、`version`、`decision`、`kept_beside` 与 `ticket_made_before`（并提示重新生成 ETRM 预填单）。
+`GET /api/desk/deals` 每笔交易新增 `decision`（`kind`、`ref`、`label`、`linked_by`、`linked_at_utc`）、`kept_beside`、
+`same_as`（无人区分的相似有效交易）与 `assigned`，并新增 `counts.same_twice`、`choices.decisions` 与 `feeds`
+（`feeds` 在交易数据源连接器上报前为空、`watched_folder`、`last_file_at_utc`）；其 CSV 不含列表字段，决策写作
+`<kind> <ref>`。电话交易以 `keep_both` 保留两笔时，现于两笔交易上记录 `kept_beside`。接口统计：331 条路径 / 366 个操作
+（在 330 / 365 基础上 +1 / +1）。
+
 2026-12-04 新增（ADR 决策 44 第二部分，电话交易一次录入及其 ETRM 预填单）：一条路径、一个操作。
 `POST /api/desk/deals/etrm-ticket`（WRITE，`portfolio.write`，账簿范围，逐笔交易审计）接收 `deal_keys`（1 至 200 个）
 与 `again`（默认 `false`），按导出契约 `etrm.ticket.v1` 生成 ETRM 预填单：返回 `ticket_id`、`contract_id`、

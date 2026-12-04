@@ -90,6 +90,12 @@ enveloped, and neither changed a status code or a `detail`:
   a ticket exists; made again only on purpose) and `ticket_trade_not_eligible` (VALIDATION: not
   a live provisional phone trade, the reason per trade in `detail.trades`). Each has its message
   and action in both locales.
+- 2026-12-04 (ADR Decision 44, the Trades page: assigning a trade): `assignment_empty`
+  (VALIDATION: nothing to assign was given), `trade_booked_in_etrm` (VALIDATION: the ETRM has
+  booked the trade, its trader and book are changed there), `trade_not_live` (VALIDATION: a
+  cancelled trade is not assigned), `decision_kind_unknown` (VALIDATION: a decision is an
+  opportunity or a hedge band) and `decision_not_found` (VALIDATION: not a decision of the
+  caller's books). Each has its message and action in both locales.
 
 ## 5. Deferred (explicit)
 
