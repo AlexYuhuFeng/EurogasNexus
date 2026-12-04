@@ -56,6 +56,8 @@ from eurogas_nexus.domain.beach.cost import (
     fx_exposure,
     strip,
 )
+from eurogas_nexus.domain.beach.nominations import deadlines as instruction_deadlines
+from eurogas_nexus.domain.beach.nominations import timing as instruction_timing
 from eurogas_nexus.domain.beach.pass_back import CashOut, DayRecords, statement
 from eurogas_nexus.domain.beach.performance import PerformanceDay, period_result
 from eurogas_nexus.domain.beach.quantities import (
@@ -475,11 +477,13 @@ def confirm_capacity(session, principal: Any, contract_id: str, booking_id: str,
 
 def record_instruction(session, principal: Any, contract_id: str, *, gas_day: date,
                        status: str, quantity: Any | None, unit: str | None,
-                       note: str | None, now: datetime) -> dict[str, Any]:
+                       note: str | None, now: datetime,
+                       sent_at: datetime | None = None) -> dict[str, Any]:
     """Record the instruction to the scheduling agent: prepared, marked as sent, or confirmed.
 
-    The product never sends it: ``sent`` records that a person sent it (who, when); ``confirmed``
-    records the quantity the scheduling agent confirmed.
+    The product never sends it: ``sent`` records that a person sent it (who, when it was
+    recorded, and ``sent_at``, when it was actually sent, which the deadlines are read
+    against); ``confirmed`` records the quantity the scheduling agent confirmed.
     """
 
     from eurogas_nexus.db.models import GasDayNominationEventRecord
@@ -491,6 +495,18 @@ def record_instruction(session, principal: Any, contract_id: str, *, gas_day: da
     _in_period(item, gas_day)
     if status == "confirmed" and quantity is None:
         raise BeachError("quantity_required", "a confirmation states the confirmed quantity")
+    if sent_at is not None:
+        if status != "sent":
+            raise BeachError("sent_at_only_when_sent", "a sent time is stated when the "
+                             "instruction is marked as sent")
+        if sent_at.tzinfo is None:
+            raise BeachError("sent_at_zone", "state the sent time with its time zone")
+        sent_at = sent_at.astimezone(UTC)
+        if sent_at > now + timedelta(minutes=2):
+            raise BeachError("sent_at_future", "the sent time is later than now")
+        if sent_at.date() < gas_day - timedelta(days=40):
+            raise BeachError("sent_at_out_of_range", "the sent time is more than 40 days "
+                             "before the gas day")
     mwh = None
     value = None
     unit = _quantity_unit(item, unit)
@@ -507,6 +523,7 @@ def record_instruction(session, principal: Any, contract_id: str, *, gas_day: da
         agent=AGENT, origin="manual", recorded_by=actor, recorded_at_utc=now,
         note=(f"[{value} {unit}] " if value is not None else "") + (note or ""),
         source_system="manual", direction="in", point=item.terms.entry_point.name,
+        sent_at_utc=sent_at,
     )
     session.add(row)
     record_audit_event(
@@ -515,14 +532,20 @@ def record_instruction(session, principal: Any, contract_id: str, *, gas_day: da
         resource=f"contract:{contract_id}:{gas_day.isoformat()}:nomination", outcome=status,
         permission="gas_day.record",
         detail=(f"entered by hand; nothing was sent by the product; quantity="
-                f"{'' if value is None else f'{value} {unit}'}"),
+                f"{'' if value is None else f'{value} {unit}'}; sent_at="
+                f"{'' if sent_at is None else sent_at.isoformat()}"),
     )
-    return {
+    out = {
         "event_id": row.event_id, "gas_day": gas_day.isoformat(), "status": status,
         "quantity": None if value is None else str(value), "unit": unit,
         "mwh": _s(mwh), "agent": AGENT, "recorded_by": actor,
         "recorded_at_utc": now.isoformat(), "origin": "manual",
+        "sent_at_utc": None if sent_at is None else sent_at.isoformat(),
     }
+    if status == "sent":
+        out["timing"] = instruction_timing(item.terms, gas_day, sent_at=sent_at,
+                                           recorded_at=now)
+    return out
 
 
 def _period_of(text: str) -> tuple[str, str]:
@@ -789,7 +812,8 @@ def _confirmed_input(item: BeachContract, events: list[Any], day: date) -> Input
 def _instruction(item: BeachContract, events: list[Any], day: date) -> dict[str, Any]:
     if not events:
         return {"status": "not_prepared", "agent": AGENT, "source": None, "as_of": None,
-                "note": "nothing recorded for this gas day"}
+                "note": "nothing recorded for this gas day",
+                "deadlines": instruction_deadlines(item.terms, day)}
     latest = events[-1]
     sent = next((row for row in reversed(events) if row.status == "sent"), None)
     hours = gas_day_hours(day)
@@ -810,7 +834,11 @@ def _instruction(item: BeachContract, events: list[Any], day: date) -> dict[str,
         "agent": AGENT,
         "quantity": quantity,
         "sent_by": sent.recorded_by if sent else None,
-        "sent_at_utc": _iso(sent.recorded_at_utc) if sent else None,
+        "sent_at_utc": _iso(sent.sent_at_utc) if sent else None,
+        "sent_recorded_at_utc": _iso(sent.recorded_at_utc) if sent else None,
+        "timing": None if sent is None else instruction_timing(
+            item.terms, day, sent_at=sent.sent_at_utc, recorded_at=sent.recorded_at_utc),
+        "deadlines": instruction_deadlines(item.terms, day),
         "confirmed_quantity": None if confirmed is None else {
             "value": _s(confirmed.value), "unit": confirmed.unit, "source": confirmed.source,
             "as_of": confirmed.as_of,
@@ -1025,16 +1053,30 @@ def _cost(item: BeachContract, view: DayView) -> dict[str, Any]:
 
 
 def _cash_out(session, item: BeachContract, day: date) -> CashOut | None:
+    """The day's cash-out for the imbalance line: the TSO's own prices for that gas day.
+
+    Two-sided, as the network codes price it (UNC TPD Section F 1.2.1 and 2.3.1; Regulation
+    (EU) 312/2014 Art. 22): a short day at the system buy price, a long day at the system sell
+    price, each against the day's reference price (SAP at NBP, the weighted average price on
+    the continent). Another day's published prices are never used for a settled line: where
+    the gas day's own are not held, the firm's approved assumption is used and the line says
+    it is an estimate.
+    """
+
     from eurogas_nexus.application.gas_day import _published_cash_out, cash_out_assumption
 
     published = _published_cash_out(session, item.terms.hub, day)
-    if published and published.get("short_premium") is not None:
+    if (published and published.get("short_premium") is not None
+            and published.get("gas_day") == day.isoformat()):
         return CashOut(
             short_premium=Decimal(str(published["short_premium"])),
             long_discount=(None if published.get("long_discount") is None
                            else Decimal(str(published["long_discount"]))),
             currency=published["currency"],
             source=f"published for {published['gas_day']} ({published['source_system']})",
+            short_price=_dec_or_none(published.get("short_price")),
+            long_price=_dec_or_none(published.get("long_price")),
+            reference=_dec_or_none(published.get("reference")),
         )
     books = [item.row.book_id] if item.row.book_id else []
     approved = cash_out_assumption(session, books, item.terms.hub, day)
@@ -1046,8 +1088,14 @@ def _cash_out(session, item: BeachContract, day: date) -> CashOut | None:
         long_discount=(None if approved.get("long_discount") is None
                        else Decimal(str(approved["long_discount"]))),
         currency=approved["currency"],
-        source=f"approved assumption {approved['set']} v{approved['version']}",
+        source=(f"estimate: approved assumption {approved['set']} v{approved['version']}; "
+                f"the TSO's cash-out prices for {day} are not held"),
+        estimate=True,
     )
+
+
+def _dec_or_none(value: Any) -> Decimal | None:
+    return None if value is None else Decimal(str(value))
 
 
 def pass_back_read(session, contract_id: str, first: date, last: date, *,
@@ -1061,9 +1109,14 @@ def pass_back_read(session, contract_id: str, first: date, last: date, *,
         flow = view.flow
         if flowed is not None:
             flow = ExpectedFlow(flowed.value, flowed.unit, flowed.name, flowed.source)
+        settled = view.allocation is not None
         position = capacity_position(item.terms, view.day, flow, view.holdings, now=now,
-                                     hours=view.hours)
+                                     hours=view.hours, settled=settled)
         overrun = position["overrun"]
+        overrun_working = overrun.get("basis")
+        if flowed is not None and not settled and overrun_working:
+            overrun_working = (f"estimate on the {flowed.name}, no allocation recorded: "
+                               f"{overrun_working}")
         refs = [f"capacity_booking:{h.booking_id}" for h in view.holdings]
         if flowed is not None and flowed.ref:
             refs.append(flowed.ref)
@@ -1072,7 +1125,7 @@ def pass_back_read(session, contract_id: str, first: date, last: date, *,
             confirmed=view.confirmed, allocated=view.allocation,
             overrun_cost=overrun.get("_amount"), overrun_currency=overrun.get("currency")
             or (item.terms.price_terms.currency if overrun.get("_amount") is not None else None),
-            overrun_working=overrun.get("basis"),
+            overrun_working=overrun_working,
             cash_out=_cash_out(session, item, view.day) if item.terms.pass_back_for(
                 "imbalance") else None,
             hours=view.hours, refs={"overrun": refs},

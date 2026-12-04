@@ -80,9 +80,11 @@ product = "daily"
 booked_by = "desk"
 window = { opens_days_before = 3, opens_at = "08:00", closes_days_before = 1, closes_at = "15:00" }
 
+# GB overrun: the allocated input above the entry capacity held, at 3 times the highest price
+# paid for the day's capacity (UNC TPD Section B 2.12; multiplier 3 at entry since UNC 0716).
 [terms.capacity.overrun]
-rate = "0.15"
-unit = "p/kWh/d"
+multiplier = "3"
+of = "highest_capacity_price"
 
 [[terms.pass_back]]
 line = "entry_capacity"

@@ -15,7 +15,11 @@ For each gas day of a beach contract:
   with the zone and in UTC.
 - **Next deadline**: the earliest window still to close of a stage that is short.
 - **Overrun**: flow above all capacity held, ``max(0, E - held)``, at the contract's overrun
-  charge.
+  charge: a stated rate, or (GB) a multiple of the highest price recorded for the day's
+  capacity (UNC TPD Section B 2.12: the overrun quantity is the shipper's allocated input
+  above the entry capacity it holds, charged at the multiplier, 3 at entry since UNC 0716,
+  times the highest price paid). Planning reads it on the expected flow ("if nothing more is
+  booked"); the pass-back reads it on the allocation (``settled``).
 
 Worked example (``tests/domain/test_beach_capacity.py``): E = 1,500,000 kWh/d; stages 70 %
 (annual) and 101 % (daily); 1,050,000 kWh/d booked annual. Stage 1 needs 1,050,000 and holds
@@ -146,8 +150,13 @@ def capacity_position(
     *,
     now: datetime,
     hours: Decimal = Decimal(24),
+    settled: bool = False,
 ) -> dict[str, Any]:
-    """Need against held for one gas day, stage by stage (see the module doc)."""
+    """Need against held for one gas day, stage by stage (see the module doc).
+
+    ``settled``: ``flow`` is the allocation, so the overrun is the day's charge, not a
+    planning figure.
+    """
 
     plan = terms.capacity
     unit = plan.capacity_unit
@@ -157,6 +166,7 @@ def capacity_position(
     refs: dict[str | None, list[str]] = {}
     keys = [stage.key for stage in plan.stages]
     simulated = False
+    holdings = list(holdings)
     for item in holdings:
         key = item.stage_key if item.stage_key in keys else None
         quantity = from_mwh(to_mwh(item.quantity, item.unit, hours), unit, hours)
@@ -210,7 +220,9 @@ def capacity_position(
             "unit": unit,
         }
     over = max(ZERO, expected - held_total)
-    overrun = _overrun(terms, over, unit, day, hours)
+    overrun = _overrun(terms, over, unit, day, hours, holdings,
+                       "allocated flow above the capacity held" if settled
+                       else "if nothing more is booked")
     return {
         "gas_day": day.isoformat(),
         "unit": unit,
@@ -241,7 +253,7 @@ def capacity_position(
 
 
 def _overrun(terms: BeachSupplyTerms, over: Decimal, unit: str, day: date,
-             hours: Decimal) -> dict[str, Any]:
+             hours: Decimal, holdings: list[Holding], words: str) -> dict[str, Any]:
     if over == 0:
         return {"quantity": "0", "unit": unit, "cost": "0.00", "basis": "no flow above the "
                 "capacity held", "_amount": Decimal("0.00")}
@@ -250,13 +262,50 @@ def _overrun(terms: BeachSupplyTerms, over: Decimal, unit: str, day: date,
         return {"quantity": _q(over), "unit": unit, "cost": None,
                 "basis": "not available: the contract states no overrun charge",
                 "_amount": None}
+    if rate.multiplier is not None:
+        return _overrun_multiple(rate.multiplier, over, unit, day, hours, holdings, words)
     priced = charge(over, unit, rate.rate, rate.unit, on=day, hours=hours)
     if priced is None:  # pragma: no cover - the terms validate the unit
         return {"quantity": _q(over), "unit": unit, "cost": None,
                 "basis": f"not available: overrun unit {rate.unit} not read", "_amount": None}
-    amount, currency, words = priced
+    amount, currency, words_priced = priced
     return {"quantity": _q(over), "unit": unit, "cost": str(amount), "currency": currency,
-            "basis": f"if nothing more is booked: {words}", "_amount": amount}
+            "basis": f"{words}: {words_priced}", "_amount": amount}
+
+
+def _overrun_multiple(multiplier: Decimal, over: Decimal, unit: str, day: date,
+                      hours: Decimal, holdings: list[Holding], words: str) -> dict[str, Any]:
+    """``multiplier`` x the overrun quantity at the highest day price among the bookings."""
+
+    best: tuple[Decimal, str, str, str, Decimal] | None = None
+    for item in holdings:
+        if item.price is None or not item.price_unit:
+            continue
+        quantity = from_mwh(to_mwh(over, unit, hours), item.unit, hours)
+        priced = charge(quantity, item.unit, item.price, item.price_unit, on=day, hours=hours)
+        if priced is None:
+            continue
+        amount, currency, priced_words = priced
+        if best is not None and currency != best[1]:
+            continue
+        if best is None or amount > best[0]:
+            exact = charge(quantity * multiplier, item.unit, item.price, item.price_unit,
+                           on=day, hours=hours)
+            best = (amount, currency, priced_words, item.booking_id,
+                    exact[0] if exact else (amount * multiplier).quantize(Decimal("0.01")))
+    if best is None:
+        return {"quantity": _q(over), "unit": unit, "cost": None,
+                "basis": f"not available: no capacity price recorded for {day} to take "
+                f"{multiplier} times", "_amount": None}
+    _base, currency, priced_words, booking, amount = best
+    return {
+        "quantity": _q(over), "unit": unit, "cost": str(amount), "currency": currency,
+        "multiplier": str(multiplier), "price_from": booking,
+        "basis": (f"{words}: {multiplier} x ({priced_words}), the highest capacity price "
+                  f"recorded for the day (booking {booking}); the TSO takes the highest price "
+                  "any shipper paid, so its invoice can be higher"),
+        "_amount": amount,
+    }
 
 
 def public(payload: dict[str, Any]) -> dict[str, Any]:

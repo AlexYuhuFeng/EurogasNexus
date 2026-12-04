@@ -9,8 +9,13 @@ For each gas day of the period and each pass-back term of the contract:
   rate), at cost or a share.
 - **commodity_charge**: the day's flowed energy at the stated rate (``p/kWh``, ``GBP/MWh``).
 - **imbalance**: the difference between what the seller delivered (allocation) and what the
-  scheduling agent confirmed, at the cash-out short premium (delivered less) or long discount
-  (delivered more), at cost or a share.
+  scheduling agent confirmed, priced two-sided as the network codes cash out (UNC TPD Section
+  F 2.3.1; Regulation (EU) 312/2014 Art. 22): delivered less at the system buy price, more at
+  the system sell price, each net of the day's reference price (the premium a short MWh costs,
+  the discount a long one takes), at cost or a share. The TSO cashes out the shipper's whole
+  portfolio, not one contract; this line is the seller's deviation priced as the contract
+  passes it back. Only the gas day's own published prices settle a line; otherwise the
+  approved assumption is used and the line says it is an estimate.
 - **other**: a rate per gas day (``GBP/d``) or per unit of gas.
 
 Each line carries the records it was computed from (booking ids, the allocation's and the
@@ -37,12 +42,21 @@ from eurogas_nexus.domain.beach.terms import BeachSupplyTerms, PassBack
 
 @dataclass(frozen=True)
 class CashOut:
-    """The cash-out premium (short) and discount (long) per MWh, with where they came from."""
+    """One gas day's cash-out, two-sided, per MWh, with where it came from.
+
+    ``short_premium``: the system buy price over the day's reference price (what a short MWh
+    costs beyond its value at the reference); ``long_discount``: the reference over the system
+    sell price. The full prices are kept where published so the line reconciles to the TSO's.
+    """
 
     short_premium: Decimal | None
     long_discount: Decimal | None
     currency: str
     source: str
+    short_price: Decimal | None = None
+    long_price: Decimal | None = None
+    reference: Decimal | None = None
+    estimate: bool = False
 
 
 @dataclass
@@ -162,8 +176,13 @@ def day_lines(terms: BeachSupplyTerms, records: DayRecords
                                         f"{'premium' if delta < 0 else 'discount'} held"))
                 continue
             side = "short (delivered less)" if delta < 0 else "long (delivered more)"
+            price = cash.short_price if delta < 0 else cash.long_price
+            leg = ("system buy price {p} less reference {r}" if delta < 0
+                   else "reference {r} less system sell price {p}")
+            legs = ("" if price is None or cash.reference is None
+                    else f"{leg.format(p=price, r=cash.reference)}, ")
             working = (f"{abs(delta).quantize(Decimal('0.001'))} MWh {side} x {rate} "
-                       f"{cash.currency}/MWh ({cash.source})")
+                       f"{cash.currency}/MWh ({legs}{cash.source})")
             lines.append(_line(day, term, abs(delta) * rate, cash.currency, working, refs))
         else:  # commodity_charge, other: at a rate
             per_day = per_day_currency(term.rate_unit or "")

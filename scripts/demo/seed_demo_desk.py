@@ -44,7 +44,9 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock_time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from eurogas_nexus.application import simulated_tariffs as _simulated_tariffs
 from eurogas_nexus.application.pipeline_supply import LANDING_POINTS
@@ -1378,7 +1380,7 @@ def seed_typed_contracts(session, now: datetime, today: date) -> None:
                  "window": {"opens_days_before": 2, "opens_at": "08:00",
                             "closes_days_before": 0, "closes_at": "03:00"}},
             ],
-            "overrun": {"rate": "0.2", "unit": "p/kWh/d"},
+            "overrun": {"multiplier": "3", "of": "highest_capacity_price"},
         },
     })
     demo = CONTRACT_NOTE
@@ -1546,12 +1548,18 @@ def seed_demo_beach(session, now: datetime) -> dict[str, int]:
             confirmed = None
             if status == "confirmed":
                 confirmed = float(to_mwh(Decimal(nominated), "th/d", gas_day_hours(day)))
+            at = recorded + timedelta(minutes=10 * step)
+            # Sent in the morning before the gas day, before the 14:30 UK nomination deadline;
+            # never later than it was recorded.
+            sent_at = None
+            if status == "sent":
+                sent_at = min(at, datetime.combine(day - timedelta(days=1), clock_time(11, 40),
+                                                   tzinfo=ZoneInfo("Europe/London")))
             session.add(GasDayNominationEventRecord(
                 event_id=event_id, gas_day=day, line_ref=f"contract:{DEMO_BEACH_CONTRACT}",
                 hub="NBP", book_id=contract.book_id, step="nomination", status=status,
                 quantity_mwh=confirmed, agent="scheduling agent", origin="import",
-                recorded_by="Scheduling import",
-                recorded_at_utc=recorded + timedelta(minutes=10 * step),
+                recorded_by="Scheduling import", recorded_at_utc=at, sent_at_utc=sent_at,
                 note=f"[{nominated} th/d] simulated", source_system=SOURCE, direction="in",
                 point=point,
             ))

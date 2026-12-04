@@ -52,6 +52,7 @@ product = "daily"
 booked_by = "scheduling_agent"
 window = { opens_days_before = 2, opens_at = "09:00", closes_days_before = 1, closes_at = "16:30" }
 
+# Continental overrun: the TSO's own tariff (each TSO sets it; check the tariff in force).
 [terms.capacity.overrun]
 rate = "0.05"
 unit = "EUR/(kWh/h)/d"

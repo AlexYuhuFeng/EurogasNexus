@@ -108,8 +108,9 @@ def test_capacity_worked_example_template_a() -> None:
     160,670.231, window closed 2026-11-21 17:00 GMT.
     Daily stage 101 %: needs 14,208,085.482; nothing booked: short 1,708,085.482; window open
     until 2026-12-03 15:00 GMT (15:00 UTC): the next deadline.
-    Overrun if nothing more is booked: 14,067,411.368 - 12,500,000 = 1,567,411.368 kWh/d x
-    0.2 p/kWh/d = 3,134.82 GBP.
+    Overrun if nothing more is booked: 14,067,411.368 - 12,500,000 = 1,567,411.368 kWh/d at
+    3 x the highest capacity price recorded for the day (UNC TPD B 2.12, multiplier 3 since
+    UNC 0716): the monthly 0.015 p/kWh/d, so 1,567,411.368 x 0.045 p = 705.34 GBP.
     """
 
     terms = _terms("gb_day_ahead_premium")
@@ -133,7 +134,9 @@ def test_capacity_worked_example_template_a() -> None:
         "shortfall": "1708085.482", "unit": "kWh/d",
     }
     assert out["overrun"]["quantity"] == "1567411.368"
-    assert (out["overrun"]["cost"], out["overrun"]["currency"]) == ("3134.82", "GBP")
+    assert (out["overrun"]["cost"], out["overrun"]["currency"]) == ("705.34", "GBP")
+    assert (out["overrun"]["multiplier"], out["overrun"]["price_from"]) == ("3", "M1")
+    assert out["overrun"]["basis"].startswith("if nothing more is booked: 3 x (")
 
 
 def test_capacity_worked_example_template_b_continental_zone() -> None:
@@ -436,3 +439,69 @@ def test_stage_targets_never_fall() -> None:
     data["capacity"]["stages"][1]["target_pct"] = "60"
     with pytest.raises(ValueError):
         BeachSupplyTerms.model_validate(data)
+
+
+# ------------------------------------------------- overrun forms and instruction deadlines
+
+
+def test_an_overrun_is_a_stated_rate_or_a_multiple_of_the_highest_price_not_both() -> None:
+    from pydantic import ValidationError
+
+    from eurogas_nexus.domain.beach.terms import Overrun
+
+    assert Overrun(rate=D("0.05"), unit="EUR/(kWh/h)/d").multiplier is None
+    assert Overrun(multiplier=D("3"), of="highest_capacity_price").rate is None
+    for bad in ({"rate": D("1"), "unit": "p/kWh/d", "multiplier": D("3"),
+                 "of": "highest_capacity_price"}, {"multiplier": D("3")}, {"rate": D("1")},
+                {}):
+        with pytest.raises(ValidationError):
+            Overrun(**bad)
+
+
+def test_a_multiple_overrun_without_a_recorded_price_is_not_counted_as_zero() -> None:
+    terms = _terms("gb_day_ahead_premium")
+    holdings = [Holding("A1", "annual", D("10000000"), "kWh/d", "annual")]
+    out = public(capacity_position(terms, DAY, _flow("480000", "th/d"), holdings, now=NOW))
+    assert out["overrun"]["cost"] is None
+    assert out["overrun"]["basis"] == (
+        "not available: no capacity price recorded for 2026-12-04 to take 3 times")
+
+
+def test_instruction_deadlines_gb_winter_from_the_unc() -> None:
+    """GB, gas day 2026-12-04: the agent's cut-off 13:30 and the TSO's 14:30 on 3 December
+    (GMT, so the same in UTC); renominations to 03:00 within the gas day, on 5 December."""
+
+    from eurogas_nexus.domain.beach.nominations import timing
+
+    terms = _terms("gb_day_ahead_premium")
+    recorded = datetime(2026, 12, 3, 16, 0, tzinfo=UTC)
+    cases = [
+        (datetime(2026, 12, 3, 13, 0, tzinfo=UTC), "before_nomination_deadline"),
+        (datetime(2026, 12, 3, 14, 0, tzinfo=UTC), "after_agent_cut_off"),
+        (datetime(2026, 12, 3, 15, 0, tzinfo=UTC), "renomination_window"),
+        (datetime(2026, 12, 5, 3, 1, tzinfo=UTC), "after_renominations_close"),
+    ]
+    for sent_at, reading in cases:
+        out = timing(terms, DAY, sent_at=sent_at, recorded_at=recorded)
+        assert (out["read_against"], out["reading"]) == ("sent_at", reading), sent_at
+    out = timing(terms, DAY, sent_at=None, recorded_at=recorded)
+    assert (out["read_against"], out["reading"]) == ("recorded_at", "renomination_window")
+    assert out["nomination_deadline"]["utc"] == "2026-12-03T14:30:00+00:00"
+    assert out["renominations_close"]["utc"] == "2026-12-05T03:00:00+00:00"
+
+
+def test_instruction_deadlines_continental_summer_from_the_balancing_code() -> None:
+    """Continental, gas day 2027-06-15: 14:00 CEST on 14 June is 12:00 UTC (Reg. 312/2014
+    Art. 14(1)); renominations to 03:00 CEST on 16 June, three hours before the day ends."""
+
+    from eurogas_nexus.domain.beach.nominations import deadlines
+
+    terms = _terms("continental_fixed")
+    out = deadlines(terms, date(2027, 6, 15))
+    assert out["nomination_deadline"]["utc"] == "2027-06-14T12:00:00+00:00"
+    assert out["nomination_deadline"]["zone_abbreviation"] == "CEST"
+    assert out["renominations_close"]["utc"] == "2027-06-16T01:00:00+00:00"
+    assert out["instruction_cut_off"] is None
+    assert out["source"].startswith("Regulation (EU) 312/2014 Art. 14(1)")
+    winter = deadlines(terms, date(2027, 1, 15))
+    assert winter["nomination_deadline"]["utc"] == "2027-01-14T13:00:00+00:00"

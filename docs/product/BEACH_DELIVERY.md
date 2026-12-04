@@ -23,7 +23,11 @@ through the governed contract write with schema `beach-supply/v1`
 - the capacity plan: stages from the longer product to the shorter (annual, quarterly, monthly,
   daily, within-day), each with a cumulative target share of the expected flow, a booking
   window (days before the product period, local time) and who books it (desk, scheduling
-  agent or seller); the overrun rate;
+  agent or seller); the overrun charge, a stated rate or (GB) a multiple of the highest
+  capacity price;
+- the nomination times, where the contract states its own: the scheduling agent's cut-off for
+  the desk's instruction, the TSO's nomination deadline and the last renomination (unstated,
+  the system's own; see Methodology);
 - the pass-back lines (entry capacity, commodity charge, overrun, imbalance, other): at cost,
   a share, or a rate;
 - take-or-pay and make-up, stored as written and not computed yet.
@@ -50,7 +54,7 @@ and persona grant nothing.
 |---|---|---|
 | Nomination received, allocation | `beach_daily_quantities` | each revision kept; the newest mirrored to `contract_daily_deliveries` in MWh |
 | Capacity booked per stage, its confirmation | `capacity_bookings` | with the contract, stage, who booked it and when, who recorded it |
-| Instruction to the scheduling agent | `gas_day_nomination_events` | prepared, marked as sent (who, when), confirmed with the quantity; recording sends nothing |
+| Instruction to the scheduling agent | `gas_day_nomination_events` | prepared, marked as sent (who, when recorded, and `sent_at_utc`, when it was actually sent), confirmed with the quantity; recording sends nothing |
 | Benchmark values | `beach_benchmark_values` | typed by hand (who, when) or imported from the customer's exported file (its name and SHA-256 kept, never the file) |
 
 The product never fetches, embeds or ships a publisher's values.
@@ -73,13 +77,63 @@ The product never fetches, embeds or ships a publisher's values.
 FX: the cost read shows, day by day, the payable in a currency other than the book's base
 currency (`fx_exposure`). It is an exposure read; no hedge is suggested.
 
+## Methodology and sources
+
+Checked against the public rule texts; the contract decides what the seller bears.
+
+**Overrun.** GB: the overrun quantity is the amount by which the shipper's allocated input
+(the sum of its UDQIs at the aggregate entry point) exceeds the entry capacity it holds, fully
+adjusted (UNC TPD Section B 2.12.2). The charge is that quantity times the greatest of the
+prices listed in B 2.12.3, the first being a multiple of the highest bid price for capacity
+allocated for the day ([UNC TPD Section B, Ofgem copy](https://www.ofgem.gov.uk/sites/default/files/docs/2005/04/10565-02_tpd_b_0.pdf)).
+The entry multiplier has been 3 since 1 October 2020
+([Ofgem decision on UNC 0716](https://www.ofgem.gov.uk/sites/default/files/docs/2020/09/unc_716_716a_final_decision_letter.pdf);
+the [Joint Office charging guide](https://www.gasgovernance.co.uk/sites/default/files/related-files/2025-11/Charging%20Guide%20Version%202.0.pdf)
+says "3 times the highest price paid"). The GB templates state `multiplier = 3` of the
+`highest_capacity_price`: the product takes the highest price among the bookings recorded for
+the day, while the TSO takes the highest any shipper paid, so its invoice can be higher. On
+the continent each TSO sets its own overrun charge; the template states a rate. Planning reads
+overrun on the expected flow; the pass-back reads it on the allocation, and says "estimate"
+when no allocation is recorded.
+
+**Imbalance.** The network codes cash out two-sided: a short day at the system buy price, a
+long day at the system sell price. GB: UNC TPD Section F 2.3.1, with SMP buy the greater of
+SAP plus the default differential and the highest market buy action, and SMP sell the lesser
+of SAP less the default and the lowest sell action (F 1.2.1;
+[TPD Section F](https://gasgovernance.co.uk/sites/default/files/related-files/2024-03/8_tpd_section_f_-_system_clearing_balancing_charges_and_neutrality.pdf)).
+Continental: Regulation (EU) 312/2014 Art. 21 (daily imbalance quantity = inputs - off-takes)
+and Art. 22 (marginal sell price when positive, marginal buy price when negative, each against
+the weighted average price with a small adjustment;
+[ACER copy](https://www.acer.europa.eu/en/Gas/Framework%20guidelines_and_network%20codes/Documents/EC%20reg%20NO%20312-2014%20BAL%20NC.pdf)).
+The TSO cashes out the shipper's whole portfolio in the balancing zone, not one contract. The
+pass-back line prices the seller's deviation (allocation - the scheduling agent's confirmed
+quantity) at the premium of the system buy price over the reference (short) or the discount
+of the system sell price under it (long), with both prices shown. Only the gas day's own
+published prices settle a line; otherwise the approved assumption is used and the line says
+it is an estimate.
+
+**Instruction time.** Two times are kept: when the instruction was recorded and when it was
+actually sent (`sent_at`); the deadlines are read against the sent time, and where none was
+stated the read says the recorded time stood in. The TSO's times, local to the system: GB,
+14:30 UK time on the day before (UNC TPD Section C 1.2, "Input Nomination Time"), with
+renominations to 03:00 within the gas day (C 4.1.3(b);
+[TPD Section C](https://gasgovernance.co.uk/sites/default/files/2023-06/5%20TPD%20Section%20C%20-%20Nominations.pdf));
+continental, 13:00 UTC in winter and 12:00 UTC in summer on the day before, which is 14:00
+CET/CEST, with renominations to three hours before the end of the gas day (Regulation (EU)
+312/2014 Art. 14(1) and 15(1)). The continental times bind interconnection points; at other
+entry points the national rule applies (Art. 18), so a contract may state its own. The read
+says whether the instruction went before the scheduling agent's cut-off (where stated), before
+the TSO's deadline, only in time for a renomination, or after renominations closed. What the
+TSO received is the scheduling agent's submission; its confirmation is the record of that.
+
 ## Endpoints
 
 Reads need `portfolio.read`:
 
 - `GET /api/desk/beach/operations`: today and tomorrow per contract (expected flow, nomination
-  status, capacity held against need by stage, next deadline, instruction status, confirmed
-  quantity), each figure with unit, source and as-of. SDK: `fetch_beach_operations`.
+  status, capacity held against need by stage, next deadline, instruction status with its
+  sent time read against the deadlines, confirmed quantity), each figure with unit, source and
+  as-of. SDK: `fetch_beach_operations`.
 - `GET /api/desk/beach/templates`, `/contracts`, `/performance`, `/benchmarks`
 - `GET /api/desk/beach/{contract_id}/capacity`, `/cost`, `/pass-back`, `/balance`
 

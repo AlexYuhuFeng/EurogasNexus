@@ -344,6 +344,9 @@ class InstructionBody(BaseModel):
     quantity: str | None = Field(default=None, max_length=32)
     unit: str | None = Field(default=None, max_length=16)
     note: str | None = Field(default=None, max_length=400)
+    sent_at: datetime | None = Field(
+        default=None, description="When it was actually sent (with its zone); only with "
+        "status sent. The deadlines are read against it; unstated, the recorded time is used.")
 
 
 class BenchmarkBody(BaseModel):
@@ -432,10 +435,12 @@ def post_capacity_confirm(contract_id: str, booking_id: str, body: ConfirmBody,
 
 @router.post("/api/desk/beach/{contract_id}/instructions")
 def post_instruction(contract_id: str, body: InstructionBody, request: Request) -> dict:
-    """Record the instruction to the scheduling agent: prepared, marked as sent (who, when), or
-    the quantity the scheduling agent confirmed. The product never sends it.
+    """Record the instruction to the scheduling agent: prepared, marked as sent (who, when it
+    was recorded and ``sent_at``, when it was actually sent, read against the nomination
+    deadlines), or the quantity the scheduling agent confirmed. The product never sends it.
 
-    记录给调度代理的指示：已准备、已标记发送（人与时间）或代理确认量；本产品从不发送。
+    记录给调度代理的指示：已准备、已标记发送（记录时间与实际发送时间，按实际发送时间判断截止）
+    或代理确认量；本产品从不发送。
     """
 
     from eurogas_nexus.application.beach_delivery import record_instruction
@@ -444,7 +449,8 @@ def post_instruction(contract_id: str, body: InstructionBody, request: Request) 
     now = _now()
     data = _run(lambda session: record_instruction(
         session, principal, contract_id, gas_day=body.gas_day, status=body.status,
-        quantity=body.quantity, unit=body.unit, note=body.note, now=now), commit=True)
+        quantity=body.quantity, unit=body.unit, note=body.note, now=now,
+        sent_at=body.sent_at), commit=True)
     return _env(data, request, _SOURCE, [])
 
 

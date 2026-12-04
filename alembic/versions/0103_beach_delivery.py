@@ -11,12 +11,15 @@ Expand-only:
   assessments enter only this way; the product never fetches them), firm-wide, append-only;
 - ``capacity_bookings`` gains nullable columns for a beach contract's staged capacity plan:
   the contract and stage a booking serves, who booked it and when, who recorded it, its
-  confirmation, and a ``simulated`` flag (false for every existing row).
+  confirmation, and a ``simulated`` flag (false for every existing row);
+- ``gas_day_nomination_events`` gains a nullable ``sent_at_utc``: when an instruction or a
+  nomination was actually sent, as the person or the import states it, kept apart from when it
+  was recorded (``recorded_at_utc``); it is what a deadline is read against.
 
 A beach contract itself is a row of ``upstream_resource_contracts`` of kind ``BEACH_SUPPLY``
 (``kind_terms`` ``beach-supply/v1``); the instruction to the scheduling agent is a
 ``gas_day_nomination_events`` row, and the newest nomination and allocation are mirrored to
-``contract_daily_deliveries``; none of those tables changes. Chained after
+``contract_daily_deliveries``; no other column of those tables changes. Chained after
 ``0102_publisher_consents``.
 """
 
@@ -112,9 +115,13 @@ def upgrade() -> None:
         batch.add_column(sa.Column("simulated", sa.Boolean(), nullable=False,
                                    server_default=sa.false()))
         batch.create_index("ix_capacity_bookings_contract", ["contract_id", "stage_key"])
+    with op.batch_alter_table("gas_day_nomination_events") as batch:
+        batch.add_column(sa.Column("sent_at_utc", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
+    with op.batch_alter_table("gas_day_nomination_events") as batch:
+        batch.drop_column("sent_at_utc")
     with op.batch_alter_table("capacity_bookings") as batch:
         batch.drop_index("ix_capacity_bookings_contract")
         batch.drop_column("simulated")

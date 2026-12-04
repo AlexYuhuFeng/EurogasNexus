@@ -78,7 +78,8 @@ def _record_the_day(client, heads) -> None:
                       "last_gas_day": "2026-12-31", "quantity": "2500000",
                       "price": "0.0150", "price_unit": "p/kWh/d"}),
         ("instructions", {"gas_day": "2026-12-04", "status": "prepared", "quantity": "480000"}),
-        ("instructions", {"gas_day": "2026-12-04", "status": "sent"}),
+        ("instructions", {"gas_day": "2026-12-04", "status": "sent",
+                          "sent_at": "2026-12-03T09:40:00+00:00"}),
         ("instructions", {"gas_day": "2026-12-04", "status": "confirmed",
                           "quantity": "480000"}),
         ("allocations", {"gas_day": "2026-12-04", "quantity": "478500"}),
@@ -175,10 +176,23 @@ def test_operations_reads_today_and_tomorrow_with_units_sources_and_deadlines(de
     assert row["next_deadline"]["stage"] == "daily"
     assert row["next_deadline"]["closes_local"] == "2026-12-03T15:00:00+00:00"
     assert row["next_deadline"]["zone"] == "Europe/London"
-    assert row["overrun_if_unchanged"]["cost"] == "3134.82"
+    # 1,567,411.368 kWh/d over x 3 x 0.015 p/kWh/d (the day's highest recorded price).
+    assert row["overrun_if_unchanged"]["cost"] == "705.34"
     assert row["instruction"]["status"] == "confirmed"
     assert row["instruction"]["agent"] == "scheduling agent"
     assert row["instruction"]["sent_by"] == "scheduler"
+    # Sent at 09:40 UTC, recorded at 10:00: the deadlines are read against the sent time.
+    instruction = row["instruction"]
+    assert instruction["sent_at_utc"] == "2026-12-03T09:40:00+00:00"
+    assert instruction["sent_recorded_at_utc"] == "2026-12-03T10:00:00+00:00"
+    assert instruction["timing"]["read_against"] == "sent_at"
+    assert instruction["timing"]["reading"] == "before_nomination_deadline"
+    assert instruction["timing"]["instruction_cut_off"]["local"] == "2026-12-03T13:30:00+00:00"
+    assert instruction["timing"]["nomination_deadline"]["local"] == (
+        "2026-12-03T14:30:00+00:00")
+    assert instruction["timing"]["renominations_close"]["local"] == (
+        "2026-12-05T03:00:00+00:00")
+    assert instruction["timing"]["source"] == "UNC TPD Section C 1.2 and 4.1.3(b)"
     assert row["confirmed_quantity"]["value"] == "480000"
     assert row["allocation"]["value"] == "478500"
     # Nothing recorded for today: the contract quantity, said as such.
@@ -186,7 +200,31 @@ def test_operations_reads_today_and_tomorrow_with_units_sources_and_deadlines(de
     assert today["expected_flow"]["basis"] == "contract_quantity"
     assert today["nomination"]["status"] == "not_received"
     assert today["instruction"]["status"] == "not_prepared"
+    assert today["instruction"]["deadlines"]["nomination_deadline"]["utc"] == (
+        "2026-12-02T14:30:00+00:00")
 
+
+def test_a_sent_time_is_stated_with_its_zone_only_when_marked_sent(desk) -> None:
+    client, heads, _url = desk
+    scheduler = heads["SCHEDULER"]
+    path = f"{BASE}/{CONTRACT}/instructions"
+    for body, code in (
+        ({"status": "prepared", "sent_at": "2026-12-03T09:40:00+00:00"},
+         "sent_at_only_when_sent"),
+        ({"status": "sent", "sent_at": "2026-12-03T09:40:00"}, "sent_at_zone"),
+        ({"status": "sent", "sent_at": "2026-12-03T11:00:00+00:00"}, "sent_at_future"),
+    ):
+        refused = client.post(path, headers=scheduler, json={"gas_day": "2026-12-04", **body})
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"]["code"] == code
+    # Marked as sent with no sent time: the recorded time stands in, and the reading says so.
+    late = client.post(path, headers=scheduler, json={"gas_day": "2026-12-03",
+                                                      "status": "sent"})
+    assert late.status_code == 200, late.text
+    timing = late.json()["data"]["timing"]
+    assert (timing["read_against"], timing["reading"]) == ("recorded_at",
+                                                           "renomination_window")
+    assert timing["words"].endswith("the sent time was not stated, so the recorded time is used")
 
 def test_cost_pass_back_and_balance_reconcile_to_the_records(desk, monkeypatch) -> None:
     client, heads, _url = desk
@@ -202,20 +240,38 @@ def test_cost_pass_back_and_balance_reconcile_to_the_records(desk, monkeypatch) 
 
     import eurogas_nexus.application.gas_day as gas_day
 
+    published_day = {"day": None}
     monkeypatch.setattr(gas_day, "_published_cash_out", lambda _s, _h, day: {
         "currency": "GBP", "short_premium": 1.20, "long_discount": 0.90,
-        "gas_day": day.isoformat(), "source_system": "published", "reference": "test",
-        "long_price": None, "short_price": None})
+        "gas_day": published_day["day"] or day.isoformat(), "source_system": "published",
+        "reference": 30.00, "long_price": 29.10, "short_price": 31.20})
     statement = client.get(f"{BASE}/{CONTRACT}/pass-back?first=2026-12-04",
                            headers=reader).json()["data"]
     amounts = {line["line"]: line["amount"] for line in statement["lines"]}
-    # Capacity 1,000.00 + 375.00; overrun 1,523,450.708 kWh/d x 0.2 p = 3,046.90; commodity
-    # 14,023,450.708 kWh x 0.035 p = 4,908.21; imbalance 1,500 th = 43.961 MWh short x 1.20
-    # = 52.75. Total 9,382.86 GBP.
-    assert amounts == {"entry_capacity": "1375.00", "overrun": "3046.90",
+    # Capacity 1,000.00 + 375.00; overrun on the allocation 1,523,450.708 kWh/d x 3 x 0.015 p
+    # = 685.55; commodity 14,023,450.708 kWh x 0.035 p = 4,908.21; imbalance 1,500 th =
+    # 43.961 MWh short x 1.20 (system buy 31.20 less reference 30.00) = 52.75. Total
+    # 7,021.51 GBP.
+    assert amounts == {"entry_capacity": "1375.00", "overrun": "685.55",
                        "commodity_charge": "4908.21", "imbalance": "52.75"}
-    assert statement["totals"] == [{"currency": "GBP", "amount": "9382.86"}]
+    assert statement["totals"] == [{"currency": "GBP", "amount": "7021.51"}]
     assert statement["complete"] is True and statement["reconciles"] is True
+    working = {line["line"]: line["working"] for line in statement["lines"]}
+    assert working["overrun"].startswith("allocated flow above the capacity held: 3 x (")
+    assert "system buy price 31.2 less reference 30.0" in working["imbalance"]
+
+    # Only the gas day's own published cash-out settles the line: another day's is not used,
+    # and the approved assumption stands in as an estimate.
+    published_day["day"] = "2026-12-02"
+    monkeypatch.setattr(gas_day, "cash_out_assumption", lambda *_a: {
+        "set": "cash-out", "version": 3, "currency": "GBP", "short_premium": 1.50,
+        "long_discount": 0.80})
+    estimate = client.get(f"{BASE}/{CONTRACT}/pass-back?first=2026-12-04",
+                          headers=reader).json()["data"]
+    line = next(line for line in estimate["lines"] if line["line"] == "imbalance")
+    # 43.961 MWh x 1.50 = 65.94.
+    assert line["amount"] == "65.94"
+    assert "estimate: approved assumption cash-out v3" in line["working"]
 
     balance = client.get(f"{BASE}/{CONTRACT}/balance", headers=reader).json()["data"]
     tomorrow = balance["days"][1]
