@@ -22,6 +22,7 @@ and only data the user is entitled to reaches the model.
 | Agent research | Research → Agent Research | Research runs over registered capabilities, with a human review gate |
 | MCP server | `src/eurogas_nexus/mcp/server.py` | 21 read and sandbox tools, so the firm's own AI assistants can query the product |
 | Contract intake | Portfolio → Resources → Import | OCR of a contract PDF into a draft for review (OCR, not an LLM) |
+| Contract term bank | `/api/contracts/{contract_id}/terms/documents?use_model=true` | The model proposes the terms of a signed or scanned contract that the product's own reading missed, each quoting its page; only where the administrator allows contract text (individual contracts and counterparty names); a person confirms each ([CONTRACT_TERM_BANK.md](CONTRACT_TERM_BANK.md)) |
 
 The provider is any OpenAI-compatible endpoint (DeepSeek today). It is off unless the operator
 enables it. A firm can point it at a model it hosts itself.

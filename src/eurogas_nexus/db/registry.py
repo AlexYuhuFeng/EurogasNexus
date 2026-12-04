@@ -190,6 +190,8 @@ REQUIRED_TABLES: tuple[RequiredTable, ...] = (
     RequiredTable(name="beach_benchmark_values", introduced_in="0103_beach_delivery"),
     RequiredTable(name="benchmark_methodology_versions",
                   introduced_in="0104_benchmark_methodology"),
+    RequiredTable(name="contract_terms", introduced_in="0105_contract_term_bank"),
+    RequiredTable(name="contract_documents", introduced_in="0105_contract_term_bank"),
 )
 
 
