@@ -1856,20 +1856,26 @@ def seed_demo_operations(session, now: datetime) -> dict[str, int]:
             updated_at_utc=now,
         ))
         counts["ops_slots"] += 1
-    # The cargo is sold ex-terminal as it sends out, so the desk's TTF balance is unchanged.
-    from eurogas_nexus.db.models import GasDayScheduleLineRecord
-
-    for offset in range(4):
-        day = today + timedelta(days=offset)
-        line_id = f"demo-ops-sale-{tag}-{offset}"
-        if not cargo_running and session.get(GasDayScheduleLineRecord, line_id) is None:
-            session.add(GasDayScheduleLineRecord(
-                line_id=line_id, gas_day=day, hub="TTF", book_id="demo-nl-ttf", direction="out",
-                kind="sale", label="Northwind cargo sold ex-terminal", point=terminal,
-                counterparty="Ex-terminal buyer", contract_id=None, quantity_mwh=2_400.0,
-                source_system="DEMO", source_reference="demo:operations-cargo-sale",
-                simulated=True, updated_at_utc=now,
-            ))
+    # The cargo is sold ex-terminal as it sends out, booked in the ETRM as one sale over the
+    # four send-out days, so the desk's TTF position and its gas day are both unchanged. (Kept
+    # once as a gas-day schedule line only, the sale reached the gas day but not the position:
+    # the desk read 2,400 MWh/d long today it had sold, review round 4.)
+    sale_id = f"demo-ops-sale-{tag}"
+    if not cargo_running and session.get(ScreenOrderObservationRecord, sale_id) is None:
+        session.add(ScreenOrderObservationRecord(
+            order_observation_id=sale_id, provider_id="ETRM", venue="ETRM",
+            account_label="Ex-terminal buyer", external_order_id=sale_id, side="SELL",
+            order_type="LIMIT", hub="TTF", product="BOM", contract_code="TTF-BOM",
+            delivery_start_utc=start,
+            delivery_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            price=round(_curve_price("TTF", _month_start(today, 0)), 2), currency="EUR",
+            unit="EUR/MWh", quantity_mwh=2_400.0 * 4,
+            filled_quantity_mwh=2_400.0 * 4, remaining_quantity_mwh=0, status="FILLED",
+            observed_at_utc=now - timedelta(days=1), source_system="ETRM",
+            source_reference="demo:operations-cargo-sale", linked_strategy_id=None,
+            linked_resource_id=None, research_only=True, human_review_required=True,
+            book_id="demo-nl-ttf",
+        ))
     # The agency slot: won at a regas auction under a contract where the desk does not buy the
     # cargo (``regas_auction.position_seam``: no cargo purchase), so the gas is the owner's.
     case_id = f"demo-ops-agency-{tag}"
