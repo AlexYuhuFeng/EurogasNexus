@@ -160,6 +160,11 @@ def test_eex_export_is_read_from_its_product_ids_and_unread_rows_are_reported(de
     assert data["counts"]["new"] == 2 and data["counts"]["unreadable"] == 2
     codes = sorted(p["code"] for p in data["problems"])
     assert codes == ["hub_unknown", "number_invalid"]
+    # The EEX export states no price unit: each deal says it was read as the hub's quote.
+    assert all(deal["notes"] == [{"code": "price_unit_assumed", "value": "EUR/MWh",
+                                  "text": "price unit not stated: read as EUR/MWh, the hub's "
+                                          "quote"}] for deal in data["deals"])
+    assert any("stated no price unit" in w for w in response.json()["meta"]["warnings"])
     rows = client.get("/api/desk/deals", params={"day": DAY.isoformat(), "venue": "EEX"},
                       headers=who["trader.a"]).json()["data"]["deals"]
     assert {(r["product"], r["total_mwh"]) for r in rows} == {("Dec-26", "7440"),

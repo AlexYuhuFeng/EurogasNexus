@@ -7816,6 +7816,7 @@
   "deals.formats_unverified": "EEX 与 ICE 格式来自公开资料，尚未用本交易台的文件核实。",
   "deals.import": "导入交易所文件",
   "deals.imported": "{{file}}（{{format}}）：新增 {{new}}，更正 {{amended}}，取消 {{cancelled}}，已存在 {{duplicate}}，无法读取 {{unreadable}}。",
+  "deals.note.price_unit_assumed": "第 {{line}} 行：未注明价格单位，按 {{value}}（该枢纽报价单位）读取。",
   "deals.working": "处理中…",
   "deals.all_traders": "全部交易员",
   "deals.all_hubs": "全部枢纽",

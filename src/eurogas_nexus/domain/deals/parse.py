@@ -526,7 +526,10 @@ def canonical_deal(row: Row, *, file_name: str | None, default_trader: str = "",
     total = total_mwh(volume, unit, period).quantize(Decimal("0.000001"))
     # The hub's own quote unit (GBp/th at NBP, USD/MMBtu at Henry Hub, EUR/MWh elsewhere).
     default_unit = market.price_unit or f"{market.currency}/MWh"
-    price_unit = price_unit_of(row.get("price_unit") or default_unit, market.currency)
+    stated_unit = row.get("price_unit")
+    price_unit = price_unit_of(stated_unit or default_unit, market.currency)
+    # A row without a price unit is read in the hub's quote unit, and says so (never silently).
+    read_notes = () if stated_unit else (("price_unit_assumed", price_unit),)
     price = number(row.get("price"), fmt, "price")
     counterparty = row.get("counterparty")[:160]
     cleared_text = row.get("cleared")
@@ -586,6 +589,7 @@ def canonical_deal(row: Row, *, file_name: str | None, default_trader: str = "",
         source_file=file_name,
         source_line=row.line if origin == "file" else None,
         entered_by_hand=entered_by_hand,
+        read_notes=read_notes,
     )
 
 

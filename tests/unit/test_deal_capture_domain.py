@@ -150,6 +150,20 @@ def test_henry_hub_by_its_name_in_mmbtu_keeps_its_native_price():
         assert deal.price == Decimal("4.10") and deal.price_unit == "USD/MMBtu"
         assert deal.price_currency == "USD"
     assert daily.total_mwh == Decimal("9085.203175")  # 1,000 MMBtu/d x 31 days
+    # No price-unit column: each row says it was read in the hub's quote unit.
+    assert all(deal.read_notes == (("price_unit_assumed", "USD/MMBtu"),)
+               for deal in parsed.deals)
+
+
+def test_a_stated_price_unit_leaves_no_note():
+    fmt = parse_format(MINIMAL.replace('trader = "Händler"',
+                                       'trader = "Händler"\nprice_unit = "PE"'))
+    text = ("Ref;Datum;Händler;Gegenpartei;Richtung;Markt;Periode;Menge;Einheit;Preis;PE\n"
+            "N1;26.11.2026;anna;;V;NBP;Jan-27;1000;th/d;95;p/therm\n"
+            "N2;26.11.2026;anna;;V;NBP;Jan-27;1000;th/d;95;\n")
+    stated, missing = parse_deal_file(text, fmt, file_name="x", book_id="b").deals
+    assert stated.read_notes == ()
+    assert missing.read_notes == (("price_unit_assumed", "GBp/th"),)
 
 
 def test_a_hub_name_is_matched_exactly_and_an_unknown_unit_is_still_refused():

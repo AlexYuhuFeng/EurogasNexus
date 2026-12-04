@@ -7816,6 +7816,7 @@
   "deals.formats_unverified": "EEX and ICE layouts are from public documentation, unverified against the desk's own files.",
   "deals.import": "Import an exchange file",
   "deals.imported": "{{file}} ({{format}}): {{new}} new, {{amended}} corrected, {{cancelled}} cancelled, {{duplicate}} already held, {{unreadable}} not readable.",
+  "deals.note.price_unit_assumed": "Line {{line}}: price unit not stated, read as {{value}} (the hub's quote).",
   "deals.working": "Working…",
   "deals.all_traders": "All traders",
   "deals.all_hubs": "All hubs",
