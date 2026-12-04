@@ -214,6 +214,23 @@ test("audit EN-15: a breach is said of the limit in breach, never beside another
   for (const key of ["deskline.limits_in_breach_one", "deskline.limits_in_breach_other", "deskline.limit_expired"]) assert.ok(en[key] && zh[key], key);
 });
 
+test("review of EN-15: a breach keeps its simulated flag and its reasons are matched by id", () => {
+  const keyFigures = (limit: Record<string, unknown>) => ({ rows: [{ key: "key_figures", tightest_limit: limit }] }) as never;
+  const counts = { breach: 1, watch: 1, expired: 0, shown: 2, limits_breached: 1 };
+  const watch = { name: "TTF desk trader", kind: "mandate", utilisation_pct: 93, status: "watch", simulated: false, why: { subject: "mandate", id: "M-1" } };
+  const credit = { kind: "credit", id: "CP-1", name: "Example Energy", status: "breach", utilisation_pct: 120, breach_notes: [], simulated: true };
+  assert.equal(deskLine(keyFigures({ ...watch, counts, breached: [credit] }), null).mandate?.simulated, true);
+  // Two mandates of one display name: the shown one's reasons are its own, found by id.
+  const mine = { code: "MANDATE_TENOR", params: {} };
+  const theirs = { code: "MANDATE_HUB_OUTSIDE", params: {} };
+  const shown = { ...watch, status: "breach", why: { subject: "mandate", id: "M-2" } };
+  const breached = [
+    { kind: "mandate", id: "M-1", name: "TTF desk trader", status: "breach", utilisation_pct: null, breach_notes: [theirs] },
+    { kind: "mandate", id: "M-2", name: "TTF desk trader", status: "breach", utilisation_pct: 93, breach_notes: [mine] },
+  ];
+  assert.deepEqual(deskLine(keyFigures({ ...shown, counts, breached }), null).mandate?.reasons, [mine]);
+});
+
 test("amendment 7: tenor and term abbreviations explain themselves on hover", () => {
   assert.equal(tenorTitle("WDNW")?.key, "term.tenor.wdnw");
   assert.equal(tenorTitle("BOM")?.key, "term.tenor.bom");

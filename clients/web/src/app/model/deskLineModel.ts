@@ -119,7 +119,8 @@ export function deskLine(
           breaches: limitsBreached(limit.counts),
           status: other.status,
           reasons: other.breach_notes ?? [],
-          simulated: false,
+          // A credit line valued at simulated marks says so wherever it is shown.
+          simulated: Boolean(other.simulated),
         }
       : {
           name: limit.name,
@@ -132,7 +133,8 @@ export function deskLine(
           breach: inBreach(limit.status),
           breaches: limitsBreached(limit.counts),
           status: limit.status,
-          reasons: (limit.breached ?? []).find((item) => item.kind === limit.kind && item.name === limit.name)?.breach_notes ?? [],
+          // By id: two limits can share a display name.
+          reasons: (limit.breached ?? []).find((item) => item.kind === limit.kind && item.id !== null && item.id === limit.why?.id)?.breach_notes ?? [],
           simulated: Boolean(limit.simulated),
         };
   let position: DeskLine["position"] = null;

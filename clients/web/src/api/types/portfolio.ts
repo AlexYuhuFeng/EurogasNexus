@@ -820,7 +820,8 @@ export interface TodayKeyFiguresRowDTO {
         valued_at?: string | null;
         name: string;
         status: string;
-        utilisation_pct: number;
+        /** None for a mandate breached by scope when no limit has a measured use. */
+        utilisation_pct: number | null;
         why: TodayWhyDTO;
         counts: { breach: number; watch: number; expired: number; shown: number; limits_breached?: number };
         /** Each line or mandate in breach or expired (up to 10), by its own name (audit EN-15). */
@@ -840,6 +841,8 @@ export interface TodayBreachedLimitDTO {
   status: string;
   utilisation_pct: number | null;
   breach_notes: { code: string; params?: Record<string, unknown>; text?: string }[];
+  /** A credit line valued at simulated marks (never a mandate). */
+  simulated?: boolean;
 }
 
 export interface TodayChangesRowDTO {
