@@ -86,21 +86,38 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    held = {
-        table: bind.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar() or 0
-        for table in _EVIDENCE_TABLES
-    }
-    if any(held.values()):
-        counts = ", ".join(f"{count} in {table}" for table, count in held.items() if count)
-        raise RuntimeError(
-            f"refusing to downgrade below 0101_regas_auction_cases: the regas auction records "
-            f"({counts}) are decision evidence and would be deleted; restore a verified backup "
-            "taken before this revision instead"
+    migration = op.get_context()
+    if migration.as_sql:
+        # Offline (``alembic downgrade --sql``) there is no database to count rows in: the
+        # script says so, and the guard runs when the downgrade is applied to a live database.
+        migration.impl.static_output(
+            "-- 0101_regas_auction_cases: the downgrade refuses on a live database while regas "
+            "auction cases or snapshots are held; this offline script cannot check that."
         )
+    else:
+        refusal = _refusal(op.get_bind())
+        if refusal:
+            raise RuntimeError(refusal)
     op.drop_index("ix_regas_auction_snapshots_case", table_name="regas_auction_snapshots")
     op.drop_index("ix_regas_auction_snapshots_book_id", table_name="regas_auction_snapshots")
     op.drop_table("regas_auction_snapshots")
     op.drop_index("ix_regas_auction_cases_state", table_name="regas_auction_cases")
     op.drop_index("ix_regas_auction_cases_book_id", table_name="regas_auction_cases")
     op.drop_table("regas_auction_cases")
+
+
+def _refusal(bind) -> str | None:
+    """Why the downgrade must not run on this database, or None."""
+
+    held = {
+        table: bind.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar() or 0
+        for table in _EVIDENCE_TABLES
+    }
+    if any(held.values()):
+        counts = ", ".join(f"{count} in {table}" for table, count in held.items() if count)
+        return (
+            f"refusing to downgrade below 0101_regas_auction_cases: the regas auction records "
+            f"({counts}) are decision evidence and would be deleted; restore a verified backup "
+            "taken before this revision instead"
+        )
+    return None

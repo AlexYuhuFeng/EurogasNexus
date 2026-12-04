@@ -114,3 +114,56 @@ def test_recorded_regas_case_refuses_the_downgrade() -> None:
         assert "1 in regas_auction_cases" in message
         assert "restore a verified backup" in message
         assert connection.execute(text("SELECT count(*) FROM regas_auction_cases")).scalar() == 1
+
+
+def test_a_snapshot_alone_refuses_the_downgrade() -> None:
+    engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
+    with engine.begin() as connection:
+        _, regas, consents = _upgraded(connection)
+        connection.execute(
+            text(
+                "INSERT INTO regas_auction_snapshots (snapshot_id, case_id, book_id, "
+                "case_version, saved_by, saved_at_utc, note, state, inputs, prices, result) "
+                "VALUES ('rs-1', 'rc-gone', 'book-a', 1, 'trader', :now, '', 'open', '{}', "
+                "'{}', '{}')"
+            ),
+            {"now": NOW},
+        )
+        consents.downgrade()
+        with pytest.raises(RuntimeError) as refused:
+            regas.downgrade()
+        assert "1 in regas_auction_snapshots" in str(refused.value)
+        assert "regas_auction_cases)" not in str(refused.value)
+
+
+def test_a_publication_stopped_for_consent_or_refusal_refuses_the_downgrade() -> None:
+    for state in ("consent_withdrawn", "site_refuses"):
+        engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
+        with engine.begin() as connection:
+            _, _, consents = _upgraded(connection)
+            connection.execute(
+                text("INSERT INTO watched_publications (publication_id, state, detail) "
+                     "VALUES ('pub-a', :state, '')"),
+                {"state": state},
+            )
+            with pytest.raises(RuntimeError) as refused:
+                consents.downgrade()
+            assert "1 watched publication(s)" in str(refused.value), state
+            assert "restore a verified backup" in str(refused.value)
+
+
+def test_the_offline_script_says_the_guard_needs_a_live_database() -> None:
+    import io
+
+    buffer = io.StringIO()
+    context = MigrationContext.configure(
+        dialect_name="postgresql", opts={"as_sql": True, "output_buffer": buffer})
+    operations = Operations(context)
+    for name in ("0102_publisher_consents.py", "0101_regas_auction_cases.py"):
+        module = _module(name)
+        module.op = operations
+        module.downgrade()  # crashed on NoneType.scalar before
+    script = buffer.getvalue()
+    assert "-- 0102_publisher_consents: the downgrade refuses on a live database" in script
+    assert "-- 0101_regas_auction_cases: the downgrade refuses on a live database" in script
+    assert "DROP TABLE regas_auction_cases" in script
