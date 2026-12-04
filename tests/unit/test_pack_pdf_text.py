@@ -59,3 +59,56 @@ def test_every_file_level_reason_has_its_chinese_text():
         problem = {"code": code, "value": value, "message": "English sentence"}
         assert problem_text("zh-CN", problem) == expected, code
         assert problem_text("en", problem) == "English sentence"
+
+
+def _text_positions(pdf: bytes) -> list[list[float]]:
+    """Per page, the height of every text drawn (``... Td``)."""
+
+    import re
+
+    pages = []
+    for page in pypdf.PdfReader(io.BytesIO(pdf)).pages:
+        content = page.get_contents().get_data().decode("latin-1")
+        pages.append([float(y) for _x, y in re.findall(r"([\d.]+) ([\d.]+) Td", content)])
+    return pages
+
+
+def test_no_row_is_drawn_past_the_bottom_margin_and_a_header_never_stands_alone():
+    """Review of EN-10: a three-line header near the page end goes to the next page with its
+    first row, and a 900-character reason taller than the room left is split with a visible
+    continuation instead of running off the page."""
+
+    from eurogas_nexus.core.report_files import MARGIN
+
+    filler = {"heading": "Filler", "columns": ["Line"], "rows": [[str(i)] for i in range(31)],
+              "numeric": [False]}
+    columns = ["Deal", "Reason"] + [f"Guarantee expiry date column {i}" for i in range(9)]
+    reason = ("no mark held for a delivery month " * 30)[:900]
+    table = {"heading": "Deals not valued", "columns": columns,
+             "rows": [["ICE:1", reason] + ["1.00"] * 9, ["ICE:2", "short"] + ["2.00"] * 9],
+             "numeric": [False, False] + [True] * 9}
+    pdf = pdf_document(title="t", sections=[filler, table])
+    bottom = MARGIN + 24
+    footer = MARGIN + 4
+    for heights in _text_positions(pdf):
+        assert all(y >= bottom - 1 or abs(y - footer) < 0.01 for y in heights), heights
+    text = _text(pdf)
+    assert "(continued on the next page)" in text
+    words = " ".join(text.split())
+    # Every word of the reason is drawn, none cut (pages interleave their footer and header).
+    assert words.split().count("delivery") == reason.split().count("delivery") == 26
+    assert ".." not in text
+    # On every page a table header is drawn, a row's line is drawn below it, and the
+    # section's heading moved with it.
+    import re
+
+    for page in pypdf.PdfReader(io.BytesIO(pdf)).pages:
+        content = page.get_contents().get_data().decode("latin-1")
+        ops = re.findall(r"BT /(F\d) ([\d.]+) Tf [\d.]+ ([\d.]+) Td \((.*?)\) Tj ET", content)
+        header = [float(y) for font, size, y, _t in ops if font == "F2" and size == "7.5"]
+        rows = [float(y) for font, size, y, _t in ops if font == "F1" and size == "7.5"]
+        if header:
+            assert rows and min(rows) < min(header), "a header stands alone at the page foot"
+        headings = [t for _f, size, _y, t in ops if size == "10.5"]
+        if "Deals not valued" in headings:
+            assert any("Guarantee" in t for _f, _s, _y, t in ops)
