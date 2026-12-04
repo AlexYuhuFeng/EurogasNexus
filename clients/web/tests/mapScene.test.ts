@@ -212,13 +212,16 @@ test("cards name each figure's source and age; a country total says what it is",
     return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ""));
   };
   const card = assetCard(gate, NOW, t);
-  assert.match(card.lines[0], /Published send-out capacity: 400 GWh\/d \(ENTSOG firm technical, gas day 2026-11-12, received 31 h ago\)/);
+  assert.match(card.lines[0], /Published send-out capacity: 400 GWh\/d \(ENTSOG firm technical, gas day Thu 12 Nov, received 31 h ago\)/);
   assert.match(card.lines[1], /send-out: 300 GWh\/d .* · 75% of capacity/);
-  assert.match(card.lines[2], /Inventory \(NL total, not this site\): 2\.1 TWh of 3\.4 TWh \(GIE ALSI, gas day 2026-11-11, received 4 h ago\)/);
+  assert.match(card.lines[2], /Inventory \(NL total, not this site\): 2\.1 TWh of 3\.4 TWh \(GIE ALSI, gas day Wed 11 Nov, received 4 h ago\)/);
   assert.match(card.note ?? "", /approximate/);
   const empty = assetCard(loenhout, NOW, t);
   assert.deepEqual(empty.lines, [en["map.scene.no_capacity"], en["map.scene.no_stock"]]);
   // Storage directions are withdrawal and injection, not entry and exit.
   assert.match(assetCard(bergermeer, NOW, t).lines[0], /Published withdrawal capacity/);
-  assert.match(flowCard({ name: "Oude Statenzijl", direction: "entry", gwh_d: 120.4, gas_day: "2026-11-11" }, t).lines[0], /120 GWh\/d, gas day 2026-11-11/);
+  assert.match(flowCard({ name: "Oude Statenzijl", direction: "entry", gwh_d: 120.4, gas_day: "2026-11-11" }, t).lines[0], /120 GWh\/d, gas day Wed 11 Nov/);
+  // The flow's own source, never a name it did not come from (stage 1 carry-over).
+  assert.doesNotMatch(flowCard({ name: "Oude Statenzijl", direction: "entry", gwh_d: 120.4, gas_day: "2026-11-11" }, t).note ?? "", /ENTSOG/);
+  assert.match(flowCard({ name: "Oude Statenzijl", direction: "entry", gwh_d: 120.4, gas_day: "2026-11-11", source: "entsog" }, t).note ?? "", /physical flow/);
 });

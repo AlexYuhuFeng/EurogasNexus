@@ -292,7 +292,13 @@ def test_the_section_e_rows_my_market_needs_me_and_europe_storage(desk):
     assert spreads["NBP–TTF"]["fx"]["base"] == "GBP"  # the forward FX it used is named
     # What needs me: at most five, each with its kind and an object to open.
     assert 1 <= len(needs_me["items"]) <= 5 and needs_me["quiet"] is None
-    assert needs_me["items"][0]["kind"] in {"opportunity", "outage"}
+    # A nomination due within three hours (or overdue) comes first by design; the demo seeds a
+    # cargo's send-out, so whether one is due depends on the hour the test runs. After those,
+    # the list leads with an opportunity or an outage.
+    due = [item for item in needs_me["items"]
+           if item["kind"] == "nomination" and item.get("urgency") in {"due_soon", "overdue"}]
+    assert needs_me["items"][: len(due)] == due
+    assert needs_me["items"][len(due)]["kind"] in {"opportunity", "outage"}
     # A nomination of the gas day checklist (Haldor nominated 12 % under) joins the list.
     assert all(item["kind"] in {"opportunity", "outage", "limit", "nomination"}
                for item in needs_me["items"])

@@ -323,9 +323,24 @@ export function rowTitle(row: OpportunityRowDTO, language = "en"): { key: string
   };
 }
 
+/**
+ * The span a several-month total adds up over, as the server states it (`total_volume.over`, or
+ * the group's `span`): "over 36 months, Dec-26 to Nov-29". Null for one period: a total over
+ * several delivery months is never read as one month's figure.
+ */
+export function groupSpan(row: Pick<OpportunityRowDTO, "group">): { periods: number; first: string | null; last: string | null } | null {
+  const span = row.group?.total_volume?.over ?? row.group?.span;
+  if (!span || span.periods < 2) return null;
+  return { periods: span.periods, first: span.first_period ? periodLabel(span.first_period) : null, last: span.last_period ? periodLabel(span.last_period) : null };
+}
+
 /** The row's figure: the subject's total value when the months share a currency, else the
- * lead's headline (a hedge gap: its total volume). */
+ * lead's headline (a hedge gap: its total volume, exact in MWh when it spans several months). */
 export function rowFigure(row: OpportunityRowDTO): string {
+  if (row.type === "hedge_gap" && row.group?.total_volume?.over && groupSpan(row)) {
+    const value = num(row.group.total_volume.value);
+    if (value !== null) return `${grouped(value, 0)} ${row.group.total_volume.unit}`;
+  }
   if (row.type === "hedge_gap") return formatEnergy(row.group?.total_volume ?? row.volume);
   if (row.group?.total_value) return formatValue(row.group.total_value);
   return formatValue(row.value) !== "–" ? formatValue(row.value) : formatMeasure(row.headline, { signed: true });

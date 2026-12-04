@@ -30,7 +30,7 @@ nominates, trades or settles (rule 8).
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -65,6 +65,10 @@ class Scope:
 
     def payload(self) -> dict[str, Any]:
         if self.trader is None:
+            # A reader held to some books reads those, and is told so (review round 3, R14:
+            # a book-scoped user's timeline said "all_books").
+            if self.visible is not None:
+                return {"kind": "books", "mandates": [], "books": sorted(self.visible)}
             return {"kind": "all_books", "mandates": [], "books": None}
         return {
             "kind": "mandate",
@@ -237,38 +241,60 @@ def outage_adjustments(contract_name: str, hub: str, day: date,
     return found
 
 
+#: Legs that are a booked trade (an exchange or ETRM fill, a captured deal), whatever their
+#: physical or financial class.
+TRADE_SOURCES = frozenset({"trade", "capture"})
+
+
+def _is_trade_leg(leg) -> bool:
+    return not leg.from_cargo and (leg.kind == "financial" or leg.source in TRADE_SOURCES)
+
+
+def _is_contract_leg(leg) -> bool:
+    """A physical supply or sale contract: never a trade or a cargo, so no leg is both."""
+
+    return leg.kind == "physical" and not leg.from_cargo and leg.source not in TRADE_SOURCES
+
+
 def contract_lines(
-    inputs, days: Iterable[date], nominations: dict,
+    inputs, days: Iterable[date], renominated: dict,
     outages: Iterable[dict[str, Any]] = (),
 ) -> list[tuple[date, GasDayLine]]:
-    """Physical legs (contracts) delivering on each day: nominated where held, else DCQ.
+    """Physical legs (contracts) delivering on each day, at the one quantity the desk expects
+    to flow: the desk's own re-nomination where one is recorded (``renominated``, by contract
+    and day), else the daily contract quantity.
 
     A supply line whose source has an outage on the day is capped at what the asset can still
     deliver: the daily contract quantity less the share out over the share of the day it runs
     (the largest outage where several messages name the source). The outage is on the line,
-    with its source and id, also when the nomination is already under the cap.
+    with its source and id. What the scheduling agent nominated is not the line: the checklist
+    compares it with this quantity and shows a mismatch (review round 2, T1).
     """
 
     outages = list(outages)
     contracts = {row.contract_id: row for row in inputs.contracts}
     out = []
     for leg in inputs.legs:
-        # A cargo's send-out is its slot's line (``lng_lines``), from the same plan.
-        if leg.kind != "physical" or leg.from_cargo:
+        # A cargo's send-out is its slot's line (``lng_lines``), from the same plan. A captured
+        # deal (or the ETRM trade standing for one) is a booked trade (``trade_lines``) whether
+        # it is classed physical or financial: taken here as well it would show twice and
+        # count twice in the hub's net.
+        if not _is_contract_leg(leg):
             continue
         contract = contracts.get(leg.reference)
         for day in days:
             if not leg.first_gas_day <= day <= leg.last_gas_day:
                 continue
-            held = nominations.get((leg.reference, day))
-            mwh, basis = (held, "nominated") if held is not None else (leg.mwh_per_day,
-                                                                         "contract_quantity")
+            held = renominated.get((leg.reference, day))
+            # A re-nomination is signed as the line runs (a sale is recorded as a quantity out).
+            mwh, basis = ((abs(held) if leg.mwh_per_day >= 0 else -abs(held)), "renominated") \
+                if held is not None else (leg.mwh_per_day, "contract_quantity")
             resource = str(getattr(contract, "resource_type", "") or "").upper()
             kind = "upstream" if resource in UPSTREAM_TYPES else "supply"
             if mwh < 0:
                 kind = "sale"
             adjustments: tuple[LineAdjustment, ...] = ()
-            if mwh > 0 and leg.mwh_per_day > 0 and outages:
+            if basis == "contract_quantity" and mwh > 0 and outages:
                 found = outage_adjustments(
                     str(getattr(contract, "contract_name", None) or leg.reference), leg.hub,
                     day, outages)
@@ -282,6 +308,10 @@ def contract_lines(
                                           "mwh": round(taken, 3) if item is worst else 0.0})
                         for item in found)
                     mwh = min(float(mwh), cap)
+                    if taken > 0:
+                        # The number is no longer the contract quantity: say what it is
+                        # (review round 3, R2): the contract quantity less the outage.
+                        basis = "contract_quantity_less_outage"
             out.append((day, GasDayLine(
                 ref=f"contract:{leg.reference}",
                 hub=leg.hub,
@@ -305,13 +335,18 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
 
     orders = {order.order_observation_id: order for order in inputs.orders}
     captured_bilateral = getattr(inputs, "captured_counterparties", None) or {}
+    # A captured deal the rule file classes financial (a swap, cash-settled) moves no gas: it
+    # is on the ladder, never a line of the gas day (Operations review T18).
+    captured_kinds = getattr(inputs, "captured_kinds", None) or {}
     prompt_starts = {gas_day_start_for_date(day) for day in days}
     out: list[tuple[date, GasDayLine]] = []
     prompt: dict[tuple, dict] = {}
     for leg in inputs.legs:
         # A hedge recorded on a cargo is not a booked trade: the trade, when booked, is. A
         # captured deal is a booked trade whether it counts as physical or financial.
-        if leg.from_cargo or (leg.kind != "financial" and leg.source != "capture"):
+        if not _is_trade_leg(leg):
+            continue
+        if captured_kinds.get(leg.reference) == "financial":
             continue
         order = orders.get(leg.reference)
         simulated = bool(order is not None and str(order.source_system).endswith("_Sim"))
@@ -332,10 +367,17 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
                 continue
             if is_prompt:
                 key = (day, leg.hub, leg.book_id or "", direction, venue)
-                entry = prompt.setdefault(key, {"mwh": 0.0, "count": 0, "simulated": False})
+                entry = prompt.setdefault(key, {"mwh": 0.0, "count": 0, "simulated": False,
+                                                "names": set()})
                 entry["mwh"] += abs(leg.mwh_per_day)
                 entry["count"] += 1
                 entry["simulated"] = entry["simulated"] or simulated
+                name = (captured_bilateral.get(leg.reference)
+                        or (str(order.account_label) if provider == "ETRM" and order is not None
+                            and getattr(order, "account_label", None) else None)
+                        or (str(getattr(order, "venue", None) or "") or None))
+                if name:
+                    entry["names"].add(name)
                 continue
             label = (str(order.account_label) if provider == "ETRM" and order is not None
                      else str(getattr(order, "venue", None) or "Exchange"))
@@ -368,8 +410,18 @@ def trade_lines(inputs, days: list[date], today: date) -> list[tuple[date, GasDa
             simulated=entry["simulated"],
             prompt_trade=True,
             venue=venue,
+            counterparties=tuple(sorted(entry["names"])),
         )))
     return out
+
+
+def _terminal_ids(session) -> dict[str, str]:
+    """Terminal name (lower case) to the terminal's id, from the firm's terminal terms."""
+
+    from eurogas_nexus.db.models import LngTerminalTermsRecord
+
+    return {str(row.name).lower(): str(row.terminal_id)
+            for row in session.query(LngTerminalTermsRecord).all()}
 
 
 def _terminal_hubs(session) -> dict[str, str]:
@@ -400,6 +452,31 @@ def _cargo_send_out(session, slot, now: datetime) -> dict[str, float] | None:
     return out
 
 
+def slot_owners(session, slots) -> dict[str, str]:
+    """The slots whose gas is the cargo owner's, not the desk's: slot id to the owner's name.
+
+    A slot won at a regas auction (``source_system`` ``REGAS_AUCTION``, ``source_reference``
+    the case) under a contract where the desk does not buy the cargo (agency: the case's
+    position seam holds no cargo purchase) sends out the owner's gas. The desk runs the slot;
+    the gas and its price stay the owner's (``application/regas_auction.position_seam``).
+    """
+
+    from eurogas_nexus.db.models.regas_auction import RegasAuctionCaseRecord
+
+    cases = {str(slot.source_reference): slot.slot_id for slot in slots
+             if str(slot.source_system or "").upper() == "REGAS_AUCTION"
+             and slot.source_reference}
+    if not cases:
+        return {}
+    out = {}
+    for case in session.query(RegasAuctionCaseRecord).filter(
+            RegasAuctionCaseRecord.case_id.in_(list(cases))):
+        seam = case.position_seam or {}
+        if seam and seam.get("cargo_purchase") is None:
+            out[cases[case.case_id]] = str(case.counterparty_name or "the cargo owner")
+    return out
+
+
 def lng_lines(session, days: list[date], visible,
               now: datetime | None = None) -> list[tuple[date, GasDayLine]]:
     """Send-out from the regas slots the firm holds.
@@ -419,15 +496,17 @@ def lng_lines(session, days: list[date], visible,
     last = gas_day_start_for_date(days[-1] + timedelta(days=1))
     terminals = _terminal_hubs(session)
     out = []
-    rows = session.query(RegasSlotRecord).filter(RegasSlotRecord.book_id.is_not(None)).all()
+    rows = [slot for slot in
+            session.query(RegasSlotRecord).filter(RegasSlotRecord.book_id.is_not(None)).all()
+            if visible is None or slot.book_id in visible]
+    owners = slot_owners(session, rows)
     for slot in rows:
-        if visible is not None and slot.book_id not in visible:
-            continue
         start, end = _aware(slot.window_start_utc), _aware(slot.window_end_utc)
         if start is None or end is None or not slot.send_out_gwh_d:
             continue
         in_window = not (end <= first or start >= last)
         planned = _cargo_send_out(session, slot, now) if slot.cargo_id else None
+        owner = owners.get(slot.slot_id)
         if planned is None and not in_window:
             continue
         if planned is not None and not in_window and not any(
@@ -454,6 +533,7 @@ def lng_lines(session, days: list[date], visible,
                     basis="cargo_plan",
                     simulated=str(slot.source_system).endswith("_Sim"),
                     source_ref=f"cargo:{slot.cargo_id}",
+                    owner=owner,
                 )))
                 continue
             if overlap <= 0:
@@ -469,6 +549,8 @@ def lng_lines(session, days: list[date], visible,
                 mwh=float(slot.send_out_gwh_d) * 1000.0 * share,
                 basis="slot",
                 simulated=str(slot.source_system).endswith("_Sim"),
+                source_ref=(f"regas-case:{slot.source_reference}" if owner else None),
+                owner=owner,
             )))
     return out
 
@@ -501,6 +583,20 @@ def schedule_lines(session, days: list[date], visible) -> list[tuple[date, GasDa
     return out
 
 
+def renominations_for(session, days: list[date]) -> dict:
+    """The desk's newest re-nominated quantity per (contract, gas day), where recorded."""
+
+    from eurogas_nexus.db.models import GasDayNominationEventRecord as E
+
+    out: dict = {}
+    for row in (session.query(E).filter(E.gas_day.in_(days))
+                .filter(E.step == "renomination").filter(E.quantity_mwh.is_not(None))
+                .filter(E.line_ref.like("contract:%"))
+                .order_by(E.recorded_at_utc, E.event_id)):
+        out[(row.line_ref.split(":", 1)[1], row.gas_day)] = float(row.quantity_mwh)
+    return out
+
+
 def nominations_for(session, contract_ids: list[str], days: list[date]) -> dict:
     from eurogas_nexus.db.models import ContractDeliveryRecord
 
@@ -517,17 +613,32 @@ def nominations_for(session, contract_ids: list[str], days: list[date]) -> dict:
 
 
 def delegations_for(session, day: date, now: datetime, visible) -> list[Delegation]:
+    return delegations_by_day(session, [day], now, visible)[day]
+
+
+def delegations_by_day(session, days: list[date], now: datetime,
+                       visible) -> dict[date, list[Delegation]]:
+    """The delegations in force on each day, read in one query for all of them."""
+
     from eurogas_nexus.db.models import GasDayDelegationRecord, TraderMandateRecord
 
     names = {row.mandate_id: row.display_name for row in session.query(TraderMandateRecord)}
-    out = []
-    for row in (
+    rows = (
         session.query(GasDayDelegationRecord)
         .filter(GasDayDelegationRecord.revoked_at_utc.is_(None))
-        .filter(GasDayDelegationRecord.gas_day_from <= day)
-        .filter(GasDayDelegationRecord.gas_day_to >= day)
+        .filter(GasDayDelegationRecord.gas_day_from <= max(days))
+        .filter(GasDayDelegationRecord.gas_day_to >= min(days))
         .order_by(GasDayDelegationRecord.assigned_at_utc, GasDayDelegationRecord.delegation_id)
-    ):
+        .all()
+    )
+    return {day: _delegations_on(rows, names, day, now, visible) for day in days}
+
+
+def _delegations_on(rows, names, day: date, now: datetime, visible) -> list[Delegation]:
+    out = []
+    for row in rows:
+        if not row.gas_day_from <= day <= row.gas_day_to:
+            continue
         until = _aware(row.until_utc)
         if until is not None and day == row.gas_day_to and until <= now:
             continue
@@ -544,8 +655,25 @@ def delegations_for(session, day: date, now: datetime, visible) -> list[Delegati
 # ------------------------------------------------------------------ cut-offs and cost
 
 
-def cutoffs_for(session, hub: str, day: date, now: datetime) -> list[dict[str, Any]]:
-    """The day's cut-offs at the hub: declared windows for its country, else the defaults."""
+def nomination_windows(session, now: datetime) -> list | None:
+    """The declared nomination windows in force (read once for every hub and day); None when
+    the store cannot be read (each hub then takes its defaults)."""
+
+    try:
+        from eurogas_nexus.db.repositories.storage_nomination import active_nomination_windows
+
+        return list(active_nomination_windows(session, at_utc=now))
+    except Exception:  # noqa: BLE001 - no window store: the defaults stand
+        return None
+
+
+def cutoffs_for(session, hub: str, day: date, now: datetime,
+                windows: list | None = None) -> list[dict[str, Any]]:
+    """The day's cut-offs at the hub: declared windows for its country, else the defaults.
+
+    ``windows``: the windows in force where the caller already read them
+    (``nomination_windows``).
+    """
 
     from eurogas_nexus.domain.market.hub_cutoffs import default_cutoffs, gas_day_end
     from eurogas_nexus.domain.market.nomination_windows import resolve_window_occurrence
@@ -556,11 +684,9 @@ def cutoffs_for(session, hub: str, day: date, now: datetime) -> list[dict[str, A
     held: list[dict[str, Any]] = []
     if country:
         try:
-            from eurogas_nexus.db.repositories.storage_nomination import (
-                active_nomination_windows,
-            )
-
-            for row in active_nomination_windows(session, at_utc=now):
+            if windows is None:
+                windows = nomination_windows(session, now) or []
+            for row in windows:
                 if str(row.country).upper() != country.upper():
                     continue
                 occurrence = resolve_window_occurrence(
@@ -594,10 +720,18 @@ def _published_cash_out(session, hub: str, day: date) -> dict[str, Any] | None:
         return None
 
 
-def cash_out_assumption(session, books: list[str], hub: str, day: date) -> dict[str, Any] | None:
-    """The approved cash-out premium and discount in the hub's currency for the hub's books."""
+def cash_out_assumption(session, books: list[str], hub: str, day: date,
+                        memo: dict | None = None) -> dict[str, Any] | None:
+    """The approved cash-out premium and discount in the hub's currency for the hub's books.
 
-    from eurogas_nexus.db.repositories.commercial_assumptions import resolve_assumption_version
+    ``memo``: kept across the hubs and days of one read, so each book's approved versions are
+    loaded once and the one in force is picked per day.
+    """
+
+    from eurogas_nexus.db.repositories.commercial_assumptions import (
+        approved_versions,
+        in_force_version,
+    )
     from eurogas_nexus.domain.ontology.markets import quote_currency
 
     currency = quote_currency(hub)
@@ -605,7 +739,9 @@ def cash_out_assumption(session, books: list[str], hub: str, day: date) -> dict[
     found: dict[str, Any] = {}
     for book in [*books, None]:
         try:
-            resolved = resolve_assumption_version(session, day=day, book_id=book)
+            versions = _memo(memo, ("versions", book),
+                             lambda book=book: approved_versions(session, book_id=book))
+            resolved = in_force_version(versions, day)
         except Exception:  # noqa: BLE001 - no assumption store: not estimated
             return None
         if resolved is None:
@@ -766,15 +902,32 @@ def _order(line: GasDayLine) -> tuple:
     return (kinds.index(line.kind) if line.kind in kinds else 99, line.prompt_trade, -line.mwh)
 
 
+def _memo(memo: dict | None, key: tuple, compute):
+    if memo is None:
+        return compute()
+    if key not in memo:
+        memo[key] = compute()
+    return memo[key]
+
+
 def hub_payload(session, balance: HubBalance, day: date, now: datetime,
-                book_names: dict[str, str]) -> dict[str, Any]:
+                book_names: dict[str, str], *, memo: dict | None = None,
+                with_lines: bool = True) -> dict[str, Any]:
+    """One hub on one gas day. ``memo``: a dict kept across the hubs and days of one read, so
+    the windows, assumption sets and published cash-out are read once each; ``with_lines``
+    False leaves the line payloads out (``line_count`` still says how many)."""
+
     hub = balance.hub
     lines = sorted(balance.lines, key=_order)
     done = [line for line in lines if line.prompt_trade]
     books = sorted({line.book_id for line in lines if line.book_id},
                    key=lambda book: -sum(line.mwh for line in lines if line.book_id == book))
-    assumption = cash_out_assumption(session, books, hub, day)
-    published = _published_cash_out(session, hub, day)
+    assumption = _memo(memo, ("assumption", tuple(books), hub, day),
+                       lambda: cash_out_assumption(session, books, hub, day, memo=memo))
+    published = _memo(memo, ("published", hub, day),
+                      lambda: _published_cash_out(session, hub, day))
+    windows = _memo(memo, ("windows",), lambda: nomination_windows(session, now)) \
+        if memo is not None else None
     band = balance_band(assumption, balance.in_mwh, balance.out_mwh)
     state = state_within(balance.net_mwh, band)
     delegated = [
@@ -797,7 +950,8 @@ def hub_payload(session, balance: HubBalance, day: date, now: datetime,
         "in": native_quantity(hub, balance.in_mwh, day),
         "out": native_quantity(hub, balance.out_mwh, day),
         "net": native_quantity(hub, balance.net_mwh, day),
-        "lines": [_line_payload(line, day) for line in lines],
+        "lines": [_line_payload(line, day) for line in lines] if with_lines else [],
+        "line_count": len(lines),
         "done_today": {
             "trades": sum(int(line.label) for line in done if line.label.isdigit()),
             "bought": native_quantity(hub, sum(x.mwh for x in done if x.direction == IN), day),
@@ -806,7 +960,7 @@ def hub_payload(session, balance: HubBalance, day: date, now: datetime,
                                                                      "view": "prompt"}},
         },
         "delegated": delegated,
-        "cutoffs": cutoffs_for(session, hub, day, now),
+        "cutoffs": cutoffs_for(session, hub, day, now, windows=windows),
         "cost_of_nothing": cost_of_nothing(balance.net_mwh, assumption, hub, state,
                                            published=published),
         "books": [book_names.get(book, book) for book in books],
@@ -824,10 +978,17 @@ class GasDayView:
     balances: dict[date, dict[str, HubBalance]]
     book_names: dict[str, str]
     contracts: dict[str, Any]
+    #: Per day, the lines of gas that is not the desk's (an owner's cargo sent out through a
+    #: slot the desk runs as agent): shown apart, never in ``balances``.
+    owner_lines: dict[date, list[GasDayLine]] = field(default_factory=dict)
+    #: Per (day, line reference), the line's whole quantity before a delegation splits it:
+    #: the scheduling agent nominates the whole contract, so a mismatch is read against it.
+    whole_mwh: dict[tuple[date, str], float] = field(default_factory=dict)
 
 
 def gas_day_view(session, caller, *, now: datetime, inputs=None,
-                 days: list[date] | None = None, all_books: bool = False) -> GasDayView:
+                 days: list[date] | None = None, all_books: bool = False,
+                 lng: bool = True) -> GasDayView:
     """The caller's lines and balances per hub for ``days`` (today's and tomorrow's gas day
     unless given: the daily balance reads further days from the same lines).
 
@@ -846,19 +1007,24 @@ def gas_day_view(session, caller, *, now: datetime, inputs=None,
     scope = scope_of(session, caller, today)
     if all_books:
         scope = Scope(None, None, (), scope.visible)
-    contract_ids = [leg.reference for leg in inputs.legs
-                    if leg.kind == "physical" and not leg.from_cargo]
     dated = [
-        *contract_lines(inputs, days, nominations_for(session, contract_ids, days),
+        *contract_lines(inputs, days, renominations_for(session, days),
                         active_outages(session, caller, now, days)),
         *trade_lines(inputs, days, today),
-        *lng_lines(session, days, scope.visible, now),
+        *(lng_lines(session, days, scope.visible, now) if lng else ()),
         *schedule_lines(session, days, scope.visible),
     ]
     balances = {}
+    owner_lines: dict[date, list[GasDayLine]] = {day: [] for day in days}
+    for when, line in dated:
+        if line.owner is not None and when in owner_lines and (
+                scope.owned_books is None or line.book_id in scope.owned_books):
+            owner_lines[when].append(line)
+    dated = [(when, line) for when, line in dated if line.owner is None]
+    delegations_on = delegations_by_day(session, days, now, scope.visible)
     for day in days:
         lines = [line for when, line in dated if when == day]
-        delegations = delegations_for(session, day, now, scope.visible)
+        delegations = delegations_on[day]
         balances[day] = balance_for(lines, delegations, trader=scope.trader,
                                     owned_books=scope.owned_books)
     return GasDayView(
@@ -867,6 +1033,8 @@ def gas_day_view(session, caller, *, now: datetime, inputs=None,
         balances=balances,
         book_names={book_id: book.name for book_id, book in (inputs.books or {}).items()},
         contracts={row.contract_id: row for row in inputs.contracts},
+        owner_lines=owner_lines,
+        whole_mwh={(when, line.ref): line.mwh for when, line in dated},
     )
 
 

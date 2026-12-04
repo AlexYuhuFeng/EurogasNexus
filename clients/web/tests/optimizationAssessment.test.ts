@@ -153,12 +153,9 @@ test("the nomination body is composed only when the rule allows it, as a sandbox
   assert.equal(body.windows[1].maximum_change_mwh, null);
   assert.equal(body.initial_quantity_mwh, 1200);
   assert.equal(body.instructions.length, 1);
-  // A `datetime-local` field carries a local wall-clock time; the engine is sent the instant, which
-  // is what the submitted time means.
-  assert.equal(
-    body.instructions[0].submitted_at,
-    new Date("2026-09-19T05:10").toISOString(),
-  );
+  // The submission is read on the windows' clock, UTC (labelled so), whatever the browser's zone:
+  // 05:10 falls inside the 05:00 to 05:30 window it was typed against.
+  assert.equal(body.instructions[0].submitted_at, "2026-09-19T05:10:00.000Z");
   // The surface assesses; it never asks the deployment to decide from its own data.
   assert.equal(body.decision_context, "SANDBOX_SCENARIO");
 });

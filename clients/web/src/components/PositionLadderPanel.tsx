@@ -20,6 +20,8 @@ import { pnlClass } from "@/app/model/pnlColor";
 import { ladderNotes } from "@/app/model/ladderNotes";
 import { unitLabel } from "@/app/model/instrumentPicker";
 import { formatMeasure } from "@/app/time/valueFormat";
+import { clockText, deskTimeZone, type CountdownWords } from "@/components/ui/countdownModel";
+import { useCountdownWords } from "@/components/ui/Countdown";
 import { DEAL_TOPICS, useLiveTopics } from "@/app/hooks/useLive";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -171,7 +173,7 @@ export function PositionLadderPanel({ t }: { t: Translate }) {
     [ladder],
   );
   const rollupColumns = useRollupColumns(ladder, groupBy, t);
-  const ladderColumns = useLadderColumns(ladder, t);
+  const ladderColumns = useLadderColumns(ladder, t, useCountdownWords());
 
   return (
     <section className="workspace-panel span-3 position-ladder-panel desk-panel" aria-labelledby="position-ladder-title">
@@ -368,15 +370,31 @@ function useRollupColumns(ladder: PositionLadderDTO | null, groupBy: string, t: 
   );
 }
 
-function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate) {
+/** A volume column's header unit and its basis, from the server's `columns` (older: MWh). */
+function ladderColumn(ladder: PositionLadderDTO | null, key: string, t: Translate): { unit: string; headerTitle?: string } {
+  const column = ladder?.columns?.[key];
+  if (!column) return { unit: "MWh" };
+  return { unit: column.unit, headerTitle: t("position.column_title", { unit: column.unit, per: column.per, basis: column.basis }) };
+}
+
+/** The price that marked a row: its kind and when it was taken, in the hub's desk zone. */
+function markTaken(row: PositionLadderRowDTO, t: Translate, words: CountdownWords): string | null {
+  if (!row.mark_kind && !row.mark_as_of_utc) return null;
+  const kind = row.mark_kind ? t(`position.mark_kind.${row.mark_kind}`, { defaultValue: row.mark_kind.replace(/_/g, " ") }) : null;
+  const at = row.mark_as_of_utc ? Date.parse(row.mark_as_of_utc) : NaN;
+  const when = Number.isFinite(at) ? clockText(at, Date.now(), deskTimeZone(row.hub), words) : null;
+  return [kind, when].filter(Boolean).join(" ");
+}
+
+function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate, words: CountdownWords) {
   return useMemo<DataGridColumn<PositionLadderRowDTO>[]>(() => {
     const all = ladder?.rows ?? [];
     return [
       { id: "month", header: t("position.month"), rowHeader: true, span: true, sortable: true, value: (row) => row.month, format: (value) => ladderMonthLabel(String(value)) },
       { id: "hub", header: t("position.hub"), sortable: true, value: (row) => row.hub },
-      { id: "physical", header: t("position.physical"), type: "number", sortable: true, value: (row) => row.physical_mwh, format: (value) => mwh(value as number), cellTitle: (row) => cargoTitle(row, t, mwh), cellAttributes: (row) => ({ "data-cargoes": row.cargoes?.map((cargo) => cargo.cargo_id).join(" ") || undefined }) },
-      { id: "financial", header: t("position.financial"), type: "number", sortable: true, value: (row) => row.financial_mwh, format: (value) => mwh(value as number), cellTitle: (row) => cargoTitle(row, t, mwh) },
-      { id: "net", header: t("position.net"), unit: "MWh", type: "number", sortable: true, value: (row) => netPosition(row), format: (value) => mwh(value as number), cellClassName: (row) => signClass(netPosition(row)) },
+      { id: "physical", header: t("position.physical"), ...ladderColumn(ladder, "physical_mwh", t), type: "number", sortable: true, value: (row) => row.physical_mwh, format: (value) => mwh(value as number), cellTitle: (row) => cargoTitle(row, t, mwh), cellAttributes: (row) => ({ "data-cargoes": row.cargoes?.map((cargo) => cargo.cargo_id).join(" ") || undefined }) },
+      { id: "financial", header: t("position.financial"), ...ladderColumn(ladder, "financial_mwh", t), type: "number", sortable: true, value: (row) => row.financial_mwh, format: (value) => mwh(value as number), cellTitle: (row) => cargoTitle(row, t, mwh) },
+      { id: "net", header: t("position.net"), ...ladderColumn(ladder, "net_mwh", t), type: "number", sortable: true, value: (row) => netPosition(row), format: (value) => mwh(value as number), cellClassName: (row) => signClass(netPosition(row)) },
       {
         id: "bar",
         header: <span className="ds-visually-hidden">{t("position.net_bar")}</span>,
@@ -404,11 +422,15 @@ function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate) {
           const quoted = row.mark_quote != null && row.mark_quote_unit;
           const displayUnit = quoted
             ? unitLabel(row.mark_quote_unit!)
-            : unitLabel(row.mark_unit ?? `${hubCurrency(row.hub) ?? ""}/MWh`);
+            : row.mark_unit
+              ? unitLabel(row.mark_unit)
+              : ""; // An older server that names no unit: none is assumed (review item 17).
+          const taken = markTaken(row, t, words);
           return (
             <>
               {price(quoted ? row.mark_quote : row.mark)}{" "}
               <small className="ds-grid-unit">{displayUnit}</small>
+              {taken ? <small className="ds-grid-unit" data-mark-kind={row.mark_kind ?? undefined}> · {taken}</small> : null}
             </>
           );
         },
@@ -430,7 +452,7 @@ function useLadderColumns(ladder: PositionLadderDTO | null, t: Translate) {
         render: (row) => <MarksAsOf row={row} t={t} />,
       },
     ];
-  }, [ladder, t]);
+  }, [ladder, t, words]);
 }
 
 /** One move for every hub, per MWh in the hub's quote currency: the usual first question. */

@@ -215,6 +215,9 @@
     font-weight: var(--ds-weight-medium);
     line-height: var(--ds-line-xs);
     vertical-align: baseline;
+    /* Its visually-hidden long label is placed against the mark, so a mark inside a scrolling list
+       never reaches past the list and lengthens the page (stage 2: Opportunities at 1440). */
+    position: relative;
   }
 
   .ds-cell-mark[data-state="simulated"] {
