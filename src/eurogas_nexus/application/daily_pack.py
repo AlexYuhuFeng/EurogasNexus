@@ -131,10 +131,11 @@ _TEXT: dict[str, tuple[str, str]] = {
     "eod.closed": ("Closed by {who} at {when}; {n} difference(s) listed and acknowledged.",
                    "由 {who} 于 {when} 日结；列出并确认 {n} 项差异。"),
     "overlay": ("Positions are the book plus {n} captured deal(s) not yet in the ETRM book; a "
-                "deal and its ETRM trade count once. Net in therms per day at NBP, MW at the "
-                "continental hubs.",
+                "deal and its ETRM trade count once. Net in therms per day at NBP, MMBtu per "
+                "day at Henry Hub, MW at the continental hubs.",
                 "头寸为账簿加上尚未进入 ETRM 账簿的 {n} 笔捕获交易；"
-                "同一笔交易与其 ETRM 记录只计一次。净额单位：NBP 为撇姆/日，欧陆枢纽为 MW。"),
+                "同一笔交易与其 ETRM 记录只计一次。净额单位：NBP 为撇姆/日，亨利港为 MMBtu/日，"
+                "欧陆枢纽为 MW。"),
     "pnl.method": ("P&L of captured deals at the position ladder's prices: (price - deal "
                    "price) x MWh per delivery month; the day is the change since the previous "
                    "close. Currencies are not added together.",

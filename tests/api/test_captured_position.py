@@ -248,6 +248,9 @@ def test_exact_rows_in_desk_units_and_unvalued_deals_listed(desk):
     assert rows[("TTF", "2027-03")]["net_mwh"] == "-743"
     # Henry Hub, 10,000 MMBtu in January 2027, read since audit EN-12.
     assert rows[("HH", "2027-01")]["net_mwh"] == "2930.711"
+    # In the desk's unit there, MMBtu per day (10,000 MMBtu over 31 days), never MW.
+    assert (rows[("HH", "2027-01")]["unit"], rows[("HH", "2027-01")]["net"]) == ("MMBtu/d",
+                                                                                  "323")
     # No marks held: every deal is listed as not valued, none counted as zero.
     assert {d["deal_key"] for d in block["not_valued"]} == {"ICE:9100001", "ICE:9100002",
                                                              "ICE:9100003", "ICE:9100004"}
@@ -281,6 +284,8 @@ def test_the_daily_pack_reads_the_same_position_with_physical_and_financial(desk
     assert rows[("TTF", "Dec-26")]["desk_unit"] == "MW"
     assert rows[("NBP", "Jan-27")]["net_desk"] == "-2000"
     assert data["overlay_deals"] == 4  # the Henry Hub purchase is read since audit EN-12
+    assert (rows[("HH", "Jan-27")]["desk_unit"], rows[("HH", "Jan-27")]["net_desk"]) == (
+        "MMBtu/d", "323")
 
 
 def test_an_exchange_holiday_is_not_a_trading_day_without_deals(desk, tmp_path, monkeypatch):

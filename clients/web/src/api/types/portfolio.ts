@@ -1875,7 +1875,7 @@ export interface CapturedPositionRowDTO {
   month: string;
   first_gas_day: string;
   last_gas_day: string;
-  /** "th/d" at NBP, "MW" at the continental hubs. */
+  /** "th/d" at NBP, "MMBtu/d" at Henry Hub, "MW" at the continental hubs. */
   unit: string;
   physical: string;
   financial: string;
