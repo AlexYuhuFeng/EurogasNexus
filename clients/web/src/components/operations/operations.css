@@ -630,6 +630,10 @@
     vertical-align: top;
   }
 
+  .ops-sheet-table td.ops-sheet-wide {
+    min-width: 24ch;
+  }
+
   .ops-sheet-table th {
     color: var(--ds-text-2);
     font-weight: var(--ds-weight-medium);

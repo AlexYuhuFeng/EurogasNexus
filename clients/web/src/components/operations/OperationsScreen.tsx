@@ -1246,6 +1246,9 @@ function SheetDocument({ sheet, t, nowMs, preparedBy }: { sheet: InstructionShee
   const quantityColumn = 5;
   // The gas day, the hub, the unit and the cut-off each read on one line (round 3, R1).
   const NOWRAP_COLUMNS = new Set([0, 1, 6, 7]);
+  // The flow and its basis read as a phrase: the table scrolls sideways before they are
+  // squeezed to a word a line (review round 4).
+  const WIDE_COLUMNS = new Set([3, 8]);
   const download = () => {
     const blob = new Blob([text], { type: "text/tab-separated-values;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -1273,7 +1276,7 @@ function SheetDocument({ sheet, t, nowMs, preparedBy }: { sheet: InstructionShee
           </thead>
           <tbody>
             {body.map((row, rowIndex) => (
-              <tr key={rowIndex} data-ops-sheet-total={row[3]?.startsWith(t("ops.sheet.total", { hub: row[1] })) ? "true" : undefined}>{row.map((cell, index) => <td key={index} className={index === quantityColumn ? "ops-num ops-nowrap" : NOWRAP_COLUMNS.has(index) ? "ops-nowrap" : undefined}>{cell}</td>)}</tr>
+              <tr key={rowIndex} data-ops-sheet-total={row[3]?.startsWith(t("ops.sheet.total", { hub: row[1] })) ? "true" : undefined}>{row.map((cell, index) => <td key={index} className={index === quantityColumn ? "ops-num ops-nowrap" : NOWRAP_COLUMNS.has(index) ? "ops-nowrap" : WIDE_COLUMNS.has(index) ? "ops-sheet-wide" : undefined}>{cell}</td>)}</tr>
             ))}
           </tbody>
         </table>
