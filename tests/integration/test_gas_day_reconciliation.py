@@ -80,7 +80,10 @@ def test_r1_day_shows_the_lesser_rule_with_its_arithmetic(tmp_path, monkeypatch)
     engine = _desk(tmp_path, monkeypatch, R1_DAY)
     with Session(engine) as session:
         payload = reconciliation(session, _caller(), R1_DAY, now=_at(R1_DAY, 10))
-    (group,) = payload["groups"]
+    # The demo's other bilateral deal (the Northwind cargo sold ex-terminal at TTF) is
+    # nominated and matched in full: not a break.
+    group, cargo_sale = payload["groups"]
+    assert cargo_sale["hub"] == "TTF" and cargo_sale["state"] == "matched"
     assert (group["hub"], group["counterparty"]) == ("NBP", "Aldermoor Energy plc")
     assert group["traded"]["mwh"] == -600 and group["nominated"]["mwh"] == -600
     assert group["tso"]["mwh"] == -480 and group["shipper_codes"] == ["DEMO-ALD-01"]
@@ -108,7 +111,8 @@ def test_a_quiet_day_has_no_break(tmp_path, monkeypatch):
         for day in (QUIET_DAY, QUIET_DAY + timedelta(days=1)):
             payload = reconciliation(session, _caller(), day, now=_at(QUIET_DAY, 10))
             assert payload["breaks"] == []
-            assert [g["state"] for g in payload["groups"]] == ["matched"]
+            # The Aldermoor sale at NBP and the cargo sold ex-terminal at TTF.
+            assert [g["state"] for g in payload["groups"]] == ["matched", "matched"]
 
 
 def test_filters_and_refusals(tmp_path, monkeypatch):
@@ -117,7 +121,9 @@ def test_filters_and_refusals(tmp_path, monkeypatch):
     engine = _desk(tmp_path, monkeypatch, R1_DAY)
     with Session(engine) as session:
         now = _at(R1_DAY, 10)
-        assert reconciliation(session, _caller(), R1_DAY, now=now, hub="TTF")["groups"] == []
+        assert [g["counterparty"] for g in reconciliation(
+            session, _caller(), R1_DAY, now=now, hub="TTF")["groups"]] == ["Ex-terminal buyer"]
+        assert reconciliation(session, _caller(), R1_DAY, now=now, hub="ZTP")["groups"] == []
         assert reconciliation(session, _caller(), R1_DAY, now=now,
                               counterparty="alder")["breaks"]
         assert reconciliation(session, _caller(), R1_DAY, now=now,
@@ -125,9 +131,10 @@ def test_filters_and_refusals(tmp_path, monkeypatch):
         with pytest.raises(ReconciliationError) as unknown:
             reconciliation(session, _caller(), R1_DAY, now=now, kind="teleport")
         assert unknown.value.code == "unknown_kind"
-        # The NL trader's mandate holds the NL book only: the UK book's deal is not theirs.
+        # The NL trader's mandate holds the NL book only: the UK book's deal is not theirs;
+        # the NL book's cargo sale is.
         mine = reconciliation(session, _caller("demo.nl.trader"), R1_DAY, now=now)
-        assert mine["groups"] == []
+        assert [g["counterparty"] for g in mine["groups"]] == ["Ex-terminal buyer"]
         with pytest.raises(ReconciliationError) as outside:
             reconciliation(session, _caller("demo.nl.trader"), R1_DAY, now=now,
                            book_id="demo-uk-nbp")

@@ -1884,6 +1884,8 @@ def seed_demo_operations(session, now: datetime) -> dict[str, int]:
             linked_resource_id=None, research_only=True, human_review_required=True,
             book_id="demo-nl-ttf",
         ))
+    session.flush()
+    counts["ops_sale_nominations"] = _nominate_demo_cargo_sale(session, now)
     # The agency slot: won at a regas auction under a contract where the desk does not buy the
     # cargo (``regas_auction.position_seam``: no cargo purchase), so the gas is the owner's.
     case_id = f"demo-ops-agency-{tag}"
@@ -1946,6 +1948,53 @@ def seed_demo_operations(session, now: datetime) -> dict[str, int]:
 #: fictional shipper codes the demo scheduling system nominates it under (SCHED-1).
 DEMO_TRADE_NOMINATED = "demo-etrm-ald-1"
 DEMO_SHIPPER_CODES = {"own": "DEMO-EGN-01", "Aldermoor Energy plc": "DEMO-ALD-01"}
+
+
+def _nominate_demo_cargo_sale(session, now: datetime) -> int:
+    """Today's and tomorrow's nomination of the Northwind ex-terminal sale, matched in full, as
+    the demo scheduling import would record it: a bilateral ETRM deal the scheduler never
+    nominated is a reconciliation break, and this sale is not one of the demo's planted
+    breaks. Idempotent by fixed id; nothing here nominates."""
+
+    from eurogas_nexus.db.models import GasDayNominationEventRecord
+    from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
+    from eurogas_nexus.domain.market.hub_cutoffs import nomination_deadline
+
+    today = date.fromisoformat(gas_day_label(now))
+    added = 0
+    sales = session.query(ScreenOrderObservationRecord).filter(
+        ScreenOrderObservationRecord.source_reference == "demo:operations-cargo-sale").all()
+    for order in sales:
+        start, end = order.delivery_start_utc, order.delivery_end_utc
+        if start.tzinfo is None:
+            start, end = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+        days = max(1, round((end - start).total_seconds() / 86_400))
+        quantity = round(float(order.quantity_mwh) / days, 1)
+        for day in (today, today + timedelta(days=1)):
+            if not start <= gas_day_start_for_date(day) < end:
+                continue
+            deadline = nomination_deadline(day)
+            rows = [("sent", min(deadline - timedelta(hours=1), now - timedelta(minutes=30)))]
+            if deadline + timedelta(hours=1) <= now:
+                rows.append(("confirmed", deadline + timedelta(hours=1)))
+            for status, at in rows:
+                event_id = f"demo-nom-{day:%Y%m%d}-{order.order_observation_id}-{status}"
+                if session.get(GasDayNominationEventRecord, event_id) is not None:
+                    continue
+                session.add(GasDayNominationEventRecord(
+                    event_id=event_id, gas_day=day,
+                    line_ref=f"trade:{order.order_observation_id}", hub=order.hub,
+                    book_id=order.book_id, step="nomination", status=status,
+                    quantity_mwh=quantity, agent=None, origin="import",
+                    recorded_by="Scheduling import" if status == "sent"
+                    else "Transmission operator",
+                    recorded_at_utc=at, note=None, source_system=SOURCE,
+                    counterparty=order.account_label, direction="out", point=None,
+                    shipper_code=DEMO_SHIPPER_CODES["own"], counterparty_shipper_code=None,
+                    counterparty_quantity_mwh=quantity if status == "confirmed" else None,
+                ))
+                added += 1
+    return added
 
 
 def seed_demo_trade_nominations(session, now: datetime) -> int:
