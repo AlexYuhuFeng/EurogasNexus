@@ -337,7 +337,6 @@ def get_position_ladder(
         if inputs.estimate_label:
             about.append(("Status", inputs.estimate_label))
         totals = payload["totals"]
-        about.append(("Net position (MWh)", str(totals["net_mwh"])))
         about.append(("Gross tenor exposure (MWh)", str(totals["gross_tenor_mwh"])))
         if payload["offsetting_hubs"]:
             about.append(

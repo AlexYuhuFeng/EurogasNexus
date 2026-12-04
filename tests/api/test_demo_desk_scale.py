@@ -84,7 +84,8 @@ def test_the_demo_desk_is_two_traders_book(desk):
 
     ladder = _ok(client.get("/api/portfolio/position-ladder"))
     totals = ladder["totals"]
-    assert abs(totals["net_mwh"]) <= 3_000_000  # at most a few TWh open
+    # At most a few TWh open in any hub and month (no net across them: audit EN-06).
+    assert all(abs(row["net_mwh"]) <= 3_000_000 for row in ladder["rows"])
     assert abs(totals["physical_mwh"]) <= 3_000_000
 
     # The designed credit stories survive the rescale.

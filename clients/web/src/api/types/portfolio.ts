@@ -1897,7 +1897,8 @@ export interface PositionLadderDTO {
   estimate_label?: string | null;
   /** The captured deals in it, exact, in desk units (newer servers). */
   captured?: CapturedPositionDTO | null;
-  totals: { physical_mwh: number; financial_mwh: number; net_mwh: number; price_exposure_mwh?: number; index_mwh?: number; gross_tenor_mwh?: number };
+  /** No net here: a net across hubs and delivery months is not a position (the net is per row). */
+  totals: { physical_mwh: number; financial_mwh: number; index_mwh?: number; gross_tenor_mwh?: number };
   /** Per hub: net and gross (sum of |net| over months) MWh (#53). */
   tenor_exposure?: { hub: string; net_mwh: number; gross_mwh: number; months_held: number }[];
   /** Hubs long in one delivery month and short in another; hub-net VaR is withheld for them. */

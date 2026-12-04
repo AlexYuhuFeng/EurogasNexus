@@ -1,5 +1,6 @@
 """Position ladder: stored contracts and filled hedges by hub and month, with MtM and VaR."""
 
+import io
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -19,7 +20,10 @@ from eurogas_nexus.db.repositories.identity import (
 )
 
 
-def test_ladder_combines_physical_supply_and_financial_hedge(tmp_path, monkeypatch):
+def _ladder_client(tmp_path, monkeypatch):
+    """A store with NBP supply, a filled hedge and a month of NBP closes; the client and the
+    first day of next month."""
+
     database_url = f"sqlite+pysqlite:///{(tmp_path / 'ladder.sqlite').as_posix()}"
     engine = create_engine(database_url, future=True)
     Base.metadata.create_all(engine)
@@ -139,10 +143,16 @@ def test_ladder_combines_physical_supply_and_financial_hedge(tmp_path, monkeypat
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("EUROGAS_NEXUS_DB_DSN", raising=False)
 
-    response = TestClient(
+    client = TestClient(
         create_app(),
         headers={"X-Eurogas-Identity": bearer, "X-Eurogas-Api-Key": "test-public-api-token"},
-    ).get("/api/portfolio/position-ladder?months=3")
+    )
+    return client, month_start
+
+
+def test_ladder_combines_physical_supply_and_financial_hedge(tmp_path, monkeypatch):
+    client, month_start = _ladder_client(tmp_path, monkeypatch)
+    response = client.get("/api/portfolio/position-ladder?months=3")
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     next_month = f"{month_start.year:04d}-{month_start.month:02d}"
@@ -171,6 +181,23 @@ def test_ladder_combines_physical_supply_and_financial_hedge(tmp_path, monkeypat
 
     assert row["mark_unit"] == "GBP/MWh" and row["mark_quote_unit"] == "GBp/th"
     assert row["mark_quote"] == round(convert_price(31.5, "GBP/MWh", "GBp/th"), 4)
+    quarter_start = (month_start + timedelta(days=32)).replace(day=1)
     quarter_month = f"{quarter_start.year:04d}-{quarter_start.month:02d}"
     point = next(p for p in data["curve"] if p["hub"] == "NBP" and p["month"] == quarter_month)
     assert point["method"] == "derived" and point["price"] == 34.0
+
+
+def test_ladder_files_state_no_net_across_hubs_and_months(tmp_path, monkeypatch):
+    """Audit EN-06: no "Net position" across hubs and delivery months, in JSON or in a file."""
+
+    client, _month_start = _ladder_client(tmp_path, monkeypatch)
+    data = client.get("/api/portfolio/position-ladder?months=3").json()["data"]
+    assert "net_mwh" not in data["totals"] and "price_exposure_mwh" not in data["totals"]
+    import zipfile
+
+    xlsx = client.get("/api/portfolio/position-ladder?months=3&format=xlsx")
+    assert xlsx.status_code == 200, xlsx.text
+    with zipfile.ZipFile(io.BytesIO(xlsx.content)) as book:
+        text = " ".join(book.read(name).decode("utf-8") for name in book.namelist())
+    assert "Net position" not in text
+    assert "Gross tenor exposure (MWh)" in text
