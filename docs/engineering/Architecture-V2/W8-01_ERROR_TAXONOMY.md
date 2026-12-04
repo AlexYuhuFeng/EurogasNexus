@@ -81,6 +81,16 @@ enveloped, and neither changed a status code or a `detail`:
   refusals the caller can act on rather than left to the code-shape rules - which would have filed
   `origin_not_allowed` under SYSTEM and `csrf_invalid` under VALIDATION.
 
+### Codes added since
+
+- 2026-12-04 (ADR Decision 44, a phone trade and its ETRM ticket): `possible_duplicate_trade`
+  (VALIDATION, warning: a live trade of the same day has the same terms; the trader keeps both
+  or does not record it), `phone_trade_incomplete` (VALIDATION: the fields the ETRM books a
+  trade with are missing, named in `detail.fields`), `ticket_already_made` (VALIDATION, warning:
+  a ticket exists; made again only on purpose) and `ticket_trade_not_eligible` (VALIDATION: not
+  a live provisional phone trade, the reason per trade in `detail.trades`). Each has its message
+  and action in both locales.
+
 ## 5. Deferred (explicit)
 
 - **Unified Job model.** `JOB_FAILED`/`JOB_CANCELLED` are catalogued, but a shared job lifecycle

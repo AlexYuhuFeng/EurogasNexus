@@ -1,5 +1,21 @@
 # API 契约演化策略
 
+2026-12-04 新增（ADR 决策 44 第二部分，电话交易一次录入及其 ETRM 预填单）：一条路径、一个操作。
+`POST /api/desk/deals/etrm-ticket`（WRITE，`portfolio.write`，账簿范围，逐笔交易审计）接收 `deal_keys`（1 至 200 个）
+与 `again`（默认 `false`），按导出契约 `etrm.ticket.v1` 生成 ETRM 预填单：返回 `ticket_id`、`contract_id`、
+`channel`（`file`）、`file_name`、`media_type`、`content`（CSV 文本，`external_reference` 列为本系统交易编号）、
+`sha256`、`made_at_utc`、`made_by`、`again`，以及每笔交易的 `resent` 与 `tickets_made`。整体拒绝且不记录：
+`404 deal_not_found`（含 `deal_keys`）、`409 ticket_trade_not_eligible`（逐笔 `reason`：`not_a_phone_trade`、
+`cancelled`、`booked`）、未带 `again` 时的 `409 ticket_already_made`（逐笔列出生成时间、生成人与文件）。
+`POST /api/desk/deals/manual` 新增可选请求字段 `source`（默认 `hand`，或 `phone`）、`call_reference` 与 `keep_both`：
+电话交易须填写 ETRM 预订所需字段（`422 phone_trade_incomplete`，`detail.fields`）；新电话交易若与当日一笔有效交易的
+对手方、买卖方向、枢纽、交割期、数量（MWh）与价格（每 MWh）均相同，返回 `409 possible_duplicate_trade` 及
+`detail.trades`，带 `keep_both` 重新发送后保留两笔。返回新增 `call_reference` 与 `kept_beside`；`origin` 可为
+`phone`。仅有 `trade_time` 而无 `trade_date` 的手工录入现取该时间的日期（此前取当天）。交易行新增
+`call_reference`、`etrm_state`（`provisional`、`ticket_made` 或 `booked`）、`ticket_id`、`ticket_made_at_utc`、
+`ticket_made_by`、`ticket_file_name`、`tickets_made`，`counts.phone`；`GET /api/desk/deals/formats` 新增
+`ticket_contract`。接口统计：330 条路径 / 365 个操作（在 329 / 364 基础上 +1 / +1）。
+
 2026-12-04 新增（ADR 决策 44，交易在 ETRM 预订前为临时）：两条路径、三个操作。
 `GET /api/desk/deals/etrm-bookings?day=`（READ，`portfolio.read`，账簿范围）返回当日 ETRM 预订读取情况
 （`read`：文件名、读取时间、预订与已取消数量，未读取时为 `null`）及仅有的未结差异：`field_differs`

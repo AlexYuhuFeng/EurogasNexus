@@ -7,7 +7,7 @@
 | **Owner** | Backend & API Architecture |
 | **Last verified** | `1.0.0-beta` (2026-12-02) |
 
-Authoritative specifications for the Eurogas Nexus HTTP `/api` surface (327 public paths / 362 operations in `release`; 329 paths / 364 operations in `development` with interactive OpenAPI enabled at `/docs`, `/redoc`, and `/openapi.json`).
+Authoritative specifications for the Eurogas Nexus HTTP `/api` surface (328 public paths / 363 operations in `release`; 330 paths / 365 operations in `development` with interactive OpenAPI enabled at `/docs`, `/redoc`, and `/openapi.json`).
 
 ## Documents
 

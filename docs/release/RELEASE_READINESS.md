@@ -63,9 +63,12 @@ by a CLI flag.
 
 - Full local Python suite and Web tests/build: see `docs/product/SCHEDULED_AGENT_STATE.md`
   (updated after CR-15 validation).
-- OpenAPI public surface: **329 paths / 364 operations**
+- OpenAPI public surface: **330 paths / 365 operations**
 
-  (2026-12-04: ADR Decision 44, `GET` and `POST /api/desk/deals/etrm-bookings` and
+  (2026-12-04: ADR Decision 44 slice 2, `POST /api/desk/deals/etrm-ticket`: the pre-filled ETRM
+  ticket (`etrm.ticket.v1`) for provisional phone trades, recorded on each trade; WRITE with
+  `portfolio.write`, audited per trade, nothing written to the ETRM; 329 / 364 before.
+  2026-12-04: ADR Decision 44, `GET` and `POST /api/desk/deals/etrm-bookings` and
   `POST /api/desk/deals/etrm-bookings/take`: the ETRM's bookings read once and stored, the open
   differences, taking a booking; writes WRITE with `portfolio.write`, audited, nothing written to
   the ETRM; 327 / 361 before.
