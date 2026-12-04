@@ -254,26 +254,6 @@ ASSIGNMENT_CAPABILITIES: dict[FunctionalAssignment, frozenset[Capability]] = {
     ),
 }
 
-#: Where each job function lands and what it reads first (client workspace page id and
-#: task). Composition only: the landing page is re-authorised like every other page.
-ASSIGNMENT_HOME: dict[FunctionalAssignment, tuple[str, str]] = {
-    # Decision D1: a desk role lands on Desk -> Today unless the person chose otherwise. The
-    # small desk's trader lands on Desk -> Board, the one screen beside the trading screen
-    # (SMALL_DESK_PLAN step 4).
-    FunctionalAssignment.TRADER: ("market", "board"),
-    FunctionalAssignment.HQ_BUSINESS_ANALYST: ("market", "overview"),
-    FunctionalAssignment.QUANT_RESEARCHER: ("research", "spreads"),
-    FunctionalAssignment.RISK_MANAGER: ("contracts", "exposure"),
-    FunctionalAssignment.FINANCE_SETTLEMENT: ("contracts", "exposure"),
-    FunctionalAssignment.LEGAL_COMPLIANCE: ("review", "review"),
-    FunctionalAssignment.MANAGEMENT: ("contracts", "overview"),
-    FunctionalAssignment.REVIEWER_MANAGEMENT: ("review", "review"),
-    FunctionalAssignment.DATA_OPERATOR: ("sources", "sources"),
-    FunctionalAssignment.PLATFORM_ADMINISTRATOR: ("access", "access"),
-    FunctionalAssignment.ORIGINATOR: ("scenario", "scenario"),
-    FunctionalAssignment.OPERATIONS: ("contracts", "delivery"),
-}
-
 #: Home-office codes and their local time zone (display only today).
 OFFICE_TIME_ZONES: dict[str, str] = {
     "EU": "Europe/Amsterdam",
@@ -438,7 +418,7 @@ class ExperienceProfile:
     functional_assignments: tuple[FunctionalAssignment, ...]
     declared_job_functions: tuple[FunctionalAssignment, ...]
     unsatisfied_job_functions: tuple[FunctionalAssignment, ...]
-    home: tuple[str, str] | None
+    home: tuple[str, str | None] | None
     office: str | None
     office_time_zone: str | None
     available_work_modes: tuple[WorkMode, ...]
@@ -459,6 +439,7 @@ class ExperienceProfile:
             "functional_assignments": [item.value for item in self.functional_assignments],
             "declared_job_functions": [item.value for item in self.declared_job_functions],
             "unsatisfied_job_functions": [item.value for item in self.unsatisfied_job_functions],
+            # The page address of the effective start page (``data.workspace.start_place``).
             "home": ({"workspace": self.home[0], "task": self.home[1]} if self.home else None),
             "office": self.office,
             "office_time_zone": self.office_time_zone,
@@ -475,11 +456,17 @@ class ExperienceProfile:
         }
 
 
-def build_experience_profile(principal: AuthenticatedPrincipal) -> ExperienceProfile:
+def build_experience_profile(
+    principal: AuthenticatedPrincipal,
+    home: tuple[str, str | None] | None = None,
+) -> ExperienceProfile:
     """Compose the ExperienceProfile for one authenticated principal.
 
     Declared job functions win over capability-derived ones, but only those the
     principal's capabilities support; the rest are reported as unsatisfied.
+    ``home`` is the page address of the person's effective start page, which the caller
+    resolves from their workspace (``security/workspace.py``, the one landing table); this
+    module keeps no landing table of its own.
     """
 
     capabilities = capabilities_for_principal(principal)
@@ -502,7 +489,7 @@ def build_experience_profile(principal: AuthenticatedPrincipal) -> ExperiencePro
         functional_assignments=assignments,
         declared_job_functions=declared,
         unsatisfied_job_functions=unsatisfied,
-        home=ASSIGNMENT_HOME.get(assignments[0]) if declared and assignments else None,
+        home=home,
         office=office,
         office_time_zone=OFFICE_TIME_ZONES.get(office or ""),
         available_work_modes=modes,

@@ -4,6 +4,27 @@ Chinese companion: [API_CONTRACT_EVOLUTION_POLICY-CN.md](API_CONTRACT_EVOLUTION_
 
 ## Purpose
 
+Additive 2026-12-04 (each person's workspace, owner decision "a default start page per job, and
+each person can customise their workspace"): no new path. `PUT /api/me/preferences` accepts two
+personal keys: `start_place` (a page id) and `workspace_places` (an ordered, non-empty list of page
+ids); a page is a navigation task `<area>.<task>` (`opportunities.board`, `book.close`, ...) or an
+administration page (`access`, `sources`, `runtime`), from the catalogue in
+`security/workspace.py`. An unknown page, a page the caller's roles cannot open, or a start page
+that is not one of the workspace's pages is 422 `preference_invalid`; `null` clears either back to
+the job's default. `GET`/`PUT /api/me/preferences` gain `workspace` (what takes effect:
+`start_place`, `places`, `source` `personal|job|global`, `job_function`, `job_default`, `offered`,
+`grants_authority` false); `GET /api/me` gains the same `workspace`, and `experience.home` is now
+the page address of that start page (it was the declared job function's built-in page, and is
+still `{workspace, task}`). Order: the person's choice, else the job's default, else the Board (an
+identity without a commercial role: Data sources); a page the caller can no longer open drops out
+when read. Organisation settings gain `job_workspaces` (`{JOB_FUNCTION: {start_place, places} |
+null}`, administrators only, audited, merged per job; `null` puts the built-in row back; a job
+without a commercial role holds administration pages only; otherwise 422 `setting_invalid`), and
+`GET`/`PUT /api/settings/organisation` answer with read-only `job_workspace_defaults` (every job's
+default as it takes effect). The built-in table replaces `ASSIGNMENT_HOME`. Composition only:
+every page is authorised on its own. No migration (the preferences and organisation settings are
+JSON). Census unchanged.
+
 Additive 2026-11-26 (security review 2026-11): twelve paths, twelve operations. ADMIN:
 `GET /api/access/privileged-changes`, `POST .../{change_id}/approve|reject|withdraw`,
 `POST /api/access/users/{principal_id}/mfa/reset`, `GET /api/audit/verify`,

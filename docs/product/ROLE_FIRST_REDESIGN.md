@@ -281,8 +281,10 @@ Verdicts: **Keep**, **Slim** (what leaves the default view), **Merge**, **Move**
 
 1. **Authority stays where it is.** `modeTaskVisible` and the backend decide what a user may open. Nothing below adds or removes a permission.
 2. **A composition registry** (new, client side, `app/experience/roleComposition.ts`) maps the first declared job function to:
-   - the landing (mirrors `ASSIGNMENT_HOME` on the server);
-   - the ordered shortlist of at most four tasks;
+   - the landing and the ordered shortlist of at most four tasks (superseded 2026-12-04: the
+     server's job workspace table, `security/workspace.py`, is the one landing table; each person
+     chooses their own start page and workspace pages in Settings › My workspace, and the
+     administrator edits the job defaults in Settings › Organisation);
    - per page, each panel's default state: `open`, `folded` or `hidden`;
    - the Today row order;
    - the strip audience (section 5).

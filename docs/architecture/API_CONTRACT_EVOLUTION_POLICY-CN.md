@@ -1,5 +1,20 @@
 # API 契约演化策略
 
+2026-12-04 新增每位用户的工作区（所有者决定"每个岗位有默认起始页，每个人可自定义工作区"）：无新路径。
+`PUT /api/me/preferences` 接受两个个人键：`start_place`（页面 id）与 `workspace_places`（有序、非空的页面
+id 列表）；页面为导航任务 `<区域>.<任务>`（如 `opportunities.board`、`book.close`）或管理页面（`access`、
+`sources`、`runtime`），目录见 `security/workspace.py`。未知页面、调用方角色无法打开的页面，或起始页不在
+工作区页面之中，均为 422 `preference_invalid`；`null` 将其恢复为岗位默认值。`GET`/`PUT /api/me/preferences`
+新增 `workspace`（生效值：`start_place`、`places`、`source`（`personal|job|global`）、`job_function`、
+`job_default`、`offered`、`grants_authority` 为 false）；`GET /api/me` 新增同一 `workspace`，
+`experience.home` 现为该起始页的页面地址（此前为所声明岗位的内置页面，结构仍为 `{workspace, task}`）。
+优先顺序：本人选择，其次岗位默认值，再次看板（无商业角色的身份为数据源）；调用方已无法打开的页面在读取时
+移除。组织设置新增 `job_workspaces`（`{岗位: {start_place, places} | null}`，仅管理员可写，有审计，按岗位
+合并；`null` 恢复内置值；无商业角色的岗位仅可包含管理页面；否则为 422 `setting_invalid`），
+`GET`/`PUT /api/settings/organisation` 返回只读的 `job_workspace_defaults`（各岗位生效的默认值）。内置表
+取代 `ASSIGNMENT_HOME`。仅用于界面组合：每个页面仍单独授权。无需迁移（偏好与组织设置均为 JSON）。
+接口统计不变。
+
 2026-11-26 新增计划输入读取：一条路径、一个操作，为 READ：`GET /api/optimization/planning-inputs`。创新分支接口统计：
 316 条路径 / 352 个操作（在 315 / 351 基础上 +1 / +1）。
 
