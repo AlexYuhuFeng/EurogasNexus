@@ -8673,6 +8673,7 @@
   "opp.regas.not_valued": "未估值",
   "opp.regas.line_owner": "{{owner}}，{{terminal}}",
   "opp.regas.line_room": "目标利润下价格 {{target}}，对比价位 {{level}}；盈亏平衡价未持有；{{owner}}",
+  "opp.regas.line_room_break_even": "目标利润下价格 {{target}}，对比价位 {{level}}；盈亏平衡价位 {{break_even}}；{{owner}}",
   "opp.regas.line_not_viable": "在 {{level}} 不可行；目标利润下价格 {{target}}。保留在列表中以防价格变动。",
   "opp.regas.line_no_level": "尚未输入拍卖价位；{{owner}}",
   "opp.regas.line_missing": "缺少输入：打开案例进行估值",

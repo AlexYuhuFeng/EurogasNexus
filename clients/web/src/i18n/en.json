@@ -8673,6 +8673,7 @@
   "opp.regas.not_valued": "not valued",
   "opp.regas.line_owner": "{{owner}} · {{terminal}}",
   "opp.regas.line_room": "Price at target margin {{target}} against the level {{level}}; break-even not held; {{owner}}",
+  "opp.regas.line_room_break_even": "Price at target margin {{target}} against the level {{level}}; break-even slot price {{break_even}}; {{owner}}",
   "opp.regas.line_not_viable": "Not viable at {{level}}; price at target margin {{target}}. Kept on the list in case prices move.",
   "opp.regas.line_no_level": "No auction level entered yet; {{owner}}",
   "opp.regas.line_missing": "Inputs missing: open the case to value it",

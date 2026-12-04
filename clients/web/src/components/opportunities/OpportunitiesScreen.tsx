@@ -1085,7 +1085,9 @@ function RegasRow({ item, nowMs, t, words, onOpen }: { item: RegasCaseDTO; nowMs
       worth = <Worth label={t("opp.worth.room")} figure={signedText(room.room, decimals)} unit={room.unit} marks={sim} />;
       line = room.kind === "not_viable"
         ? t("opp.regas.line_not_viable", { level: plainText(room.level, decimals), target: plainText(room.targetPrice, decimals) })
-        : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
+        : room.breakEven !== null
+          ? t("opp.regas.line_room_break_even", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), break_even: plainText(room.breakEven, decimals), owner: item.counterparty_name })
+          : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
       if (room.kind === "not_viable" && stage === "running") status = t("opp.regas.status.not_viable");
     } else if (room.kind === "no_level") {
       worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={sim} />;

@@ -60,7 +60,16 @@ test("one ranked list: open items by the time left, then the rest; closed cases 
 
 test("a case's room is in neutral words; the API's maximum bid is the price at target margin", () => {
   const base = { computed: true, missing: [], missing_labels: [], simulated: false, illustration: null, hand_entered: [], defaults: [], grade: "A", currency: "EUR", quotation: "per_mwh", as_of_utc: at(0), max_bid_quoted: "1.250" } as const;
-  assert.deepEqual(regasRoom({ ...base, state: "room", level: "1.000", headroom: "0.250" } as never), { kind: "room", targetPrice: "1.250", level: "1.000", room: "0.250", unit: "EUR/MWh" });
+  assert.deepEqual(regasRoom({ ...base, state: "room", level: "1.000", headroom: "0.250" } as never), { kind: "room", targetPrice: "1.250", breakEven: null, level: "1.000", room: "0.250", unit: "EUR/MWh" });
+  // Audit EN-16: the break-even slot price travels with the row when the answer holds it.
+  const held = regasRoom({ ...base, state: "room", level: "0.400", headroom: "2.966", max_bid_quoted: "3.366", break_even_slot_quoted: "3.613" } as never);
+  assert.equal(held?.breakEven, "3.613");
+  for (const dict of [en, zh]) {
+    assert.match(dict["opp.regas.line_room_break_even"], /\{\{break_even\}\}/);
+    assert.doesNotMatch(dict["opp.regas.line_room_break_even"], /maximum bid|bid at most|not held|未持有/);
+  }
+  const screen = readFileSync(new URL("../src/components/opportunities/OpportunitiesScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /room\.breakEven !== null\s*\?\s*t\("opp\.regas\.line_room_break_even"/);
   assert.equal(regasRoom({ ...base, state: "stop", level: "1.300", headroom: "-0.050" } as never)?.kind, "not_viable");
   assert.equal(regasRoom({ ...base, state: "at_limit", level: "1.250", headroom: "0" } as never)?.kind, "at_target");
   assert.equal(regasRoom({ ...base, state: "no_level", level: null, headroom: null } as never)?.kind, "no_level");
