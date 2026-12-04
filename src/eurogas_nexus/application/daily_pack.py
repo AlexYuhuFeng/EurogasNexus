@@ -186,6 +186,13 @@ _TEXT: dict[str, tuple[str, str]] = {
     "problem.held_elsewhere": ("trade id already captured in another book",
                                "该成交编号已在其他账簿中捕获"),
     "problem.book_not_in_scope": ("book not in your scope", "账簿不在您的权限范围内"),
+    "problem.columns_missing": ("the file lacks a column the layout needs",
+                                "文件缺少版式所需的列"),
+    "problem.column_count": ("more cells than the header has columns",
+                             "单元格数多于表头列数"),
+    "problem.file_empty": ("the file has no header row", "文件没有表头行"),
+    "problem.file_unreadable": ("not a delimited file", "不是分隔符文件"),
+    "problem.file_too_large": ("the file has more rows than are read", "文件行数超过读取上限"),
 }
 
 

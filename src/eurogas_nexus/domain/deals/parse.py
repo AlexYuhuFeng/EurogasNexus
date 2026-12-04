@@ -172,7 +172,8 @@ def parse_deal_file(
         expected = "; ".join(f"{name}: {' / '.join(fmt.columns.get(name, ()))}" for name in missing)
         result.problems.append(
             RowProblem(0, "columns_missing",
-                       f"the file has no column for {', '.join(missing)} (expected {expected})")
+                       f"the file has no column for {', '.join(missing)} (expected {expected})",
+                       value=", ".join(missing))
         )
         return result
     hook = HOOKS.get(fmt.adapter)
@@ -182,7 +183,7 @@ def parse_deal_file(
         if len(raw) > len(headers) and any(cell.strip() for cell in raw[len(headers):]):
             result.problems.append(RowProblem(
                 line, "column_count", f"{len(raw)} cells for {len(headers)} columns",
-                raw=text_row))
+                value=f"{len(raw)} / {len(headers)}", raw=text_row))
             continue
         cells = {name: (raw[i] if i < len(raw) else "") for i, name in enumerate(headers)}
         row = Row(line=line, cells=cells, headers=headers, overrides={}, fmt=fmt)
