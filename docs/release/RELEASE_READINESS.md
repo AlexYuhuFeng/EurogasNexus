@@ -63,9 +63,13 @@ by a CLI flag.
 
 - Full local Python suite and Web tests/build: see `docs/product/SCHEDULED_AGENT_STATE.md`
   (updated after CR-15 validation).
-- OpenAPI public surface: **327 paths / 361 operations**
+- OpenAPI public surface: **329 paths / 364 operations**
 
-  (2026-12-03: `POST /api/desk/gas-day/status/batch`, Operations' reviewed batch record of
+  (2026-12-04: ADR Decision 44, `GET` and `POST /api/desk/deals/etrm-bookings` and
+  `POST /api/desk/deals/etrm-bookings/take`: the ETRM's bookings read once and stored, the open
+  differences, taking a booking; writes WRITE with `portfolio.write`, audited, nothing written to
+  the ETRM; 327 / 361 before.
+  2026-12-03: `POST /api/desk/gas-day/status/batch`, Operations' reviewed batch record of
   sent and confirmed statuses, the same permission and audit as the single record;
   2026-12-03: the regas contract layer, `GET /api/desk/regas-auctions/{case_id}/owner-statement`
   and `GET /api/desk/regas-auctions/{case_id}/optimiser-input`, READ with book scope; nothing is

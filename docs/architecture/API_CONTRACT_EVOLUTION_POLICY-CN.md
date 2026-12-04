@@ -1,5 +1,24 @@
 # API 契约演化策略
 
+2026-12-04 新增（ADR 决策 44，交易在 ETRM 预订前为临时）：两条路径、三个操作。
+`GET /api/desk/deals/etrm-bookings?day=`（READ，`portfolio.read`，账簿范围）返回当日 ETRM 预订读取情况
+（`read`：文件名、读取时间、预订与已取消数量，未读取时为 `null`）及仅有的未结差异：`field_differs`
+（已匹配但状态、账簿、买卖方向、枢纽、交割期、MWh 数量或每 MWh 价格不同；`fields` 逐项列出本方与 ETRM 的值）、
+`not_booked`（ETRM 未预订的有效交易）与 `etrm_only`（此处无对应交易的有效预订），并含 `counts`、`trades`、
+`booked`、`provisional` 与当日 `status`。`POST /api/desk/deals/etrm-bookings?file_name=`（WRITE，
+`portfolio.write`，有审计）按导入契约 `etrm.bookings.v1` 读取 ETRM 导出并逐条保存预订（调用方无权的账簿中的行
+逐行拒绝，其余保存），并重新匹配所涉交易日的交易。`POST /api/desk/deals/etrm-bookings/take`（WRITE，
+`portfolio.write`，有审计）对一项未结差异采用 ETRM 预订（`day`、`difference_id`）：交易按 ETRM 的值生成新版本，
+或将无对应交易的预订作为已预订交易加入；差异已不存在时为 `404 difference_not_open`，ETRM 未预订的交易为
+`409 nothing_to_take`。匹配为一一对应：ETRM 外部参考字段中的 Nexus 交易编号，否则为交易场所的成交编号；
+不按条款匹配。`POST /api/desk/deals/close` 现读取已保存的预订：`etrm_file_name`、`etrm_csv` 与
+`acknowledgements` 非空时拒绝（`422 close_takes_no_etrm_file`，`detail.fields` 列出字段）；仍有未结差异时须填写
+`note`（`409 close_note_required`）。`POST /api/desk/deals/eod-check` 已弃用（OpenAPI `deprecated`，
+信封警告 `DEPRECATED:`，计划于 2027-03-31 移除），仍可使用。新增字段：交易行的 `booking_state`
+（`provisional` 或 `booked`）、`etrm_booking_id`、`booked_at_utc`，`source.kind` 新值 `etrm`，
+`counts.provisional`、`status.provisional`，日结结果的 `provisional`。接口统计：329 条路径 / 364 个操作
+（在 327 / 361 基础上 +2 / +3）。
+
 2026-11-26 新增计划输入读取：一条路径、一个操作，为 READ：`GET /api/optimization/planning-inputs`。创新分支接口统计：
 316 条路径 / 352 个操作（在 315 / 351 基础上 +1 / +1）。
 
