@@ -18,7 +18,7 @@ The trading calendar (:func:`load_trading_calendar`) says which weekdays an exch
 from a hand-maintained file with its source.
 
 捕获交易在头寸中的计法：实物或金融（规则文件、可手工指定）、精确小数、
-交易台单位（NBP 撇姆/日，欧陆 MW）。
+交易台单位（NBP 色姆/日，欧陆 MW）。
 """
 
 from __future__ import annotations

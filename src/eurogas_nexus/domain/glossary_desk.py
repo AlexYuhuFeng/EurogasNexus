@@ -159,7 +159,7 @@ def desk_glossary_terms() -> list[GlossaryTerm]:
             "The price difference between two hubs for the same delivery period, e.g. NBP minus "
             "TTF in EUR/MWh after converting pence per therm. It must exceed the cost of moving "
             "gas between them for a physical arbitrage to pay.",
-            "同一交付期两个枢纽之间的价差，如 NBP 减 TTF（便士/撒姆换算为欧元/MWh 后）。只有超过"
+            "同一交付期两个枢纽之间的价差，如 NBP 减 TTF（便士/色姆换算为欧元/MWh 后）。只有超过"
             "两地之间的输气成本，实物套利才有利可图。",
             related=("Route cost", "Interconnector"),
             where=("Research → Spreads",),
@@ -179,12 +179,12 @@ def desk_glossary_terms() -> list[GlossaryTerm]:
             "Pence per therm",
             "price",
             "The NBP price unit. 1 therm = 0.0293071 MWh, so 100 p/th = 34.12 GBP/MWh.",
-            "NBP 的报价单位。1 撒姆 = 0.0293071 MWh，因此 100 便士/撒姆 = 34.12 英镑/MWh。",
+            "NBP 的报价单位。1 色姆 = 0.0293071 MWh，因此 100 便士/色姆 = 34.12 英镑/MWh。",
             aliases=("p/th",),
             unit="GBp/th",
             formula="GBP/MWh = (p/th ÷ 100) ÷ 0.0293071",
             example_en="85.50 p/th = 29.17 GBP/MWh",
-            example_zh="85.50 便士/撒姆 = 29.17 英镑/MWh",
+            example_zh="85.50 便士/色姆 = 29.17 英镑/MWh",
             where=("Market → Curves → converter",),
         ),
         _t(

@@ -27,6 +27,7 @@ const INPUT_RECOGNISERS: Record<string, string[]> = {
   "app/model/instrumentPicker.ts": ["亨利港", "亨利中心"],
   "app/answer/gasDay.ts": ["气日"],
   "app/answer/intent.ts": ["授信", "气化"],
+  "app/answer/units.ts": ["撒姆"],
 };
 
 const CJK = /[\u4e00-\u9fff]/;
@@ -57,6 +58,9 @@ test("the glossary's patterns are valid and catch what they name", () => {
   assert.deepEqual(avoided("盈亏平衡价位"), []);
   assert.equal(avoided("气日 {{day}}").length, 1);
   assert.deepEqual(avoided("燃气日 {{day}}"), []);
+  assert.equal(avoided("NBP 为便士/撒姆").length, 1);
+  assert.equal(avoided("NBP 撇姆/日").length, 1);
+  assert.deepEqual(avoided("NBP 为便士/色姆与色姆/日"), []);
 });
 
 test("every zh locale value uses the desk's terms", () => {

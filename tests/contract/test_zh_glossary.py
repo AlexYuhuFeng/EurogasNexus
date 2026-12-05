@@ -32,6 +32,8 @@ INPUT_RECOGNISERS: dict[tuple[str, str], str] = {
     ("src/eurogas_nexus/domain/research/strategy_text.py", "亨利港"): "HUB_WORDS: names a desk "
     "may write for Henry Hub",
     ("src/eurogas_nexus/domain/research/strategy_text.py", "亨利中心"): "HUB_WORDS, as above",
+    ("src/eurogas_nexus/application/grounding.py", "撒姆"): "Chinese unit spellings read as "
+    "their codes (便士/撒姆 -> p/th)",
 }
 
 
@@ -81,6 +83,7 @@ def test_the_glossary_patterns_compile_and_catch_what_they_name() -> None:
     assert hits("气日 1") and not hits("燃气日 1")
     assert hits("LNG 气化外输") and not hits("LNG 再气化外输")
     assert hits("未实现盈亏") and not hits("盈亏平衡价")
+    assert hits("NBP 撇姆/日") and hits("便士/撒姆") and not hits("便士/色姆")
 
 
 def test_every_server_chinese_string_uses_the_desks_terms() -> None:
