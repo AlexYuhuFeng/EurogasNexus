@@ -56,3 +56,34 @@ def test_chain_up_down_and_model_match():
         assert inspect(connection).get_table_names() == ["captured_deals"]
         names = {c["name"] for c in inspect(connection).get_columns("captured_deals")}
         assert not names & added
+
+
+def test_the_downgrade_refuses_while_a_trade_is_booked():
+    from eurogas_nexus.db.models import CapturedDealRecord
+
+    module = _load()
+    deals = CapturedDealRecord.__table__
+    engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
+    with engine.begin() as connection:
+        before = deals.to_metadata(type(deals.metadata)())
+        for name in ("booking_state", "etrm_booking_id", "booked_at_utc"):
+            before._columns.remove(before.c[name])  # noqa: SLF001
+        before.create(connection)
+        module.op = Operations(MigrationContext.configure(connection=connection))
+        module.upgrade()
+        connection.exec_driver_sql(
+            "INSERT INTO captured_deals (version_id, deal_key, version, status, venue, "
+            "venue_trade_id, leg_id, trade_date, trader, counterparty, cleared, hub, product, "
+            "delivery_start, delivery_end, side, volume, volume_unit, total_mwh, price, "
+            "price_currency, price_unit, physical, instrument, origin, entered_by, "
+            "recorded_at_utc, content_digest, booking_state, etrm_booking_id) VALUES ('v1', "
+            "'ICE:1', 1, 'live', 'ICE', '1', '', '2026-11-26', 't', '', 1, 'TTF', 'Dec-26', "
+            "'2026-12-01', '2026-12-31', 'buy', 5, 'MW', 3720, 31.25, 'EUR', 'EUR/MWh', 0, "
+            "'future', 'file', 't', '2026-11-26 09:00:00', 'x', 'booked', 'E-1')")
+        try:
+            module.downgrade()
+        except RuntimeError as refused:
+            assert "restore a verified backup" in str(refused)
+        else:
+            raise AssertionError("the downgrade dropped a booked trade's state")
+        assert "etrm_bookings" in inspect(connection).get_table_names()
