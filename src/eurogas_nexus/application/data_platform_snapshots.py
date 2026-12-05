@@ -50,7 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only, keeps the API import DB-fre
 
 #: Time basis recorded on every snapshot created today. Market and physical
 #: products are gas-day based; the descriptor states it explicitly so a reader
-#: never has to guess (``docs/architecture/UI_CONTENT_STANDARDS.md`` time basis).
+#: never has to guess (``docs/clients/UI_CONTENT_STANDARDS.md`` time basis).
 DEFAULT_TIME_BASIS = "gas_day"
 
 _UNAVAILABLE_REASON_NO_DB = "RUNTIME_DATABASE_NOT_CONFIGURED"
