@@ -276,7 +276,11 @@ def test_cost_pass_back_and_balance_reconcile_to_the_records(desk, monkeypatch) 
     balance = client.get(f"{BASE}/{CONTRACT}/balance", headers=reader).json()["data"]
     tomorrow = balance["days"][1]
     assert tomorrow["beach_intake"]["unit"] == "th/d"
-    assert tomorrow["beach_intake"]["mwh"] == pytest.approx(14067.4, abs=0.1)
+    # The gas day's line is the one quantity the desk expects to flow: with no re-nomination by
+    # the desk, the daily contract quantity, 500,000 th/d = 14,653.6 MWh. The seller's
+    # nomination (480,000 th/d) is compared with it on the checklist, not put in the balance.
+    assert tomorrow["beach_intake"]["mwh"] == pytest.approx(14653.6, abs=0.1)
+    assert [line["basis"] for line in tomorrow["lines"]] == ["contract_quantity"]
     assert tomorrow["state"] == "long"
 
 
