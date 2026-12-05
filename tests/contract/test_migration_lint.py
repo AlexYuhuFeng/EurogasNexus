@@ -5,11 +5,18 @@
 2. Every migration defines ``downgrade()``. A downgrade that does nothing is declared
    ``no-op``; one that cannot undo is declared ``irreversible`` and raises.
 3. A migration that drops a table or column in ``upgrade()`` destroys records: it is declared
-   ``irreversible`` or ``conditional`` and its downgrade raises.
+   ``irreversible`` or ``conditional`` and its downgrade raises. Destructive means ``drop_table``
+   or ``drop_column``, or an ``execute(...)`` whose SQL holds DROP TABLE, DROP COLUMN, TRUNCATE
+   or DELETE FROM.
 4. From ``GUARD_FROM_REVISION`` on, a downgrade that drops a table or column refuses while it
    holds rows (it raises, as the 0101/0102 guards do): user records are decision evidence and
    a downgrade must not delete them silently. Older migrations are not rewritten; their
    unguarded downgrades are counted below.
+
+A guard is a ``raise`` statement in the function itself that can run: one inside a nested
+function, or in a branch that a constant condition makes dead (``if False:``, ``if 0:``, the
+``else`` of ``if True:``, ``while False:``), does not count. A helper that only returns a reason
+(``_refusal``) is not a guard until the function raises with it.
 
 Reversibility declarations themselves are checked by ``test_migration_reversibility.py``.
 """
@@ -29,13 +36,19 @@ GUARD_FROM_REVISION = "0101_regas_auction_cases"
 #: Older downgrades that drop tables or columns without a guard (they predate the rule).
 UNGUARDED_BEFORE_THE_RULE = 82
 
-#: Upgrades that drop a table although declared reversible. revision -> reason.
+#: Upgrades that destroy rows although declared reversible. revision -> reason.
 UPGRADE_DROP_EXCEPTIONS: dict[str, str] = {
     "0016_drop_business_ontology_terms": "the dropped table held seeded reference terms, not "
     "user records; the downgrade recreates it empty",
+    "0091_hub_one_identity": "DELETE FROM removes only simulated (demo) rows under the retired "
+    "GTF name, which the demo writes again on its next roll-forward; user rows are moved to the "
+    "registry code, not deleted",
 }
 
 DROP = re.compile(r"\b(?:op|batch_op|batch)\.(drop_table|drop_column)\(")
+DESTRUCTIVE_SQL = re.compile(
+    r"(?i)\bdrop\s+table\b|\bdrop\s+column\b|\btruncate\b|\bdelete\s+from\b"
+)
 
 
 def _module(path: Path) -> tuple[str, ast.Module, dict[str, object]]:
@@ -63,12 +76,63 @@ def _function(tree: ast.Module, name: str) -> ast.FunctionDef | None:
     )
 
 
-def _guarded(source: str, function: ast.FunctionDef) -> bool:
-    """The function raises itself or calls a module helper that raises (``_refusal``)."""
+def _destroys(source: str, function: ast.FunctionDef) -> bool:
+    """The function drops a table or column, or executes SQL that deletes records."""
 
-    if any(isinstance(node, ast.Raise) for node in ast.walk(function)):
+    if DROP.search(ast.get_source_segment(source, function) or ""):
         return True
-    return "_refusal(" in (ast.get_source_segment(source, function) or "")
+    for node in ast.walk(function):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "execute"
+        ):
+            for inner in ast.walk(node):
+                if (
+                    isinstance(inner, ast.Constant)
+                    and isinstance(inner.value, str)
+                    and DESTRUCTIVE_SQL.search(inner.value)
+                ):
+                    return True
+    return False
+
+
+def _constant_truth(test: ast.expr) -> bool | None:
+    return bool(test.value) if isinstance(test, ast.Constant) else None
+
+
+def _live_statements(body: list[ast.stmt]) -> list[ast.stmt]:
+    """Statements that can run: dead constant branches and nested definitions are left out."""
+
+    live: list[ast.stmt] = []
+    for node in body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda):
+            continue
+        live.append(node)
+        if isinstance(node, ast.If | ast.While):
+            truth = _constant_truth(node.test)
+            if truth is not False:
+                live.extend(_live_statements(node.body))
+            if truth is not True:
+                live.extend(_live_statements(node.orelse))
+        elif isinstance(node, ast.For | ast.AsyncFor | ast.With | ast.AsyncWith):
+            live.extend(_live_statements(node.body))
+            live.extend(_live_statements(getattr(node, "orelse", [])))
+        elif isinstance(node, ast.Try):
+            for block in (node.body, node.orelse, node.finalbody):
+                live.extend(_live_statements(block))
+            for handler in node.handlers:
+                live.extend(_live_statements(handler.body))
+        elif isinstance(node, ast.Match):
+            for case in node.cases:
+                live.extend(_live_statements(case.body))
+    return live
+
+
+def _guarded(source: str, function: ast.FunctionDef) -> bool:
+    """The function itself has a ``raise`` that can run."""
+
+    return any(isinstance(node, ast.Raise) for node in _live_statements(function.body))
 
 
 def test_the_revisions_form_one_chain_with_a_single_head() -> None:
@@ -115,20 +179,24 @@ def test_every_migration_has_a_downgrade_or_an_explicit_refusal() -> None:
 
 def test_an_upgrade_that_drops_records_is_declared_and_refuses_to_go_back() -> None:
     problems: list[str] = []
+    excepted: set[str] = set()
     for path in MIGRATIONS:
         source, tree, values = _module(path)
         upgrade = _function(tree, "upgrade")
         downgrade = _function(tree, "downgrade")
         assert upgrade is not None and downgrade is not None, path.name
-        if not DROP.search(ast.get_source_segment(source, upgrade) or ""):
+        if not _destroys(source, upgrade):
             continue
         if path.stem in UPGRADE_DROP_EXCEPTIONS:
+            excepted.add(path.stem)
             continue
         if values.get("reversibility") not in {"irreversible", "conditional"}:
             problems.append(f"{path.name}: drops in upgrade() but is declared reversible")
         if not _guarded(source, downgrade):
             problems.append(f"{path.name}: drops in upgrade() but downgrade() does not refuse")
     assert not problems, problems
+    stale = sorted(set(UPGRADE_DROP_EXCEPTIONS) - excepted)
+    assert not stale, f"UPGRADE_DROP_EXCEPTIONS entries no longer destroy anything: {stale}"
 
 
 def test_a_downgrade_that_drops_user_records_refuses_while_rows_are_held() -> None:
@@ -138,7 +206,7 @@ def test_a_downgrade_that_drops_user_records_refuses_while_rows_are_held() -> No
         source, tree, _values = _module(path)
         downgrade = _function(tree, "downgrade")
         assert downgrade is not None, path.name
-        if not DROP.search(ast.get_source_segment(source, downgrade) or ""):
+        if not _destroys(source, downgrade):
             continue
         if _guarded(source, downgrade):
             continue
