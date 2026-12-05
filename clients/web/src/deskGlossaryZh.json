@@ -13,6 +13,7 @@
     { "en": "credit line", "zh": "信用额度", "avoid": ["授信"] },
     { "en": "entry / exit capacity", "zh": "入口容量 / 出口容量", "avoid": ["入口能力", "出口能力", "进出容量"] },
     { "en": "storage injection / withdrawal", "zh": "注气 / 采气", "avoid": ["储气注入", "储气采出"] },
+    { "en": "therm (th), pence per therm (p/th)", "zh": "色姆, 便士/色姆", "avoid": ["撇姆", "撒姆"], "why": "Chinese market reports print NBP prices as 便士/色姆; one spelling throughout." },
     { "en": "desk (trading desk)", "zh": "交易台", "avoid": ["桌面标准"], "why": "桌面 is a computer desktop; the trading desk is 交易台." }
   ],
   "not_checkable": {

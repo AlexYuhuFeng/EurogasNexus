@@ -1,4 +1,12 @@
-"""Tests cannot reach the network, and the API starts and answers health offline with OIDC on."""
+"""Tests cannot reach the network, and the API starts and answers health offline with OIDC on.
+
+The guard (tests/conftest.py) patches Python's socket module in the test process: connect and
+connect_ex beyond the loopback interface, and getaddrinfo and gethostbyname for any host name
+other than localhost or the empty host (an address literal needs no DNS and is left to connect).
+What it does not cover: clients written in C that open their own sockets or resolve names
+themselves (a libpq or libcurl binding, for example), code that calls the raw ``_socket`` module
+directly, and subprocesses a test starts, which get a fresh interpreter without the patch.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +17,7 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import NetworkBlockedError
+from tests.conftest import NameResolutionBlockedError, NetworkBlockedError
 
 
 def test_a_connection_beyond_loopback_is_refused() -> None:
@@ -23,6 +31,22 @@ def test_a_connection_beyond_loopback_is_refused() -> None:
         sock.close()
     with pytest.raises(NetworkBlockedError):
         socket.create_connection(("192.0.2.10", 443), timeout=1)
+
+
+def test_a_name_beyond_localhost_is_not_resolved() -> None:
+    for name in ("example.com", "api.deepseek.com", "db.internal"):
+        with pytest.raises(NameResolutionBlockedError):
+            socket.getaddrinfo(name, 443)
+        with pytest.raises(socket.gaierror):  # what code written for an offline machine catches
+            socket.gethostbyname(name)
+    with pytest.raises(NameResolutionBlockedError):
+        socket.create_connection(("example.com", 443), timeout=1)
+
+
+def test_local_names_still_resolve() -> None:
+    for host in ("localhost", "127.0.0.1", None):
+        assert socket.getaddrinfo(host, 80, type=socket.SOCK_STREAM)
+    assert socket.gethostbyname("localhost").startswith("127.")
 
 
 def test_loopback_stays_reachable() -> None:

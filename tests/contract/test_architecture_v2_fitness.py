@@ -40,6 +40,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -803,19 +804,24 @@ FORBIDDEN_LAYER_IMPORTS: dict[str, frozenset[str]] = {
     "reference_data": frozenset({"api", "application", "cli", "mcp", "llm", "optimization"}),
 }
 
-# Edges that break a rule above today. Frozen: a new one fails, and an entry that no longer
-# occurs must be removed. Each is a lazy import inside one function.
-KNOWN_LAYER_VIOLATIONS = frozenset(
-    {
-        "domain/route_cost/market_area_graph.py -> ingestion",
-        "security/rate_limit.py -> application",
-        "core/config.py -> llm",
-        "core/preflight.py -> security",
-        "llm/deepseek.py -> application",
-        "ingestion/connectors/socgen.py -> application",
-        "ingestion/entsog_tariffs.py -> application",
-    }
-)
+# Imports that break a rule above today: (file, imported module) -> number of import statements.
+# Frozen: a new edge, or one more import of a known module from the same file, fails; so does an
+# entry that occurs fewer times than recorded (fixed: lower or remove it). Each is a lazy import
+# inside a function.
+KNOWN_LAYER_VIOLATIONS: dict[tuple[str, str], int] = {
+    ("core/config.py", "eurogas_nexus.llm.provider"): 1,
+    ("core/preflight.py", "eurogas_nexus.security.deployment_token"): 1,
+    ("core/preflight.py", "eurogas_nexus.security.dual_control_policy"): 1,
+    ("core/preflight.py", "eurogas_nexus.security.gateway_auth"): 1,
+    ("core/preflight.py", "eurogas_nexus.security.local_accounts_policy"): 1,
+    ("core/preflight.py", "eurogas_nexus.security.portfolio_scope"): 1,
+    ("domain/route_cost/market_area_graph.py", "eurogas_nexus.ingestion.public_sources"): 1,
+    ("ingestion/connectors/socgen.py", "eurogas_nexus.application.import_contracts"): 3,
+    ("ingestion/entsog_tariffs.py", "eurogas_nexus.application.tariff_book"): 1,
+    ("ingestion/entsog_tariffs.py", "eurogas_nexus.application.tso_tariff_entries"): 1,
+    ("llm/deepseek.py", "eurogas_nexus.application.ai_controls"): 1,
+    ("security/rate_limit.py", "eurogas_nexus.application"): 1,
+}
 
 # Third-party modules a layer must not import: the domain does no I/O, the solvers and the
 # core serve no HTTP.
@@ -838,6 +844,37 @@ API_LAYER_IMPORT_EXCEPTIONS = frozenset(
         "application/agents/research_handlers.py",
     }
 )
+
+
+def _import_statements(path: Path) -> list[str]:
+    """Every ``eurogas_nexus`` module one source file imports, once per import statement.
+
+    Relative imports are resolved as in ``_imported_module_names``; a module imported in two
+    places (say at the top and again inside a function) is listed twice.
+    """
+
+    package_parts = path.relative_to(SRC).parts[:-1]
+    found: list[str] = []
+    for node in ast.walk(_python_tree(path)):
+        if isinstance(node, ast.Import):
+            found.extend(
+                alias.name
+                for alias in node.names
+                if alias.name == "eurogas_nexus" or alias.name.startswith("eurogas_nexus.")
+            )
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                depth = node.level - 1
+                base = package_parts[: len(package_parts) - depth] if depth else package_parts
+                module = ".".join(("eurogas_nexus", *base, *(node.module or "").split(".")))
+                module = module.rstrip(".")
+            else:
+                module = node.module or ""
+            if module == "eurogas_nexus":
+                found.extend(f"eurogas_nexus.{alias.name}" for alias in node.names)
+            elif module.startswith("eurogas_nexus."):
+                found.append(module)
+    return found
 
 
 def _imported_module_names(path: Path) -> set[str]:
@@ -885,31 +922,32 @@ def _package_of(path: Path) -> str | None:
 def test_backend_packages_respect_forbidden_import_directions() -> None:
     """FF7: the layers that respect the target direction never import upwards."""
 
-    offenders: list[str] = []
-    known_seen: set[str] = set()
+    found: Counter[tuple[str, str]] = Counter()
     for owner, forbidden in FORBIDDEN_LAYER_IMPORTS.items():
         package_dir = SRC / owner
         assert package_dir.is_dir(), f"package missing: {owner}"
         for path in sorted(package_dir.rglob("*.py")):
-            for module in sorted(_imported_module_names(path)):
+            for module in _import_statements(path):
                 target = module.split(".")[1] if len(module.split(".")) > 1 else ""
                 if target in forbidden:
-                    edge = f"{path.relative_to(SRC).as_posix()} -> {target}"
-                    if edge in KNOWN_LAYER_VIOLATIONS:
-                        known_seen.add(edge)
-                        continue
-                    location = path.relative_to(ROOT).as_posix()
-                    offenders.append(
-                        f"{location} -> {module} ({owner} must not import {target})"
-                    )
+                    found[(path.relative_to(SRC).as_posix(), module)] += 1
 
+    offenders = sorted(
+        f"{file} -> {module}: {count} import(s), {KNOWN_LAYER_VIOLATIONS.get((file, module), 0)} "
+        "recorded"
+        for (file, module), count in found.items()
+        if count > KNOWN_LAYER_VIOLATIONS.get((file, module), 0)
+    )
     assert offenders == [], (
         "A layer imports a layer above it (FORBIDDEN_LAYER_IMPORTS): move the code down or pass "
-        "the dependency in."
+        f"the dependency in. {offenders}"
     )
-    assert known_seen == KNOWN_LAYER_VIOLATIONS, (
-        f"fixed, remove from KNOWN_LAYER_VIOLATIONS: {sorted(KNOWN_LAYER_VIOLATIONS - known_seen)}"
+    fewer = sorted(
+        f"{file} -> {module}: recorded {recorded}, found {found.get((file, module), 0)}"
+        for (file, module), recorded in KNOWN_LAYER_VIOLATIONS.items()
+        if found.get((file, module), 0) < recorded
     )
+    assert fewer == [], f"fixed: lower or remove these KNOWN_LAYER_VIOLATIONS entries: {fewer}"
 
 
 def test_layers_do_not_import_forbidden_third_party_modules() -> None:

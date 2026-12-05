@@ -25,8 +25,10 @@ BANNED_EN = re.compile(
     r"|\brecommended\s+(?:bids?|trades?|hedges?)\b",
     re.IGNORECASE,
 )
+#: 交易台 is the desk: 建议交易台… ("the desk should…") is not a recommended trade.
 BANNED_ZH = re.compile(
-    "最高出价|出价上限|出价不超过|最多出价|建议出价|推荐出价|建议交易|推荐交易|建议对冲|推荐对冲|建议套保|推荐套保"
+    "最高出价|出价上限|出价不超过|最多出价|建议出价|推荐出价|建议交易(?!台)|推荐交易(?!台)"
+    "|建议对冲|推荐对冲|建议套保|推荐套保"
 )
 
 #: Keys that say what a ``net_mwh`` nets, or where it applies.
@@ -66,6 +68,10 @@ def test_the_banned_phrases_are_recognised() -> None:
     assert violations("DES 最高出价") == ["最高出价"]
     assert violations("Price at target margin") == []
     assert violations("max_bid_quoted") == []
+    assert violations("建议交易：买入 20 MW") == ["建议交易"]
+    assert violations("推荐交易 TTF 一月") == ["推荐交易"]
+    assert violations("建议交易台复核该价位") == []
+    assert violations("推荐交易台使用目标利润价位") == []
 
 
 def test_no_server_text_calls_a_reference_price_a_limit_or_a_recommendation() -> None:

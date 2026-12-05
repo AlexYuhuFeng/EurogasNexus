@@ -10,7 +10,8 @@ import test from "node:test";
 
 const BANNED_EN =
   /\bmax(?:imum)?\.?\s+(?:[A-Z]{2,4}\s+)?bids?\b|\bbid\s+at\s+most\b|\bbid\s+up\s+to\b|\brecommended\s+(?:bids?|trades?|hedges?)\b/i;
-const BANNED_ZH = /最高出价|出价上限|出价不超过|最多出价|建议出价|推荐出价|建议交易|推荐交易|建议对冲|推荐对冲|建议套保|推荐套保/;
+// 交易台 is the desk: 建议交易台… ("the desk should…") is not a recommended trade.
+const BANNED_ZH = /最高出价|出价上限|出价不超过|最多出价|建议出价|推荐出价|建议交易(?!台)|推荐交易(?!台)|建议对冲|推荐对冲|建议套保|推荐套保/;
 
 const RULE =
   "A target-margin or netback price is a reference for the desk, never a limit or a trade recommendation: say 'price at target margin', not 'maximum bid' or 'recommended trade'.";
@@ -53,6 +54,10 @@ test("the banned phrases are recognised", () => {
   assert.deepEqual(vocabularyViolations("DES 最高出价"), ["最高出价"]);
   assert.deepEqual(vocabularyViolations("Price at target margin"), []);
   assert.deepEqual(vocabularyViolations("max_bid_quoted"), []);
+  assert.deepEqual(vocabularyViolations("建议交易：买入 20 MW"), ["建议交易"]);
+  assert.deepEqual(vocabularyViolations("推荐交易 TTF 一月"), ["推荐交易"]);
+  assert.deepEqual(vocabularyViolations("建议交易台复核该价位"), []);
+  assert.deepEqual(vocabularyViolations("推荐交易台使用目标利润价位"), []);
 });
 
 test("no locale string calls a reference price a limit or a recommendation", () => {

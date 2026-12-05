@@ -1,5 +1,7 @@
 """Offline dependency license audit against the dependency licence policy.
 
+The policy, and what these gates cannot clear, is ``docs/legal/DEPENDENCY_LICENSE_POLICY.md``.
+
 Python mode (default / positional argument) scans an installed Python
 site-packages directory (default ``.deps``) by reading each
 ``*.dist-info/METADATA`` with the standard library email parser, and fails

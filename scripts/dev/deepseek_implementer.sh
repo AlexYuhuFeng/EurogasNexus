@@ -41,9 +41,8 @@ cd "$workdir"
 config_dir="${DEEPSEEK_CONFIG_DIR:-${TMPDIR:-/tmp}/deepseek-implementer-config}"
 mkdir -p "$config_dir"
 exec env -i \
-  HOME="$HOME" PATH="$PATH" LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" \
+  PATH="$PATH" LANG="${LANG:-C.UTF-8}" TERM="${TERM:-dumb}" \
   HTTPS_PROXY="${HTTPS_PROXY:-}" https_proxy="${https_proxy:-${HTTPS_PROXY:-}}" \
-  NO_PROXY="${NO_PROXY:-}" no_proxy="${no_proxy:-${NO_PROXY:-}}" \
   NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-}" SSL_CERT_FILE="${SSL_CERT_FILE:-}" \
   CLAUDE_CONFIG_DIR="$config_dir" \
   IS_SANDBOX=1 \
