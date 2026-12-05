@@ -654,6 +654,12 @@ class LadderInputs:
         return getattr(self.captured, "label", None)
 
     @property
+    def captured_kinds(self) -> dict[str, str]:
+        """Per captured order id (and its ETRM twin), physical or financial by the rule file."""
+
+        return dict(getattr(self.captured, "kinds", None) or {})
+
+    @property
     def captured_counterparties(self) -> dict[str, str]:
         """Per captured order id, the counterparty of a bilateral deal (credit faces it)."""
 
@@ -885,7 +891,8 @@ def _desc(text: str) -> tuple[int, ...]:
 
 
 def ladder_inputs(
-    who: Any, today, horizon_start, horizon_end, *, now=None, price_book=None
+    who: Any, today, horizon_start, horizon_end, *, now=None, price_book=None,
+    prices: bool = True, cargoes: bool = True,
 ) -> LadderInputs:
     """Physical and financial legs in the caller's books, and the monthly marks for them.
 
@@ -895,6 +902,11 @@ def ladder_inputs(
     month enter as ``derived`` candidates beside the held ticks, closes and firm marks.
     ``price_book`` (or the book a composed read shares) is used when given; ``now`` is the
     instant (default: now, or the end of ``today`` for a past day).
+
+    ``prices=False``: the legs, books, contracts and orders only, no closes, curve or marks
+    (a read of quantities, such as the gas-day lines, that never values a leg).
+    ``cargoes=False``: no cargo legs (a read that needs only contracts and trades, such as a
+    record of contract lines' statuses).
     """
 
     from datetime import UTC, date, datetime, timedelta
@@ -947,7 +959,7 @@ def ladder_inputs(
     fob_cargoes: list[tuple[str, str | None]] = []  # FOB contract id, the cargo it names
 
     for contract in contracts:
-        # Contract kinds (CONTRACT_TYPES.md): a master is no position; an FOB cargo is
+        # Contract kinds: a master is no position; an FOB cargo is
         # exposure to its formula, not to a European hub, until it is sold or discharged.
         terms = kinds.terms_of(contract.contract_kind, contract.kind_terms)
         if not kinds.feeds_book(contract.contract_kind, terms):
@@ -1057,12 +1069,14 @@ def ladder_inputs(
                 ),
             )
         )
-    with get_session_factory()() as session:
-        cargo, cargo_warnings, planned = cargo_legs(
-            session,
-            on_ladder=cargo_contracts,
-            booked_refs={order.order_observation_id for order in orders},
-        )
+    cargo, cargo_warnings, planned = [], [], set()
+    if cargoes:
+        with get_session_factory()() as session:
+            cargo, cargo_warnings, planned = cargo_legs(
+                session,
+                on_ladder=cargo_contracts,
+                booked_refs={order.order_observation_id for order in orders},
+            )
     # An FOB cargo whose vessel has a plan is on the ladder by that plan's send-out.
     warnings += [
         f"contract {contract_id}: an FOB cargo is not on a European hub until it is sold or "
@@ -1072,6 +1086,12 @@ def ladder_inputs(
     ]
     legs += cargo
     warnings += cargo_warnings
+    if not prices:
+        return LadderInputs(
+            captured=captured, legs=legs, warnings=warnings, books=books, contracts=contracts,
+            orders=orders, marks={}, mark_method={}, closes={}, curve=None,
+            eur_rates=eur_rates, flat_months=0, simulated_skipped=0,
+        )
     simulated_skipped = 0
     demo_marks_used = demo_marks_allowed()
     usable_rows = []

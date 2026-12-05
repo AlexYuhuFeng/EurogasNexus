@@ -401,6 +401,16 @@ def resolve_assumption_version(
     as missing).
     """
 
+    return in_force_version(approved_versions(session, set_id=set_id, book_id=book_id), day)
+
+
+def approved_versions(
+    session: Session, *, set_id: str | None = None, book_id: str | None = None
+) -> list[tuple[str, AssumptionSetVersion]]:
+    """Every approved version ``resolve_assumption_version`` chooses from, whatever the day:
+    the named set's; else the book's own set's; else the organisation sets'. A read over many
+    days loads them once and picks per day with ``in_force_version``."""
+
     query = (
         session.query(AssumptionSetVersionRecord, AssumptionSetRecord)
         .join(AssumptionSetRecord, AssumptionSetRecord.set_id == AssumptionSetVersionRecord.set_id)
@@ -414,16 +424,23 @@ def resolve_assumption_version(
             candidates = query.filter(AssumptionSetRecord.book_id == book_id).all()
         if not candidates:
             candidates = query.filter(AssumptionSetRecord.book_id.is_(None)).all()
-    resolved = []
+    out = []
     for record, set_row in candidates:
         values = (
             session.query(AssumptionValueRecord)
             .filter(AssumptionValueRecord.version_id == record.version_id)
             .all()
         )
-        domain = _version_domain(record, set_row, values)
-        if domain.in_force(day):
-            resolved.append((record.version_id, domain))
+        out.append((record.version_id, _version_domain(record, set_row, values)))
+    return out
+
+
+def in_force_version(
+    versions: list[tuple[str, AssumptionSetVersion]], day: date
+) -> tuple[str, AssumptionSetVersion] | None:
+    """Of ``versions``, the one in force on ``day`` approved last; ``None`` when none is."""
+
+    resolved = [pair for pair in versions if pair[1].in_force(day)]
     if not resolved:
         return None
     earliest = datetime.min.replace(tzinfo=UTC)

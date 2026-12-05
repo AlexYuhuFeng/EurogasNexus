@@ -93,3 +93,16 @@ def test_only_licensed_families_and_required_columns():
         )
     with pytest.raises(QuoteImportError):
         _parse("timestamp,hub,bid,ask\n")
+
+
+def test_a_quote_in_pounds_per_therm_is_a_hundred_times_one_in_pence():
+    """0.825 GBP/th (pounds) and 82.5 GBp/th (pence) are 28.150 GBP/MWh; GBP/th used to be
+    read as pence (0.2815 GBP/MWh)."""
+
+    head = "timestamp,hub,product,bid,ask,unit\n"
+    pounds = _parse(head + "2026-10-30T09:00:00Z,NBP,DA,0.825,0.828,GBP/th\n").rows[0]
+    pence = _parse(head + "2026-10-30T09:00:00Z,NBP,DA,82.5,82.8,GBp/th\n").rows[0]
+    assert pounds["bid_price"] == pytest.approx(28.150, abs=1e-3)
+    assert pounds["bid_price"] == pytest.approx(pence["bid_price"], rel=1e-9)
+    assert pounds["metadata_json"]["native_unit"] == "GBP/th"
+    assert pounds["metadata_json"]["native_quantity_unit"] == "th/d"

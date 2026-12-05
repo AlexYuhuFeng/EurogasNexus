@@ -40,7 +40,8 @@ def test_reference_factors_are_the_published_ones():
 @pytest.mark.parametrize(
     ("source", "target"),
     [("EUR/MWh", "GBp/th"), ("GBp/th", "EUR/MWh"), ("USD/MMBtu", "EUR/MWh"),
-     ("EUR/MWh", "USD/MMBtu"), ("EUR/GJ", "GBP/MWh"), ("GBP/MWh", "GBp/th")],
+     ("EUR/MWh", "USD/MMBtu"), ("EUR/GJ", "GBP/MWh"), ("GBP/MWh", "GBp/th"),
+     ("GBP/th", "EUR/MWh"), ("EUR/MWh", "GBP/th"), ("GBP/th", "GBp/th")],
 )
 def test_price_conversions_agree_with_the_ontology(source, target):
     from datetime import date
@@ -51,6 +52,63 @@ def test_price_conversions_agree_with_the_ontology(source, target):
         ours = market_units.convert_price(price, source, target, eur_rates=eur_rates)
         theirs = quantity.convert_price(price, source, target, fx)
         assert math.isclose(ours, theirs, rel_tol=1e-12), (source, target, price)
+
+
+@pytest.mark.parametrize("spelling", ["p/th", "GBp/th", "GBX/th", "pence/therm", "P/TH",
+                                      "GBp/therm", "gbx/th"])
+def test_pence_per_therm_spellings_are_pence(spelling):
+    assert market_units.canonical_price_unit(spelling) == "GBp/th"
+
+
+@pytest.mark.parametrize("spelling", ["GBP/th", "£/th", "GBP/therm", "GBP/TH", "£/therm"])
+def test_pounds_per_therm_spellings_are_pounds(spelling):
+    assert market_units.canonical_price_unit(spelling) == "GBP/th"
+
+
+def test_pounds_and_pence_per_therm_convert_a_hundredfold_apart():
+    """1 therm = 0.0293071 MWh, so 1.05 GBP/th = 1.05 / 0.0293071 = 35.8275 GBP/MWh and, at
+    0.85 GBP per EUR, 35.8275 / 0.85 = 42.1500 EUR/MWh; 1.05 GBp/th is a hundredth of each
+    (0.358275 GBP/MWh, 0.421500 EUR/MWh). GBP/th used to be read as pence (0.358275)."""
+
+    rates = {"GBP": 0.85}
+    pounds = market_units.convert_price(1.05, "GBP/th", "GBP/MWh")
+    pence = market_units.convert_price(1.05, "GBp/th", "GBP/MWh")
+    assert round(pounds, 4) == 35.8275 and round(pence, 6) == 0.358275
+    assert pounds == pytest.approx(100 * pence, rel=1e-12)
+    assert round(market_units.convert_price(1.05, "GBP/th", "EUR/MWh", eur_rates=rates),
+                 4) == 42.15
+    assert round(market_units.convert_price(1.05, "GBp/th", "EUR/MWh", eur_rates=rates),
+                 6) == 0.4215
+    assert market_units.price_per_mwh_factor("GBP/th")[1] == 100 * (
+        market_units.price_per_mwh_factor("GBp/th")[1])
+    # Round trip, and one into the other.
+    for unit in ("GBP/th", "GBp/th"):
+        back = market_units.convert_price(
+            market_units.convert_price(1.05, unit, "EUR/MWh", eur_rates=rates),
+            "EUR/MWh", unit, eur_rates=rates)
+        assert back == pytest.approx(1.05, rel=1e-12)
+    assert market_units.convert_price(1.05, "GBP/th", "p/th") == pytest.approx(105.0)
+
+
+def test_the_normalisation_service_reads_pounds_and_pence_per_therm_apart():
+    from eurogas_nexus.application.market_normalisation import parse_price_unit
+
+    pounds, pence = parse_price_unit("GBP/th"), parse_price_unit("GBp/th")
+    assert (pounds.currency, pounds.divisor, pounds.unit.code) == ("GBP", 1, "th")
+    assert (pence.currency, pence.divisor, pence.unit.code) == ("GBP", 100, "th")
+    assert parse_price_unit("GBP/therm").divisor == 1
+    assert parse_price_unit("pence/therm").divisor == 100
+
+
+def test_lng_price_terms_say_pounds_per_therm_as_therms():
+    from decimal import Decimal
+
+    from eurogas_nexus.domain.lng.price_terms import energy_unit, price_per_mwh
+
+    assert energy_unit("GBP/th") == "th" and energy_unit("GBp/th") == "p/th"
+    pounds, said = price_per_mwh(Decimal("1.05"), "GBP/th")
+    assert pounds == 100 * price_per_mwh(Decimal("1.05"), "GBp/th")[0]
+    assert pounds.quantize(Decimal("0.0001")) == Decimal("35.8275") and "/ 100 p" not in said
 
 
 def test_no_other_module_writes_its_own_energy_factor():

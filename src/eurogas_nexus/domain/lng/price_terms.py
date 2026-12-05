@@ -51,14 +51,17 @@ def _quotation(unit: str) -> str:
 
 
 def energy_unit(unit: str) -> str:
-    """``MWh``, ``MMBtu``, ``p/th``, ``GJ`` or ``kWh`` for ``USD/MMBtu``, ``p_th``, ``EUR/GJ`` ...
+    """``MWh``, ``MMBtu``, ``p/th``, ``th``, ``GJ`` or ``kWh`` for ``USD/MMBtu``, ``p_th``,
+    ``GBP/th`` (pounds per therm), ``EUR/GJ`` ...
 
     Raises:
         UnitConversionError: When the unit is not one the unit authority knows.
     """
 
-    energy = PRICE_UNITS[_quotation(unit)][2]
-    return "p/th" if energy == "therm" else energy
+    _currency, divisor, energy = PRICE_UNITS[_quotation(unit)]
+    if energy == "therm":
+        return "p/th" if divisor == 100 else "th"
+    return energy
 
 
 def price_per_mwh(value: Decimal, unit: str) -> tuple[Decimal, str]:

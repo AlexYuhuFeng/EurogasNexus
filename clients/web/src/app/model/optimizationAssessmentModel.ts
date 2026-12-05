@@ -22,9 +22,11 @@ import type {
   NominationWindowRequestDTO,
   StorageDecisionDTO,
   StorageDispatchRequestDTO,
+  StorageDispatchResultDTO,
   StorageFacilityInputDTO,
   StoragePeriodInputDTO,
 } from "@/api/client";
+import { zoneClockToUtc, zonedInstant } from "./planningPrefill.ts";
 
 /** A nomination instruction as the form holds it: text in, so a half-typed time is a state. */
 export interface NominationInstructionDraft {
@@ -55,6 +57,10 @@ export interface NominationDraft {
   readonly initialQuantity: string;
   readonly instructions: readonly NominationInstructionDraft[];
   readonly windows: readonly NominationWindowDraft[];
+  /** The hub's zone the times are written in (UK at NBP, CET elsewhere); absent: UTC. */
+  readonly timeZone?: string;
+  /** The gas day the window clocks fall on (to turn the hub's clock into UTC). */
+  readonly gasDay?: string;
 }
 
 export interface StorageFacilityDraft {
@@ -99,12 +105,27 @@ function parsedNumber(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-/** `YYYY-MM-DDTHH:MM` from a `datetime-local` field, as an instant the engine can read. */
-function parsedInstant(value: string): string | null {
+/**
+ * `YYYY-MM-DDTHH:MM` from a `datetime-local` field, as an instant the engine can read. The field
+ * holds the hub's wall clock (`timeZone`, review item 1), never the browser's; without a zone it
+ * is read on the UTC clock, as before.
+ */
+export function parsedInstant(value: string, timeZone = "UTC"): string | null {
   const text = value.trim();
   if (!text) return null;
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (!/T\d\d:\d\d/.test(text) || /(Z|[+-]\d\d:?\d\d)$/i.test(text)) {
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  return zonedInstant(text, timeZone);
+}
+
+/** A window clock as the engine reads it (UTC `HH:MM`): the hub's clock on the gas day. */
+function windowClockUtc(draft: NominationDraft, value: string): string | null {
+  const clock = parsedTime(value);
+  if (clock === null) return null;
+  if (!draft.timeZone || draft.timeZone === "UTC" || !draft.gasDay) return clock;
+  return zoneClockToUtc(draft.gasDay, clock, draft.timeZone);
 }
 
 /** `HH:MM` from a time field, as the engine's local window clock reads it. */
@@ -176,7 +197,7 @@ export function nominationReadiness(draft: NominationDraft): AssessmentReadiness
     }
   }
   for (const instruction of draft.instructions) {
-    if (parsedInstant(instruction.submittedAt) === null) {
+    if (parsedInstant(instruction.submittedAt, draft.timeZone) === null) {
       blockerKeys.push("decision.nomination.blocker.instruction_time_required");
       break;
     }
@@ -197,14 +218,14 @@ export function nominationRequest(draft: NominationDraft): NominationWindowReque
   if (!nominationReadiness(draft).canRun) return null;
   const windows: NominationWindowInputDTO[] = draft.windows.map((window, index) => ({
     window_id: windowIdOf(window, index),
-    opens_at: `${parsedTime(window.opensAt) ?? "00:00"}:00`,
-    closes_at: `${parsedTime(window.closesAt) ?? "00:00"}:00`,
+    opens_at: `${windowClockUtc(draft, window.opensAt) ?? "00:00"}:00`,
+    closes_at: `${windowClockUtc(draft, window.closesAt) ?? "00:00"}:00`,
     maximum_change_mwh: window.maximumChange.trim() ? parsedNumber(window.maximumChange) : null,
   }));
   return {
     initial_quantity_mwh: parsedNumber(draft.initialQuantity) ?? 0,
     instructions: draft.instructions.map((instruction) => ({
-      submitted_at: parsedInstant(instruction.submittedAt) ?? "",
+      submitted_at: parsedInstant(instruction.submittedAt, draft.timeZone) ?? "",
       requested_quantity_mwh: parsedNumber(instruction.requestedQuantity) ?? 0,
     })),
     windows,
@@ -312,6 +333,15 @@ export function nominationDecisionRows(
     accepted_instruction: decision.accepted,
     reason: decision.reason,
   }));
+}
+
+/** Whether a dispatch result carries a usable schedule, so its value and ending inventory mean
+ * something: the run is optimal and the server stated an objective. A run stopped at the time
+ * limit, or with no feasible schedule, has neither (never a placeholder 0 GBP). */
+export function storageDispatchSolved(
+  result: Pick<StorageDispatchResultDTO, "status" | "objective_value_gbp"> | null | undefined,
+): boolean {
+  return result?.status === "optimal" && result.objective_value_gbp !== null && result.objective_value_gbp !== undefined;
 }
 
 export function dispatchDecisionRows(

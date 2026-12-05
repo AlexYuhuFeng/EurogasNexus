@@ -985,9 +985,12 @@
     gap: var(--ds-space-1) var(--ds-space-3);
   }
 
-  /* 2560 (layout item 8): Due elsewhere takes the height of its lines, the deadlines the rest,
-     so neither panel stands mostly empty. */
-  .opp-screen[data-layout="ultra"] .opp-side {
+  /* 2560, 1920 and 1440 (layout item 8; stage 2 carry-over): Due elsewhere takes the height of
+     its lines, the deadlines the rest, so neither panel stands mostly empty and a due line is
+     never cut through at 1440. */
+  .opp-screen[data-layout="ultra"] .opp-side,
+  .opp-screen[data-layout="wide"] .opp-side,
+  .opp-screen[data-layout="desk"] .opp-side {
     grid-template-rows: minmax(0, max-content) minmax(0, 1fr);
   }
 

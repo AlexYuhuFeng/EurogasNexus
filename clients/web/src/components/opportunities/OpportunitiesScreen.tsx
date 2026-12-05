@@ -46,7 +46,7 @@ import {
 } from "@/app/model/traderBoardModel";
 import { DEFAULT_SELECTION, selectionKey, type BoardSelection } from "@/app/model/traderDetailModel";
 import { boardEvents, calendarEvents } from "@/app/model/traderEventsModel";
-import { dueOf, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
+import { dueOf, groupSpan, rowFigure, rowTitle } from "@/app/model/opportunitiesModel";
 import { boardExcelTable } from "@/app/model/traderBoardModel";
 import { sourceSystemLabel } from "@/app/model/enumLabels";
 import { deskDatesIn, deskPeriod } from "@/app/time/timeFormat";
@@ -57,6 +57,7 @@ import {
   deadlineLines,
   dueElsewhere,
   engineDeadline,
+  oppListAllLabel,
   rankedItems,
   regasRoom,
   screenLayout,
@@ -447,8 +448,9 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
         <h2 id="opp-due-title">{layout === "phone" || layout === "tablet" ? t("opp.due.title_short") : t("opp.due.title")}</h2>
         {layout === "tablet" ? <span className="nx-meta">{t("opp.due.meta")}</span> : null}
       </header>
-      {/* A scrolling list is reachable from the keyboard (axe scrollable-region-focusable). */}
-      <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-due-title">
+      {/* A scrolling list is reachable from the keyboard (axe scrollable-region-focusable),
+          named apart from its panel (axe landmark-unique). */}
+      <div className="nx-pb" tabIndex={0} role="region" aria-label={t("opp.due.list_label")}>
         <DueList lines={due} t={t} nowMs={nowMs} words={words} loading={desk.loading && !desk.today} failed={Boolean(desk.error) && !desk.today} onRetry={desk.refresh} onOpen={(line) => {
           if (line.where === "map") setDrawer({ kind: "map" });
           else if (line.where === "book") onOpen({ kind: "book", task: "limits" });
@@ -464,7 +466,7 @@ export function OpportunitiesScreen({ quotes, markets = [], quotesLoading = fals
         <h2 id="opp-deadlines-title">{t("opp.deadlines.title")}</h2>
         <span className="nx-meta">{t("opp.deadlines.meta")}</span>
       </header>
-      <div className="nx-pb" tabIndex={0} role="region" aria-labelledby="opp-deadlines-title">
+      <div className="nx-pb" tabIndex={0} role="region" aria-label={t("opp.deadlines.list_label")}>
         {deadlines.length === 0 ? (
           calendar.error && !calendar.data ? (
             // A failed read never says "no deadlines" (review item 7).
@@ -926,7 +928,7 @@ function OpportunityList({ items, state, nowMs, t, canSeeBook, loading, failed, 
         <h2 id="opp-list-title">{t("opp.list.title")}</h2>
         <span className="nx-meta">{t("opp.list.meta")}</span>
         <span className="nx-ph-actions">
-          <Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "all" })} data-opp-all="">{t("opp.list.all", { count: total })}</Button>
+          <Button size="sm" variant="quiet" onClick={() => onOpen({ kind: "all" })} data-opp-all="">{oppListAllLabel(t, total, loading || failed || !canSeeBook)}</Button>
         </span>
       </header>
       <div className="nx-pb">
@@ -1047,6 +1049,13 @@ function DeadlineCell({ iso, nowMs, sub, timeZone, words, title }: { iso: string
   );
 }
 
+/** "over 36 months, Dec-26 to Nov-29": the span a several-month total adds up over (never a unit). */
+function spanText(row: OpportunityRowDTO, t: Translate): string {
+  const span = groupSpan(row);
+  if (!span) return "";
+  return span.first && span.last ? t("opp.worth.over", { count: span.periods, first: span.first, last: span.last }) : t("opp.worth.over_count", { count: span.periods });
+}
+
 /** The worth column in one form: what the figure is, the figure, its unit (review item 4a). */
 function Worth({ label, figure, unit, marks }: { label: string; figure: ReactNode; unit: string; marks?: ReactNode }) {
   return (
@@ -1078,7 +1087,9 @@ function RegasRow({ item, nowMs, t, words, onOpen }: { item: RegasCaseDTO; nowMs
       worth = <Worth label={t("opp.worth.room")} figure={signedText(room.room, decimals)} unit={room.unit} marks={sim} />;
       line = room.kind === "not_viable"
         ? t("opp.regas.line_not_viable", { level: plainText(room.level, decimals), target: plainText(room.targetPrice, decimals) })
-        : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
+        : room.breakEven !== null
+          ? t("opp.regas.line_room_break_even", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), break_even: plainText(room.breakEven, decimals), owner: item.counterparty_name })
+          : t("opp.regas.line_room", { target: plainText(room.targetPrice, decimals), level: plainText(room.level, decimals), owner: item.counterparty_name });
       if (room.kind === "not_viable" && stage === "running") status = t("opp.regas.status.not_viable");
     } else if (room.kind === "no_level") {
       worth = <Worth label={t("opp.worth.target_price")} figure={plainText(room.targetPrice, decimals)} unit={room.unit} marks={sim} />;
@@ -1121,7 +1132,7 @@ function EngineRow({ row, nowMs, t, words, onOpen }: { row: OpportunityRowDTO; n
         <span className="opp-line" title={claim}>{claim}</span>
       </span>
       {/* The figure carries its own unit ("15.39 TWh", "GBP 2,136"): no second unit under it (B6). */}
-      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit="" marks={row.simulated ? <SimTag t={t} /> : null} />
+      <Worth label={t(`opp.worth.type.${row.type}`, { defaultValue: t("opp.worth.value") })} figure={rowFigure(row)} unit={spanText(row, t)} marks={row.simulated ? <SimTag t={t} /> : null} />
       {deadline.kind === "deadline" ? (
         <DeadlineCell iso={deadline.iso} nowMs={nowMs} timeZone={deskTimeZone(row.subject)} words={words} title={dueWords} />
       ) : deadline.kind === "under_way" ? (

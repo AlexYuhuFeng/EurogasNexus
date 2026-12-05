@@ -40,6 +40,7 @@ import { formatChange, formatValue } from "../model/todayModel.ts";
 import type { AnswerFact, AnswerText, AnswerView } from "./answerModel.ts";
 import type { LookupIntent } from "./intent.ts";
 import { monthLabel } from "./gasDay.ts";
+import { BOARD_HUBS, boardContracts, gasDayOf, positionOnBoard } from "../model/traderBoardModel.ts";
 import { clipboardNumber } from "./numbers.ts";
 import { deskUnitLabel, priceInEurMwh, type FxHeld } from "./units.ts";
 
@@ -60,6 +61,10 @@ export interface AnswerReads {
   fx?(): FxHeld | null;
   /** The book's LNG cargoes the caller may see (the map situation read). */
   cargoes?(signal: AbortSignal): Promise<MapCargoDTO[]>;
+  /** The board contract the desk line shows (its key: "M1", "Q1-27"); absent: the front month. */
+  selectedContract?(): string | null;
+  /** The clock the desk line's gas day is read from (tests pin it). */
+  nowMs?(): number;
 }
 
 const SIM_SOURCE = /_sim$/i;
@@ -378,30 +383,46 @@ async function positionAnswer(intent: Extract<LookupIntent, { kind: "position" }
       target,
     };
   }
-  const today = await reads.deskToday(signal);
-  const figures = intent.hub
-    ? (() => {
-        const hub = today.rows[2]?.hubs?.find((item) => item.hub.toUpperCase() === intent.hub);
-        return hub ? { today: hub.position_today, front: hub.position_front_month } : null;
-      })()
-    : today.rows[0]?.position
-      ? { today: today.rows[0].position.today, front: today.rows[0].position.front_month }
-      : null;
-  const label: AnswerText = { key: "answer.position.label_for", values: { what: intent.hub ?? "" } };
-  if (!figures || figures.today.value === null) {
-    return { kind: "position", label: intent.hub ? label : { key: "answer.position.label" }, value: null, sentence: { key: "answer.position.none" }, lines: [], target };
+  // Without a month: the desk line's own figure, from the same read and rule (review T19): the
+  // selected board contract (else the front month), per hub in its native unit, never a sum
+  // across hubs. Stage 3's Book ladder stays the place for the full curve.
+  const ladder = await reads.ladder(signal);
+  const nowMs = reads.nowMs?.() ?? Date.now();
+  const contracts = boardContracts(gasDayOf(nowMs));
+  const key = reads.selectedContract?.() ?? "M1";
+  const contract = contracts.find((item) => item.key === key) ?? contracts.find((item) => item.key === "M1") ?? null;
+  const hubs: string[] = intent.hub ? [intent.hub] : [...BOARD_HUBS];
+  const board = contract ? positionOnBoard(ladder.rows, [contract], hubs)[contract.key] ?? {} : {};
+  const held = hubs
+    .map((hub) => ({ hub, cell: board[hub.toUpperCase()] }))
+    .filter((item): item is { hub: string; cell: NonNullable<typeof item.cell> } => Boolean(item.cell && item.cell.net !== null && (intent.hub || item.cell.net !== 0)));
+  const what = intent.hub ? `${intent.hub} ${contract?.label ?? ""}`.trim() : contract?.label ?? "";
+  const label: AnswerText = { key: "answer.position.label_for", values: { what } };
+  if (!contract || ladder.rows.length === 0 || held.length === 0) {
+    return { kind: "position", label: contract ? label : { key: "answer.position.label" }, value: null, sentence: { key: "answer.position.none" }, lines: [], target };
   }
+  if (intent.hub) {
+    const { cell } = held[0];
+    return {
+      kind: "position",
+      label,
+      value: formatValue(cell.net, cell.unit, true),
+      unit: cell.unit,
+      lines: [{ key: "answer.position.per_hub_source" }, asOfLine(ladder.horizon.start)],
+      asOf: ladder.horizon.start,
+      copy: copyOf(cell.net as number, cell.unit, 0),
+      target,
+    };
+  }
+  // Several hubs: one figure per hub, each in its own unit; no headline that adds them.
   return {
     kind: "position",
-    label: intent.hub ? label : { key: "answer.position.label" },
-    value: formatValue(figures.today.value, "MWh/d", true),
-    unit: "MWh/d",
-    lines: [
-      { key: "answer.position.front", values: { label: figures.front.label, value: formatValue(figures.front.value, "MWh/d", true) } },
-      asOfLine(figures.today.as_of),
-    ],
-    asOf: figures.today.as_of,
-    copy: copyOf(figures.today.value, "MWh/d", 0),
+    label,
+    value: null,
+    sentence: { key: "answer.position.per_hub", values: { count: held.length } },
+    lines: [{ key: "answer.position.per_hub_source" }, asOfLine(ladder.horizon.start)],
+    facts: held.map(({ hub, cell }) => ({ label: hub, value: `${formatValue(cell.net, cell.unit, true)} ${cell.unit}`, tone: (cell.net ?? 0) > 0 ? "up" : (cell.net ?? 0) < 0 ? "down" : undefined })),
+    asOf: ladder.horizon.start,
     target,
   };
 }

@@ -100,9 +100,13 @@ export const PRODUCT_MODES: readonly ProductMode[] = [
     descriptionKey: "nav.area.operations.description",
     aliasKeys: ["nav.mode.book.scheduling"],
     tasks: [
-      { id: "gasday", labelKey: "nav.area.operations.gasday", page: "market", pageTask: "overview", permissions: ["market.read"], aliasKeys: ["nav.mode.desk.today", "market.task.overview"] },
-      { id: "delivery", labelKey: "nav.area.operations.delivery", page: "contracts", pageTask: "delivery", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.delivery"] },
-      { id: "nominations", labelKey: "nav.area.operations.nominations", page: "scenario", pageTask: "nomination", permissions: ["portfolio.read", "scenario.create"], aliasKeys: ["decision.task.nomination", "nav.mode.book.nominations", "nav.mode.book.planning"] },
+      // One screen (stage 2): every physical flow on one rolling timeline, the balance per hub,
+      // the deadlines and the instruction sheet. The earlier screens are parked: Ctrl K finds
+      // them and they open with the way back to Operations.
+      { id: "gasday", labelKey: "nav.area.operations.gasday", page: "market", pageTask: "operations", permissions: ["portfolio.read"], aliasKeys: ["ops.alias.timeline", "ops.alias.sheet"] },
+      { id: "today", labelKey: "nav.area.operations.today", page: "market", pageTask: "overview", parked: true, permissions: ["market.read"], aliasKeys: ["nav.mode.desk.today", "market.task.overview"] },
+      { id: "delivery", labelKey: "nav.area.operations.delivery", page: "contracts", pageTask: "delivery", parked: true, permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.delivery"] },
+      { id: "nominations", labelKey: "nav.area.operations.nominations", page: "scenario", pageTask: "nomination", parked: true, permissions: ["portfolio.read", "scenario.create"], aliasKeys: ["decision.task.nomination", "nav.mode.book.nominations", "nav.mode.book.planning"] },
       // On demand: the desk holds no storage and no cargoes today.
       { id: "storage", labelKey: "nav.area.operations.storage", page: "scenario", pageTask: "dispatch", parked: true, permissions: ["portfolio.read", "scenario.create"], aliasKeys: ["decision.task.dispatch", "nav.mode.book.storage"] },
       { id: "cargoes", labelKey: "nav.area.operations.cargoes", page: "market", pageTask: "cargoes", parked: true, permissions: ["market.read", "portfolio.read"], aliasKeys: ["nav.mode.desk.cargoes", "lng.cargo.alias_vessels"] },
@@ -299,7 +303,7 @@ const AREA_REDIRECTS: Readonly<Record<string, { page: WorkspacePageId; task?: st
   nomination: { page: "scenario", task: "nomination" },
   dispatch: { page: "scenario", task: "dispatch" },
   exposure: { page: "contracts", task: "exposure" },
-  // Pages removed by COMMERCIAL_PRODUCT_DESIGN_2.md (L1): the nearest surviving task.
+  // Pages removed by the second product design (L1): the nearest surviving task.
   strategy: { page: "research", task: "spreads" },
   agents: { page: "research", task: "reports" },
 };

@@ -62,7 +62,7 @@ function layoutFor(input: {
 }
 
 test("every market task composes on a market page that resolves the same task back", () => {
-  assert.deepEqual(MARKET_TASKS, ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
+  assert.deepEqual(MARKET_TASKS, ["board", "operations", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
   assert.equal(DEFAULT_MARKET_TASK, "board");
 
   for (const task of MARKET_TASKS) {
@@ -85,6 +85,7 @@ test("every market task composes on a market page that resolves the same task ba
   assert.equal(marketTaskWorkspacePage("network"), "network");
   assert.equal(marketTaskWorkspacePage("curves"), "market");
   assert.equal(marketTaskWorkspacePage("overview"), "market");
+  assert.equal(marketTaskWorkspacePage("operations"), "market");
 });
 
 test("the direct deep link, the task URL, the tab switch and the persisted view agree", () => {

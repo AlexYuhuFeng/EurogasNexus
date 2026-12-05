@@ -13,7 +13,8 @@ import { api } from "@/api/client";
 import { readKey, useCachedRead } from "@/app/data/readCache";
 import { useDeskToday } from "@/app/hooks/useDeskToday";
 import { useNow } from "@/app/data/connection";
-import { deskLine, deskReadState, selectionNets, type DeskLine as DeskLineData, type DeskLineFigure, type DeskReadState } from "@/app/model/deskLineModel";
+import { deskLimitParts, deskLine, deskReadState, selectionNets, type DeskLine as DeskLineData, type DeskLineFigure, type DeskReadState } from "@/app/model/deskLineModel";
+import { breachText } from "@/app/model/limitBreaches";
 import { quoteAge, countdownWords } from "@/components/ui/countdownModel";
 import { BOARD_HUBS, boardContracts, gasDayOf, positionOnBoard } from "@/app/model/traderBoardModel";
 import { formatMeasure } from "@/app/time/valueFormat";
@@ -68,6 +69,12 @@ function errorText(error: unknown): string | null {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What the limit is and what it is valued at, in words: "credit line, at settlement". */
+function limitBasisText(limitKind: string | undefined, valuedAt: string | null | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const kind = t(`strip.limit_kind.${limitKind ?? "limit"}`, { defaultValue: (limitKind ?? "limit").replace(/_/g, " ") });
+  return valuedAt ? t("deskline.limit_valued", { kind, valued_at: t(`strip.valued_at.${valuedAt}`, { defaultValue: valuedAt }) }) : kind;
+}
+
 export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: boolean; onOpenBook: (task: "position" | "limits") => void }) {
   const desk = useDeskToday(enabled);
   const selectedKey = useDeskSelection((state) => state.contractKey);
@@ -110,6 +117,14 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
       ? t(shown.mandate.kind === "credit" ? "deskline.credit_breach" : "deskline.breach")
       : t(shown.mandate.kind === "credit" ? "deskline.credit" : "deskline.mandate")
     : t("deskline.limit");
+  // Label, name, percentage and reason all of one limit (audit EN-15).
+  const limitParts = deskLimitParts(shown.mandate);
+  const limitReason = limitParts.reason
+    ? limitParts.reason.kind === "expired"
+      ? t("deskline.limit_expired")
+      : breachText(limitParts.reason.note, t)
+    : null;
+  const limitCount = limitParts.count ? t(limitParts.count.key, { count: limitParts.count.count }) : null;
   return (
     <div className="desk-line" role="region" aria-label={t("deskline.label")} data-desk-line>
       <button type="button" className="desk-line-item" data-desk-line-item="pnl" onClick={() => onOpenBook("position")}>
@@ -129,12 +144,15 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
         )}
         {read.kind === "kept" && shown.pnl.length > 0 ? <ReadNote state={read} t={t} nowMs={nowMs} /> : null}
       </button>
-      <button type="button" className="desk-line-item" data-desk-line-item="mandate" data-limit-kind={shown.mandate?.kind} data-breach={shown.mandate?.breach ? "true" : undefined} onClick={() => onOpenBook("limits")}>
+      <button type="button" className="desk-line-item" data-desk-line-item="mandate" data-limit-kind={shown.mandate?.kind} data-breach={shown.mandate?.breach ? "true" : undefined} title={shown.mandate ? [limitLabel, limitParts.pct === null ? null : figureText(shown.mandate, "pct"), shown.mandate.name, limitReason, limitBasisText(shown.mandate.limitKind, shown.mandate.valuedAt, t), limitCount].filter(Boolean).join(" · ") : undefined} onClick={() => onOpenBook("limits")}>
         <span className="desk-line-name">{limitLabel}</span>
         {shown.mandate ? (
           <span className="desk-line-value" data-simulated={shown.mandate.simulated ? "true" : undefined}>
-            <span className="num">{figureText(shown.mandate, "pct")}</span> <span className="nx-quiet">{shown.mandate.name}</span>
-            {shown.mandate.breaches > 1 ? <span className="nx-quiet"> · {t("deskline.breaches", { count: shown.mandate.breaches })}</span> : null}
+            {limitParts.pct === null ? null : <><span className="num">{figureText(shown.mandate, "pct")}</span> </>}
+            <span className="nx-quiet">{shown.mandate.name}</span>
+            {limitReason ? <span className="nx-quiet" data-limit-reason> · {limitReason}</span> : null}
+            <span className="nx-quiet" data-limit-basis={shown.mandate.limitKind}> · {limitBasisText(shown.mandate.limitKind, shown.mandate.valuedAt, t)}</span>
+            {limitCount ? <span className="nx-quiet" data-limit-count> · {limitCount}</span> : null}
             {shown.mandate.simulated ? <SimTag t={t} /> : null}
           </span>
         ) : read.kind === "ready" ? (
@@ -160,7 +178,8 @@ export function DeskLine({ t, enabled, onOpenBook }: { t: Translate; enabled: bo
             <span className="desk-line-value">{t("deskline.flat")}</span>
           ) : (
             <span className="desk-line-value num">
-              {chosen.nets.filter((item) => item.net !== null).map((item, index) => (
+              {/* A hub with no position is left out (the line holds the hubs that hold one). */}
+              {chosen.nets.filter((item) => item.net !== null && item.net !== 0).map((item, index) => (
                 <span key={item.hub}>
                   {index > 0 ? " · " : ""}
                   {item.hub} {figureText({ value: item.net, unit: item.unit }, "volume")}

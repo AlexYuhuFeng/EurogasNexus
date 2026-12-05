@@ -314,6 +314,10 @@ async def post_deal_import(
     _deals_changed()
     warnings = [] if not data["problems"] else [
         f"{len(data['problems'])} row(s) could not be read; they are listed on the blotter"]
+    assumed = sum(1 for deal in data["deals"] if deal.get("notes"))
+    if assumed:
+        warnings.append(f"{assumed} row(s) stated no price unit and were read in the hub's quote "
+                        "unit; each says which")
     return _env(data, request, _SOURCE, warnings)
 
 

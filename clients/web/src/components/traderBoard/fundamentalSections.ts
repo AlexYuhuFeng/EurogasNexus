@@ -3,8 +3,8 @@
  * LNG send-out, REMIT outages, and weather reads into GB (mcm/d) and continental (GWh/d) rows.
  */
 import type { FlowObsDTO, OutageEventDTO, StorageEntityDTO } from "@/api/client";
-import { formatMeasure } from "@/app/time/valueFormat";
-import { gwhToMcm, mcmToGwh } from "@/app/model/traderBoardModel";
+import { formatMeasure } from "../../app/time/valueFormat.ts";
+import { gwhToMcm, mcmToGwh } from "../../app/model/traderBoardModel.ts";
 import type { BoardSelection } from "@/app/model/traderDetailModel";
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -135,7 +135,7 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
       value: gb(norwayGb?.flow_day_gwh_d ?? null),
       unit: gbUnit,
       asOf: norwayGb?.as_of ?? null,
-      source: norwayGb ? "ENTSOG" : null,
+      source: norwayGb ? flowSource(norwayGb) : null,
       simulated: Boolean(norwayGb?.simulated),
       empty: norwayGb ? null : t("board.fund.flow_missing"),
       select: { kind: "flow", key: "norway_gb" },
@@ -146,7 +146,7 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
       value: norwayEu?.flow_day_gwh_d ?? null,
       unit: "GWh/d",
       asOf: norwayEu?.as_of ?? null,
-      source: norwayEu ? "ENTSOG" : null,
+      source: norwayEu ? flowSource(norwayEu) : null,
       simulated: Boolean(norwayEu?.simulated),
       empty: norwayEu ? null : t("board.fund.flow_missing"),
       select: { kind: "flow", key: "norway_eu" },
@@ -191,7 +191,10 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
         empty: value === null ? t("board.fund.outage_no_size") : null,
       };
     });
-  if (outages.length === 0) {
+  if (outages.length === 0 && !Array.isArray(input.outages)) {
+    // Not read yet (or the read failed): "None open" only follows a completed read.
+    outages.push({ key: "outage-unread", label: t("board.fund.outage_unread"), value: null, unit: "", asOf: null, source: null, simulated: false, empty: t("board.fund.outage_unread_long") });
+  } else if (outages.length === 0) {
     outages.push({ key: "outage-none", label: t("board.fund.outage_none"), value: null, unit: "", asOf: null, source: null, simulated: false, empty: t("board.fund.outage_none_long") });
   }
   const day = input.balance?.daily?.[0] ?? null;
@@ -229,4 +232,9 @@ export function fundamentalSections(input: FundamentalsInputs, t: Translate): Fu
     { key: "outages", title: t("board.fund.outages"), lines: outages },
     { key: "weather", title: t("board.fund.weather"), lines: weather },
   ];
+}
+
+/** The source a flow total was read from, as the server names it (never a name it did not come from). */
+function flowSource(row: { simulated?: boolean; sources?: string[]; source_label?: string }): string | null {
+  return row.source_label ?? row.sources?.[0] ?? (row.simulated ? "flows_sim" : null);
 }
