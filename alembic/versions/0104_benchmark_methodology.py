@@ -15,7 +15,7 @@ down_revision = "0103_beach_delivery"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
     "The downgrade drops the recorded methodology versions (reads would fall back to the "
     "shipped baseline), so on a live database it refuses while any is held; going back then "
