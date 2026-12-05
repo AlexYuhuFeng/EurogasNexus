@@ -1,7 +1,7 @@
 """Deal capture over HTTP: import exchange exports, the blotter, phone trades and their ETRM
 ticket, the ETRM entry sheet, the ETRM's bookings and the open differences, the close, and the
-daily pack (SMALL_DESK_PLAN section 4, steps 1-2; ADR Decision 44: trades are provisional until
-the ETRM books them).
+daily pack (SMALL_DESK_PLAN section 4, steps 1-2; D44: trades are provisional until the ETRM
+books them).
 
 Reads need ``portfolio.read`` and show only the caller's books (the ORM applies book scope);
 writes (an import, a manual or phone deal, an ETRM ticket, a close, sending a pack, the pack
@@ -329,6 +329,10 @@ async def post_deal_import(
     _deals_changed()
     warnings = [] if not data["problems"] else [
         f"{len(data['problems'])} row(s) could not be read; they are listed on the blotter"]
+    assumed = sum(1 for deal in data["deals"] if deal.get("notes"))
+    if assumed:
+        warnings.append(f"{assumed} row(s) stated no price unit and were read in the hub's quote "
+                        "unit; each says which")
     return _env(data, request, _SOURCE, warnings)
 
 
@@ -360,7 +364,7 @@ class ManualDeal(BaseModel):
     fee_currency: str | None = Field(default=None, pattern="^[A-Z]{3}$")
     status: str | None = Field(default=None, pattern="^(live|cancelled)$")
     book: str = Field(min_length=1, max_length=64)
-    #: ``phone``: a phone trade recorded once (ADR Decision 44); default ``hand``.
+    #: ``phone``: a phone trade recorded once (D44); default ``hand``.
     source: str | None = Field(default=None, pattern="^(hand|phone)$")
     #: A phone trade's call reference (free text: a recorder id, a line and time).
     call_reference: str | None = Field(default=None, max_length=200)

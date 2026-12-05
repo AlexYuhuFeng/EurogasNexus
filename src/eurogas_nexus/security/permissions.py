@@ -588,7 +588,7 @@ ROLE_REQUIREMENTS: dict[Permission, str] = {
     Permission.ADMIN: "ADMIN",
 }
 
-# Architecture V2 commercial-data boundary (06_IDENTITY_ACCESS_CONTROL_PLANE.md
+# Architecture V2 commercial-data boundary (the V2 identity and access design
 # section 7): platform administration is not a commercial super-user. These path
 # families serve prices, contract terms, positions, PnL, strategy parameters,
 # decision evidence or licensed research datasets, so they require a commercial

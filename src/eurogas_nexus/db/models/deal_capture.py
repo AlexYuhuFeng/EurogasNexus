@@ -4,7 +4,7 @@
 the same trade adds nothing, a correction or a cancellation adds a version and marks the
 earlier one superseded; nothing is deleted. Money and volume are exact decimals. Each row
 says where it came from (file and line, or entered by hand, by whom). These are the desk's
-own provisional copy of the day's trades; the ETRM stays the sole record (ADR Decision 44):
+own provisional copy of the day's trades; the ETRM stays the sole record (D44):
 ``booking_state`` says whether the ETRM has booked a trade (``booked``, with its deal number
 and when) or not yet (``provisional``, the default). A phone trade (``origin`` ``phone``) carries
 its call reference, and the ``ticket_*`` fields say when a pre-filled ETRM ticket was made for

@@ -1,4 +1,4 @@
-"""Product error taxonomy (Architecture V2 08_DECISION_APPLICATION_AI.md section 6).
+"""Product error taxonomy.
 
 Architecture V2 requires every failure a user can meet to answer four questions -
 what happened, what it affects, the likely cause, and how to recover - through a
@@ -255,7 +255,7 @@ ERROR_CATALOGUE: dict[str, ErrorDefinition] = {
             ErrorFamily.VALIDATION,
             recoverability=Recoverability.AFTER_USER_ACTION,
         ),
-        # A phone trade and its ETRM ticket (ADR Decision 44). A possible duplicate is a
+        # A phone trade and its ETRM ticket (D44). A possible duplicate is a
         # warning the trader answers (keep both), so it is not an error of the request.
         _definition(
             "possible_duplicate_trade",

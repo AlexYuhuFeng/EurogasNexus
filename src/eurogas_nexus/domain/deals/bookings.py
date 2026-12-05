@@ -1,6 +1,6 @@
 """The ETRM's bookings against the desk's provisional trades: one to one, only what differs.
 
-The ETRM is the record of every trade (ADR Decision 44). Nexus keeps a provisional copy of the
+The ETRM is the record of every trade (D44). Nexus keeps a provisional copy of the
 desk's trades so it can work during the day; when the ETRM's bookings are read, each booking
 replaces its trade. A trade and a booking are the same trade when, in this order:
 

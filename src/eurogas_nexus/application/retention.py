@@ -85,8 +85,8 @@ class DataClass:
     time_column: str | None = None
 
 
-#: The schedule. ``docs/compliance/RETENTION_SCHEDULE.md`` is written for a reader; this is
-#: what the code does. ``tests/unit/test_retention_policy.py`` keeps the two from drifting.
+#: The schedule. The table in ``docs/compliance/RETENTION_SCHEDULE.md`` is generated from it
+#: (``scripts/docs/generate_doc_tables.py``).
 DATA_CLASSES: tuple[DataClass, ...] = (
     DataClass(
         name="trading_records",
@@ -117,7 +117,7 @@ DATA_CLASSES: tuple[DataClass, ...] = (
             "deal_day_closes",
             "daily_packs",
             "deal_position_kinds",
-            # The ETRM's bookings as read (ADR Decision 44): what each trade was matched with.
+            # The ETRM's bookings as read (D44): what each trade was matched with.
             "etrm_bookings",
         ),
         floor_days=SEVEN_YEARS_DAYS,

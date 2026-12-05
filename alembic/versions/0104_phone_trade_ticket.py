@@ -1,4 +1,4 @@
-"""A phone trade recorded once, and its pre-filled ETRM ticket (ADR Decision 44, slice 2).
+"""A phone trade recorded once, and its pre-filled ETRM ticket (D44, slice 2).
 
 - ``captured_deals``: ``call_reference`` (a phone trade's call reference, free text), and the
   last ETRM ticket made for the trade through the export contract ``etrm.ticket.v1``:

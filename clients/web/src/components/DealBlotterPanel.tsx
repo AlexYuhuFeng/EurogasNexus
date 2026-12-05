@@ -11,6 +11,7 @@ import {
   dealSourceText,
   duplicateTrades,
   etrmBadge,
+  importNoteLines,
   positionKindText,
   shownDecimal,
   ticketableKeys,
@@ -22,7 +23,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const PRICE_DIGITS: Record<string, number> = { "GBp/th": 2, "EUR/MWh": 3 };
 
-// A phone trade, recorded once in the ETRM's own fields (ADR Decision 44).
+// A phone trade, recorded once in the ETRM's own fields (D44).
 const EMPTY_PHONE: ManualDealInput = {
   book: "",
   source: "phone",
@@ -87,7 +88,7 @@ export function DealBlotterPanel({ t, canWrite }: { t: Translate; canWrite: bool
       .importDeals(file, chosenBook, format || undefined)
       .then((response) => {
         const result = response.data;
-        setMessage(t("deals.imported", { file: file.name, format: result.format_title, ...result.counts }));
+        setMessage([t("deals.imported", { file: file.name, format: result.format_title, ...result.counts }), ...importNoteLines(result, t)].join(" "));
         read.refresh();
       })
       .catch(fail)

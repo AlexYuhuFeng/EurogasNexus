@@ -1,4 +1,4 @@
-"""The one-to-one rule between provisional trades and the ETRM's bookings (ADR Decision 44)."""
+"""The one-to-one rule between provisional trades and the ETRM's bookings (D44)."""
 
 from __future__ import annotations
 
