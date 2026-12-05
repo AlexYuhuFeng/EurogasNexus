@@ -58,16 +58,15 @@ def _not_ignored(findings: list[tuple[str, str]]) -> list[str]:
 
     if not findings:
         return []
-    # A missing build directory (``clients/web/dist``) is only matched by a directory pattern
-    # (``clients/*/dist/``) when asked about with its trailing slash, so ask both ways.
-    asked = {reference for _where, reference in findings}
-    asked |= {reference.rstrip("/") + "/" for reference in asked}
+    # A directory-only ignore pattern (``clients/*/dist/``) matches a missing path only when it
+    # is written with its trailing slash, so each reference is asked both ways: on a clean
+    # checkout the build output is absent and would otherwise read as a dead reference.
+    names = "".join(f"{reference}\n{reference.rstrip('/')}/\n" for _where, reference in findings)
     ignored = {
         name.rstrip("/")
         for name in subprocess.run(
             ["git", "check-ignore", "--no-index", "--stdin"],
-            cwd=ROOT, input="\n".join(sorted(asked)) + "\n", capture_output=True, text=True,
-            check=False,
+            cwd=ROOT, input=names, capture_output=True, text=True, check=False,
         ).stdout.split()
     }
     return [
