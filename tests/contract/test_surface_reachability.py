@@ -193,7 +193,7 @@ DELIBERATE: dict[str, str] = {
     "/api/discoveries": "CP-24; Today reads it server-side (desk_today), the strip later",
     "/api/opportunities/settings": "CP-08 backend; the Admin settings view is a later package",
     "/api/opportunities/statistics": "CP-08 backend; the Admin precision view is later",
-    # Gas option settlements (docs/data/GAS_OPTION_SETTLEMENTS.md): the read API is first;
+    # Gas option settlements: the read API is first;
     # the option-surface view is a later package.
     "/api/market/options/surface": "option settlements read API; the web view is later",
     "/api/reference-network/supply-corridors": "topology read API; the web view is later",
@@ -207,7 +207,7 @@ DELIBERATE: dict[str, str] = {
     "/api/audit/verify": "audit hash-chain verification, read by operators and monitoring",
     "/api/audit/checkpoint": "signed audit chain checkpoint, exported by operators to the SIEM",
     "/api/audit/prune": "dual-controlled audit prune, an operator act",
-    # ADR Decision 44: the close reads the ETRM's stored bookings; the upload-and-compare
+    # D44: the close reads the ETRM's stored bookings; the upload-and-compare
     # check is deprecated (API_CONTRACT_EVOLUTION_POLICY.md) and served until 2027-03-31.
     "/api/desk/deals/eod-check": "deprecated 2026-12-04, removal 2027-03-31; client left it",
     "/api/market/valuation-snapshots/{snapshot_id}": (

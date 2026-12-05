@@ -1,4 +1,4 @@
-"""Trades provisional until the ETRM books them (ADR Decision 44, trade capture slice 1).
+"""Trades provisional until the ETRM books them (D44, trade capture slice 1).
 
 - ``captured_deals``: ``booking_state`` (``provisional``, the default for every trade, or
   ``booked``), ``etrm_booking_id`` (the ETRM's deal number that booked it) and

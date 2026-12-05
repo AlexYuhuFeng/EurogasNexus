@@ -5,7 +5,7 @@ required, what each holds, the key that makes a row the same row on re-import, a
 rows land. The contracts:
 
 - ``etrm.deals.v1``: gas trades by trade id, cancellations too; into the books.
-- ``etrm.bookings.v1``: the ETRM's bookings, the record of the desk's trades (ADR Decision 44);
+- ``etrm.bookings.v1``: the ETRM's bookings, the record of the desk's trades (D44);
   each booking into ``etrm_bookings``, matched one to one with the provisional trades.
 - ``etrm.physical_positions.v1``: the physical schedule per gas day and hub (storage,
   offtake, imports, exports); into ``gas_day_schedule_lines``.

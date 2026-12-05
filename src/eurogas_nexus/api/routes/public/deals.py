@@ -1,6 +1,6 @@
 """Deal capture over HTTP: import exchange exports, the blotter, the ETRM entry sheet, the
 ETRM's bookings and the open differences, the close, and the daily pack (SMALL_DESK_PLAN
-section 4, steps 1-2; ADR Decision 44: trades are provisional until the ETRM books them).
+section 4, steps 1-2; D44: trades are provisional until the ETRM books them).
 
 Reads need ``portfolio.read`` and show only the caller's books (the ORM applies book scope);
 writes (an import, a manual deal, a close, sending a pack, the pack schedule) need
@@ -327,6 +327,10 @@ async def post_deal_import(
     _deals_changed()
     warnings = [] if not data["problems"] else [
         f"{len(data['problems'])} row(s) could not be read; they are listed on the blotter"]
+    assumed = sum(1 for deal in data["deals"] if deal.get("notes"))
+    if assumed:
+        warnings.append(f"{assumed} row(s) stated no price unit and were read in the hub's quote "
+                        "unit; each says which")
     return _env(data, request, _SOURCE, warnings)
 
 

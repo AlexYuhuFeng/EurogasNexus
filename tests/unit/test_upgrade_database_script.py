@@ -89,6 +89,9 @@ def test_plan_json_lists_each_revision_with_its_declaration(empty_sqlite, capsys
     assert by_revision["0040_strategy_owner_sharing"] == "irreversible"
     assert by_revision["0096_retention_by_class"] == "conditional"
     assert by_revision["0099_remove_strategy_laboratory"] == "irreversible"
+    # Decision evidence and consent withdrawals: refused while held (audit EN-02).
+    assert by_revision["0101_regas_auction_cases"] == "conditional"
+    assert by_revision["0102_publisher_consents"] == "conditional"
 
 
 def test_revisions_to_undo_walks_down_from_the_current_revision(empty_sqlite) -> None:

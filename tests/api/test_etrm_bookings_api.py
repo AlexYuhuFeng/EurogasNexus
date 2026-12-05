@@ -1,4 +1,4 @@
-"""Trades provisional until the ETRM books them (ADR Decision 44, trade capture slice 1).
+"""Trades provisional until the ETRM books them (D44, trade capture slice 1).
 
 The ETRM's bookings are read once through ``etrm.bookings.v1`` and stored; each booking
 replaces its provisional trade, matched one to one on the Nexus id the ETRM carries, else on
@@ -47,10 +47,11 @@ def test_every_captured_trade_is_provisional_until_the_etrm_books_it(desk):  # n
     blotter = client.get("/api/desk/deals", params={"day": DAY.isoformat()},
                          headers=who["trader.a"]).json()["data"]
     assert {row["booking_state"] for row in blotter["deals"]} == {"provisional"}
-    assert blotter["counts"]["provisional"] == 5
-    assert blotter["status"]["provisional"] == 5
+    # The ICE report's four trades (Henry Hub's among them) and the desk file's two.
+    assert blotter["counts"]["provisional"] == 6
+    assert blotter["status"]["provisional"] == 6
     before = _open(client, who["trader.a"])
-    assert before["read"] is None and before["counts"]["not_booked"] == 5
+    assert before["read"] is None and before["counts"]["not_booked"] == 6
 
     read = _read_bookings(client, who["trader.a"])
     assert read.status_code == 200, read.text
@@ -87,14 +88,15 @@ def test_every_captured_trade_is_provisional_until_the_etrm_books_it(desk):  # n
         ("etrm_only", "E-9"),
         ("field_differs", "BROKER:B-2611-01"),
         ("not_booked", "BROKER:B-2611-02"),
+        ("not_booked", "ICE:9100003"),
         ("not_booked", "ICE:9100004"),
     ]
     differs = next(d for d in found["differences"] if d["kind"] == "field_differs")
     assert differs["matched_by"] == "nexus_id" and differs["can_take"] is True
     assert differs["fields"] == [{"field": "volume", "ours": "7440", "etrm": "7750",
                                   "unit": "MWh"}]
-    assert found["booked"] == 3 and found["provisional"] == 2
-    assert found["counts"] == {"field_differs": 1, "not_booked": 2, "etrm_only": 1}
+    assert found["booked"] == 3 and found["provisional"] == 3
+    assert found["counts"] == {"field_differs": 1, "not_booked": 3, "etrm_only": 1}
 
     # The same file again changes nothing.
     again = _read_bookings(client, who["trader.a"]).json()["data"]["import"]
@@ -151,7 +153,7 @@ def test_taking_the_etrms_booking_makes_the_etrm_win_and_keeps_the_earlier_versi
     assert "deals.etrm_bookings" in actions and "import.etrm.bookings.v1" in actions
 
     after = _open(client, who["trader.a"])
-    assert sorted(d["kind"] for d in after["differences"]) == ["not_booked", "not_booked"]
+    assert sorted(d["kind"] for d in after["differences"]) == ["not_booked"] * 3
     row = next(r for r in client.get("/api/desk/deals", params={"day": DAY.isoformat()},
                                      headers=who["trader.a"]).json()["data"]["deals"]
                if r["deal_key"] == "ETRM:E-9")
@@ -167,7 +169,7 @@ def test_the_close_needs_a_note_only_with_open_differences_and_the_pack_names_th
                           headers=who["trader.a"])
     assert refused.status_code == 409
     assert refused.json()["detail"]["code"] == "close_note_required"
-    assert refused.json()["detail"]["open_differences"] == 4
+    assert refused.json()["detail"]["open_differences"] == 5
     old_shape = client.post("/api/desk/deals/close", json={
         "day": DAY.isoformat(), "etrm_file_name": "e.csv", "etrm_csv": "x", "note": "n"},
         headers=who["trader.a"])
@@ -180,16 +182,16 @@ def test_the_close_needs_a_note_only_with_open_differences_and_the_pack_names_th
         headers=who["trader.a"])
     assert closed.status_code == 200, closed.text
     data = closed.json()["data"]
-    assert data["differences"] == 4 and data["provisional"] == 2
+    assert data["differences"] == 5 and data["provisional"] == 3
     status = client.get("/api/desk/deals", params={"day": DAY.isoformat()},
                         headers=who["trader.a"]).json()["data"]["status"]
     assert status["closed"] is True and status["label"] is None
     assert status["closes"][0]["etrm_file_name"] == BOOKINGS
-    assert status["provisional"] == 2
+    assert status["provisional"] == 3
     with Session(engine) as session:
         events = [row for row in session.query(AuditEventRecord).all()
                   if row.action == "deals.day.close"]
-        assert len(events) == 1 and "4 open difference(s)" in events[0].detail
+        assert len(events) == 1 and "5 open difference(s)" in events[0].detail
 
     pdf = client.get("/api/desk/deals/pack", params={
         "day": DAY.isoformat(), "kind": "risk", "language": "en", "format": "pdf"},
@@ -198,7 +200,7 @@ def test_the_close_needs_a_note_only_with_open_differences_and_the_pack_names_th
     text = "".join(page.extract_text() for page in pypdf.PdfReader(
         io.BytesIO(pdf.content)).pages)
     assert "against the ETRM's bookings" in text
-    for named in ("ICE:9100004", "BROKER:B-2611-02", "E-9", "BROKER:B-2611-01"):
+    for named in ("ICE:9100003", "ICE:9100004", "BROKER:B-2611-02", "E-9", "BROKER:B-2611-01"):
         assert named in text
     assert "not booked in the ETRM" in text and "booked in the ETRM only" in text
 
@@ -209,13 +211,15 @@ def test_a_close_with_every_trade_booked_needs_no_note(desk):  # noqa: F811
     lines = (FIXTURES / BOOKINGS).read_text(encoding="utf-8").splitlines()
     header = lines[0]
     e1, e2 = lines[1], lines[2]
+    e3 = ("E-HH,2026-11-26,,desk-a,HH,BUY,2027-01-01,2027-01-31,10000,MMBtu,4.10,USD/MMBtu,"
+          ",trader.b,ICE:9100003,,,,")
     e4 = ("E-4,2026-11-26,,desk-a,TTF,SELL,2027-01-01,2027-12-31,1,MW,29.80,EUR/MWh,"
           ",trader.b,ICE:9100004,,,,")
     read = _read_bookings(client, who["trader.a"],
-                          content="\n".join([header, e1, e2, e4, ""]).encode())
+                          content="\n".join([header, e1, e2, e3, e4, ""]).encode())
     assert read.status_code == 200, read.text
     found = _open(client, who["trader.a"])
-    assert found["differences"] == [] and found["booked"] == 3
+    assert found["differences"] == [] and found["booked"] == 4
     closed = client.post("/api/desk/deals/close", json={"day": DAY.isoformat()},
                          headers=who["trader.a"])
     assert closed.status_code == 200, closed.text

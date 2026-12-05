@@ -9,7 +9,7 @@ adds a version and supersedes the earlier one, which is kept. A deal entered by 
 broker or bilateral deal) is the same record with ``origin = manual`` and the fields the
 person typed listed, so every result built from it can say so (AGENTS.md rule 19).
 
-The ETRM is the sole record (ADR Decision 44): every captured trade is a provisional copy until
+The ETRM is the sole record (D44): every captured trade is a provisional copy until
 the ETRM's bookings, read through ``etrm.bookings.v1`` (``application/etrm_bookings``), show it
 booked; only what does not match is an open difference, and the ETRM's booking wins. Closing
 the day records who closed it, the open differences left with their note, and the values the
@@ -171,6 +171,13 @@ class ImportOutcome:
             "problems": self.problems,
             "deals": self.deals,
         }
+
+
+def _read_note(code: str, value: str) -> dict[str, str]:
+    """What the reader assumed for a row, with its sentence (the client words it per language)."""
+
+    texts = {"price_unit_assumed": f"price unit not stated: read as {value}, the hub's quote"}
+    return {"code": code, "value": value, "text": texts.get(code, code)}
 
 
 def _hidden_version(session, key: str) -> int:
@@ -362,7 +369,8 @@ def import_file(
             continue
         counts[result] += 1
         outcome.deals.append({"deal_key": deal.deal_key, "line": deal.source_line,
-                              "outcome": result})
+                              "outcome": result, "notes": [_read_note(code, value)
+                                                           for code, value in deal.read_notes]})
     business_day = parsed.deals[0].trade_date if parsed.deals else now.date()
     for problem in problems:
         counts["unreadable"] += 1

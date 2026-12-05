@@ -71,7 +71,7 @@ importer (`ingestion/etrm_trades.py`).
 
 ### `etrm.bookings.v1`: the ETRM's bookings of the desk's trades
 
-The ETRM is the sole record of the desk's trades ([ADR Decision 44](../architecture/decisions/2026-12-04-provisional-trades-etrm-ticket-and-page-rule.md)).
+The ETRM is the sole record of the desk's trades (D44 in [DECISIONS.md](../DECISIONS.md)).
 Nexus keeps a provisional copy of each trade (from the venues' files and from a trade entered
 once by hand) so it can work during the day; this file is how the ETRM's bookings come back.
 It is the one input for them: the desk drops the export on **Close the business day** (step
