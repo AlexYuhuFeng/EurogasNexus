@@ -35,6 +35,10 @@ def test_a_high_entropy_value_assigned_to_a_secret_name_is_found() -> None:
     assert list(scanner.findings_in_line(line)) == [
         "high-entropy value assigned to EUROGAS_NEXUS_SECRET_KEY"
     ]
+    unquoted = "DEEPSEEK_API_KEY=" + "Zq8vR2kLm9Tx4Wp7Hs1Nd6Bf3Gj0Yc5AeQ"
+    assert list(scanner.findings_in_line(unquoted)) == [
+        "high-entropy value assigned to DEEPSEEK_API_KEY"
+    ]
 
 
 def test_readable_and_placeholder_values_pass() -> None:

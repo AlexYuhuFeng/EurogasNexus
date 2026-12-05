@@ -41,7 +41,7 @@ ASSIGNMENT = re.compile(
     \b([A-Z0-9_]*(?:API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|SECRET(?:_?KEY)?|TOKEN|PASSWORD|PASSWD))\b
     ["']?\s*(?::=|=|:)\s*
     (?:[A-Za-z_]+\()?          # an optional constructor, e.g. SecretStr(
-    ["']([^"'\s]{20,})["']
+    (?:["']([^"'\s]{20,})["']|([A-Za-z0-9+/_=-]{20,})(?=\s|$|[;,\]}]))
     """
 )
 
@@ -61,6 +61,8 @@ WORDS = re.compile(r"^[a-z]+(?:[-_.][a-z0-9]+)+$")
 ALLOWED_PATHS: dict[str, str] = {
     "scripts/ci/check_no_secrets.py": "the scanner's own patterns",
     "tests/security/test_no_secrets_scanner.py": "the scanner's test feeds it fake secrets",
+    "scripts/ci/fixtures/release.env": "a CI-only key derived from a fixed string; it protects "
+    "nothing (said in the file)",
     "tests/release/test_customer_initialization.py": "a generated Fernet key used only by tests",
     "tests/security/test_demo_profile.py": "the same test-only Fernet key",
     "tests/unit/test_preflight.py": "the same test-only Fernet key",
@@ -95,7 +97,7 @@ def findings_in_line(line: str) -> Iterator[str]:
         if match and not PLACEHOLDER.search(match.group(0)):
             yield name
     for match in ASSIGNMENT.finditer(line):
-        value = match.group(2)
+        value = match.group(2) or match.group(3)
         if PLACEHOLDER.search(value) or WORDS.match(value) or entropy(value) < ENTROPY_THRESHOLD:
             continue
         # A reference to another variable, a path, a URL or a dotted name is not a value.
