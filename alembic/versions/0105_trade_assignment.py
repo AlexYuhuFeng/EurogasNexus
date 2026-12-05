@@ -7,7 +7,9 @@
   so the Trades page stops showing them as the same trade twice). Every existing row has no
   decision and nothing kept beside it.
 
-Expand-only; the downgrade drops the five columns. Chained after ``0104_phone_trade_ticket``.
+Expand-only. The downgrade drops the five columns only while no trade has a decision linked or
+a look-alike kept beside it: with any held it refuses, and going back means restoring a verified
+backup. Chained after ``0104_phone_trade_ticket``.
 """
 
 import sqlalchemy as sa
@@ -19,11 +21,12 @@ down_revision = "0104_phone_trade_ticket"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
-    "The downgrade drops each trade's link to the decision behind it and the record of "
-    "look-alike trades kept as different trades; the trades, their trader, book, booking state "
-    "and tickets, and the audit trail (which keeps every link and every keep-both) are untouched."
+    "The downgrade refuses while any trade has a decision linked or a look-alike kept beside "
+    "it: going back would forget the decision behind each trade. Going back then means "
+    "restoring a verified backup taken before this revision. With none held it drops the five "
+    "empty columns; the trades, their trader, book, booking state and tickets are untouched."
 )
 
 
@@ -38,9 +41,38 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    migration = op.get_context()
+    if migration.as_sql:
+        # Offline (``alembic downgrade --sql``) there is no database to count rows in: the
+        # script says so, and the guard runs when the downgrade is applied to a live database.
+        migration.impl.static_output(
+            "-- 0105_trade_assignment: the downgrade refuses on a live database while a trade "
+            "has a decision linked or a look-alike kept beside it; this offline script cannot "
+            "check that."
+        )
+    else:
+        refusal = _refusal(op.get_bind())
+        if refusal:
+            raise RuntimeError(refusal)
     with op.batch_alter_table("captured_deals") as batch:
         batch.drop_column("kept_beside")
         batch.drop_column("decision_linked_at_utc")
         batch.drop_column("decision_linked_by")
         batch.drop_column("decision_ref")
         batch.drop_column("decision_kind")
+
+
+def _refusal(bind) -> str | None:
+    """Why the downgrade must not run on this database, or None."""
+
+    held = bind.execute(sa.text(
+        "SELECT count(*) FROM captured_deals "
+        "WHERE decision_kind IS NOT NULL OR decision_ref IS NOT NULL OR kept_beside IS NOT NULL"
+    )).scalar()
+    if held:
+        return (
+            f"refusing to downgrade below 0105_trade_assignment: {held} trade version(s) have a "
+            "decision linked or a look-alike kept beside them (the earlier version would forget "
+            "them); restore a verified backup taken before this revision instead"
+        )
+    return None
