@@ -1,8 +1,7 @@
 # Decisions
 
-Owner and architecture decisions that code cannot express. One line each; "D<n>" is the decision
-number earlier code comments cite. Where a line here and `AGENTS.md` differ, `AGENTS.md` wins.
-A new decision is a new line with its date; a changed one is replaced, never edited silently.
+Owner and architecture decisions code cannot express; "D<n>" is the number code comments cite.
+`AGENTS.md` wins over a line here. A changed decision is replaced with its date, never silently.
 
 ## Product boundary
 
@@ -11,13 +10,13 @@ A new decision is a new line with its date; a changed one is replaced, never edi
 - The product records the desk's deals, hedges and nominations it is told about and may pre-fill
   an order in the firm's own execution tool; a trader confirms every order there and the product
   never sends an order, nomination, tender or settlement itself (D29, AGENTS rule 8).
-- Material decisions stay with a person; no screen implies something was submitted.
+- Material decisions stay with a person; no screen implies a submission.
 - AI never produces a number a decision rests on, explains only figures it was given, and never
   sits in the flow when a person commits a trade, nomination, limit, approval or access grant.
 - Calculations, constraints and event responses are deterministic; agent planning is allowed only
   for novel investigations on a frozen snapshot (2026-11-25).
-- Every result lists its inputs and sources; a missing input is named, never filled; unknown is not
-  zero; margin, dated cash, NPV, collateral and realised P&L stay separate.
+- Every result lists its inputs and sources; a missing input is named, never filled; unknown is
+  not zero; margin, cash, NPV, collateral and realised P&L stay separate.
 - Optimisation lists ranked complete options with their consequences and full cost, never a single
   answer; a terminal's berth access rule is a hard constraint (D36, D37, 2026-11-25).
 - Role grants permissions, data scopes grant licensed rows, job function and office only choose the
@@ -28,8 +27,8 @@ A new decision is a new line with its date; a changed one is replaced, never edi
 
 - Modular monolith: FastAPI backend, PostgreSQL runtime truth, Alembic migrations, React web
   client, Tauri 2 desktop shell, typed Python SDK and CLI; every client goes through `/api`
-  (D1-D4, D7). Electron was rejected (D21, 2026-10-30).
-- Tauri is a thin host: no database, credentials, provider calls, authorisation or business logic.
+  (D1-D4, D7). Electron rejected (D21).
+- Tauri is a thin host: no database, credentials, provider calls or business logic.
 - One React client serves phone, tablet, browser and desktop; a feature change updates backend,
   SDK and web client together, with no platform-only business code.
 - Connectors fetch and parse; they do not analyse (D6). Historical projects are evidence, not source.
@@ -38,15 +37,18 @@ A new decision is a new line with its date; a changed one is replaced, never edi
   (D24 as amended by D39, 2026-11-26).
 - Market events go through a PostgreSQL transactional outbox, not a broker; news is two tables,
   not a service (D28, D35). A broker needs one of D28's measured triggers.
-- Several API processes, one poller per process, Valkey as the shared cache (D40); primary plus hot
+- API processes with one poller each and Valkey as shared cache (D40); primary plus hot
   standby, continuous backup to object storage, retention by data class (D41, 2026-11-26).
+- Licensed data use is counted per request (D31); ERP references (D33), a versioned public
+  tariff book (D34) and held capacity, priced before public tariffs (D38), are one table each.
+- ECMWF weather feeds regional gas demand (D17); settings have organisation and personal tiers (D23).
 - HiGHS for LP/MILP (D42); DuckDB and the Rust kernel are optional extras with a NumPy fallback
   (D43, 2026-12-02).
 - One UK-hosted installation for the UK, Canada and Singapore offices and a separate one in
   mainland China, sharing no database (D22); region labels are not a residency claim.
 - The ontology is the typed reference-data backbone, not a runtime graph (D25); several
   commodities, regions and books live in one installation (D26); one foundation for currencies,
-  units and time (D27).
+  units, time (D27).
 - MCP and the monitoring worker act as named least-privilege service identities; the MCP server
   holds no business logic or SQL. Authentication is installed in every profile; dual control
   applies to privilege elevation (2026-09-19).
@@ -58,8 +60,8 @@ A new decision is a new line with its date; a changed one is replaced, never edi
 - No dependency, dataset, tile service or API whose terms exclude commercial use; licensed market
   data only through the customer's entitlement (AGENTS rule 18). Every new runtime dependency gets
   a dated review in `docs/legal/DEPENDENCY_LICENSE_REVIEW.md`; a reviewed Cargo licence choice is
-  pinned to crate and checksum (D16). MinIO is refused even for tests (AGPL).
-- The product ships no basemap; the operator brings a licensed one. ENTSOG and GIE are authoritative
+  pinned to crate and checksum (D16).
+- The product ships no basemap; the operator brings one. ENTSOG and GIE are authoritative
   for topology, not pipeline geometry; an inferred corridor is never drawn as surveyed pipe.
 - ENTSOG rates stay in native units; no calorific value is assumed (D19). Energy and volume are
   never mixed without a stated calorific value.
@@ -68,9 +70,9 @@ A new decision is a new line with its date; a changed one is replaced, never edi
 - Option settlements come only from a licensed end-of-day file and are evidence, never a quote.
 - ETF and GTF are the same Danish point (code ETF, aliases GTF, GASPOINT); ETF is never TTF
   (2026-11-26).
-- Data is kept or added for a supported business use, never for provider count.
+- Data is kept for a supported business use, never for provider count.
 
-## Presentation (see docs/product/UX_REFERENCE.md)
+## Presentation
 
 - Screens follow the user's task, not backend capability; a new capability goes into an existing
   workspace and a new page needs a recorded reason (AGENTS rule 9).
@@ -82,6 +84,6 @@ A new decision is a new line with its date; a changed one is replaced, never edi
 ## Delivery
 
 - The desktop auto-updater is not shipped; the firm installs updates.
-- An RFC precedes a change to a product boundary, a stable API or data contract, or an entitlement
-  rule; the accepted outcome becomes a line here.
-- No placeholder packages or directories for future work.
+- A change to a product boundary, a stable API or data contract, or an entitlement rule is
+  proposed first; the accepted outcome becomes a line here.
+- No placeholder packages or directories.
