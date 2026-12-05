@@ -34,10 +34,10 @@ depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
 reversibility = "reversible"
 reversibility_note = (
-    "The downgrade drops the received nominations and allocations, the benchmark values and "
-    "the beach columns of capacity_bookings (the stage, who booked and confirmed). Export "
-    "them first if they are still needed: the audit log keeps who recorded each one, and "
-    "contract_daily_deliveries keeps the newest nomination and allocation in MWh."
+    "The downgrade drops the received nominations and allocations, the benchmark values, the "
+    "beach columns of capacity_bookings (the stage, who booked and confirmed) and when an "
+    "instruction was sent, so on a live database it refuses while any of them is held; "
+    "going back then means restoring a verified backup taken before this revision."
 )
 
 _TS = sa.DateTime(timezone=True)
@@ -120,6 +120,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    migration = op.get_context()
+    if migration.as_sql:
+        # Offline (``alembic downgrade --sql``) there is no database to count rows in: the
+        # script says so, and the guard runs when the downgrade is applied to a live database.
+        migration.impl.static_output(
+            "-- 0103_beach_delivery: the downgrade refuses on a live database while beach "
+            "records are held; this offline script cannot check that."
+        )
+    else:
+        refusal = _refusal(op.get_bind())
+        if refusal:
+            raise RuntimeError(refusal)
     with op.batch_alter_table("gas_day_nomination_events") as batch:
         batch.drop_column("sent_at_utc")
     with op.batch_alter_table("capacity_bookings") as batch:
@@ -131,3 +143,29 @@ def downgrade() -> None:
     op.drop_table("beach_benchmark_values")
     op.drop_index("ix_beach_daily_quantities_day", table_name="beach_daily_quantities")
     op.drop_table("beach_daily_quantities")
+
+
+#: What the downgrade would delete: table -> the rows that hold beach records.
+_HELD = {
+    "beach_daily_quantities": "",
+    "beach_benchmark_values": "",
+    "capacity_bookings": " WHERE "
+    + " OR ".join(f"{name} IS NOT NULL" for name, _kind in _BOOKING_COLUMNS),
+    "gas_day_nomination_events": " WHERE sent_at_utc IS NOT NULL",
+}
+
+
+def _refusal(bind) -> str | None:
+    """Why the downgrade must not run on this database, or None."""
+
+    held = {
+        table: bind.execute(sa.text(f"SELECT count(*) FROM {table}{where}")).scalar() or 0
+        for table, where in _HELD.items()
+    }
+    if any(held.values()):
+        counts = ", ".join(f"{count} in {table}" for table, count in held.items() if count)
+        return (
+            f"refusing to downgrade below 0103_beach_delivery: the beach records ({counts}) "
+            "would be deleted; restore a verified backup taken before this revision instead"
+        )
+    return None
