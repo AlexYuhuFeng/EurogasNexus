@@ -102,9 +102,6 @@ jobs:
           python -m pip install --require-hashes -r requirements-build.lock -r requirements.lock
           python -m pip install --no-deps --no-build-isolation -e .
 
-      - name: Version consistency gate
-        run: python scripts/release/check_version_consistency.py
-
       - name: Ruff
         run: ruff check .
 

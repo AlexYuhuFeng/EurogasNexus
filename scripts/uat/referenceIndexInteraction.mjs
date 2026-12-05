@@ -529,6 +529,17 @@ export async function inspectReferenceIndexInteraction({
       .then(() => true)
       .catch(() => false);
     if (!hubApplied) fail("the market terminal did not focus hub TTF");
+    // Selecting a priced hub also shows its observation in the inspector; on a phone that is a
+    // full-screen Detail sheet over the page. Close it with its own back button, as a reader does,
+    // before inspecting the reference indices under it (it covered the evidence rows at 390).
+    const inspectorSheet = page.locator('dialog[open][data-shell-region="inspector"]');
+    if ((await inspectorSheet.count()) > 0) {
+      const back = inspectorSheet.locator(".inspector-sheet-back").first();
+      if ((await back.count()) > 0) await back.click();
+      else await page.keyboard.press("Escape");
+      await inspectorSheet.first().waitFor({ state: "detached", timeout: 5_000 }).catch(() => undefined);
+      if ((await inspectorSheet.count()) > 0) fail("the hub's Detail sheet did not close from its back button");
+    }
 
     const ready = await page
       .waitForFunction(

@@ -470,7 +470,7 @@ def mandate_usage(
             usage.furthest_month = max(usage.furthest_month, month)
     if net:
         (hub, month), value = max(net.items(), key=lambda item: abs(item[1]))
-        usage.largest_net_mwh, usage.largest_at = value, f"{hub} {month}"
+        usage.largest_net_mwh, usage.largest_at = value, f"{hub} {_tenor(month)}"
     limit = mandate.max_net_mwh_per_month
     if limit and abs(usage.largest_net_mwh) > limit:
         breach(
@@ -486,6 +486,20 @@ def mandate_usage(
     expired = mandate.valid_until is not None and mandate.valid_until < today
     usage.status = _status(usage.utilisation, expired=expired, breached=bool(usage.breaches))
     return usage
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _tenor(month) -> str:
+    """A delivery month as the desk writes it: ``Dec-26`` (never ``2026-12``)."""
+
+    text = str(month)
+    try:
+        year, number = int(text[:4]), int(text[5:7])
+    except ValueError:
+        return text
+    return f"{_MONTHS[number - 1]}-{year % 100:02d}"
 
 
 def _whole(pct: float) -> int:

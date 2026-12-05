@@ -20,8 +20,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, type AskAnswerDTO, type CargoPlanBoardLineDTO, type MapCargoDTO, type MarketQuoteDTO, type UnitsReferenceDTO } from "@/api/client";
-import { loadRead, peekRead } from "@/app/data/readCache";
+import { api, type AskAnswerDTO, type CargoPlanBoardLineDTO, type MapCargoDTO, type MarketQuoteDTO, type PositionLadderDTO, type UnitsReferenceDTO } from "@/api/client";
+import { loadRead, peekRead, readKey } from "@/app/data/readCache";
+import { useDeskSelection } from "@/stores/deskSelection";
 import { CARGO_BOARD_KEY, readCargoBoard } from "@/app/hooks/useCargoBoard";
 import type { AnswerView, LookupState } from "@/app/answer/answerModel";
 import type { GlossaryEntry } from "@/app/answer/glossary";
@@ -152,6 +153,8 @@ function expireLive(): void {
   for (const key of ["quotes", "today"]) readCache.delete(key);
 }
 
+const DESK_LINE_LADDER_KEY = (): string => readKey("/portfolio/position-ladder", { months: 15 });
+
 /**
  * The reads tier 2 uses. A shared read is not tied to one query's AbortSignal (another query
  * may be waiting on it); the look-up itself is abandoned when its query is stale.
@@ -171,7 +174,14 @@ const reads = (
   storage: (code) => shared(`storage:${code}`, () => api.storageTargetTrajectory(code).then((r) => r.data)),
   lng: () => shared("lng", () => api.lngObservations().then((r) => r.data)),
   outages: () => shared("outages", () => api.outages(14).then((r) => r.data)),
-  ladder: () => shared("ladder", () => api.positionLadder(12).then((r) => r.data)),
+  // The desk line's own ladder read (DeskLine.tsx): the palette's position is the same figure.
+  ladder: () => shared("ladder", async () => {
+    await loadRead(DESK_LINE_LADDER_KEY(), (signal) => api.positionLadder(15, { signal }).then((r) => r.data));
+    const ladder = peekRead<PositionLadderDTO>(DESK_LINE_LADDER_KEY());
+    if (!ladder.data) throw ladder.error ?? new Error("position ladder not read");
+    return ladder.data;
+  }),
+  selectedContract: () => useDeskSelection.getState().contractKey,
   credit: () => shared("credit", () => api.creditExposure().then((r) => r.data)),
   // Not asked of a role the server refuses the terms (review round 3, B12): none held then.
   contracts: () => (canReadUpstreamContracts(useApiStore.getState().currentUser) ? shared("contracts", () => api.upstreamContracts().then((r) => r.data)) : Promise.resolve([])),

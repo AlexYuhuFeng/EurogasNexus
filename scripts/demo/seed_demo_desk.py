@@ -575,8 +575,11 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
     ``history_days`` shortens the daily history (tests); the demo default is a gas year+.
     """
 
+    from eurogas_nexus.domain.market.gas_day import gas_day_label
+
     rng = random.Random(20261107)
     today = now.date()
+    gas_today = date.fromisoformat(gas_day_label(now))
     _clear(session)
 
     for book_id, name, entity, currency in (
@@ -708,9 +711,14 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
                 open_ended=label.endswith("+"),
             )
         )
-        # 90 gas days of nominations and allocations; Haldor under-delivers lately.
+        # 90 gas days of nominations and allocations; Haldor under-delivers lately. Only days
+        # before the current gas day: between midnight and 06:00 CET the calendar day is the
+        # current gas day, whose nomination the demo gas day records against the expected
+        # quantity (review round 4: a history row for it read as a +293 % mismatch).
         for back in range(1, 91):
             day = today - timedelta(days=back)
+            if day >= gas_today:
+                continue
             nominated = dcq * (1 + rng.uniform(-0.04, 0.04))
             allocated = nominated * (1 + rng.gauss(0, 0.01))
             if cid == "demo-haldor-24" and back <= 7:
@@ -874,8 +882,11 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             trader="demo.trader",
             display_name="NBP desk trader",
             book_ids=["demo-uk-nbp"],
-            hubs=["NBP"],
-            max_net_mwh_per_month=140_000,
+            # The UK desk buys continental gas for delivery at NBP (the Kestrel UK leg buys at
+            # TTF): TTF is inside its mandate, so the first look shows one breach (Rhinmark's
+            # credit line) and one watch (Nordvik), not a hub breach (Operations review 25).
+            hubs=["NBP", "TTF"],
+            max_net_mwh_per_month=160_000,
             max_tenor_months=24,
             physical_allowed=True,
             financial_allowed=True,
@@ -895,7 +906,9 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
             # The continental desk may place its TTF gas at the neighbouring hubs, so a
             # locational opportunity out of TTF passes the mandate's hub check.
             hubs=["TTF", "THE", "ZTP", "PEG"],
-            max_net_mwh_per_month=60_000,
+            # Room for the Operations cargo (9.6 GWh sent out over four days, whichever month
+            # they fall in) on top of the desk's largest month, so the size stays below watch.
+            max_net_mwh_per_month=90_000,
             max_tenor_months=12,
             physical_allowed=True,
             financial_allowed=True,
@@ -964,7 +977,7 @@ def seed(session, now: datetime, history_days: int = HISTORY_DAYS) -> dict[str, 
         )
     )
     _seed_cross_border_position(session, now, today)
-    # Contract kinds (docs/product/CONTRACT_TYPES.md): deterministic, so no random stream moves.
+    # Contract kinds: deterministic, so no random stream moves.
     seed_typed_contracts(session, now, today)
     _seed_simulated_vessels(session, now)
     seed_market_around_the_book(session, now, rng, history_days=history_days)
@@ -1672,11 +1685,18 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
         if session.get(ContractDeliveryRecord, (cid, today)) is not None:
             continue
         # Haldor has been under-delivering (see the delivery history): its scheduler nominated
-        # 12 % under the contract quantity today, which the checklist shows as a mismatch.
+        # 12 % under what the desk expects today, the one deliberate mismatch the checklist
+        # shows; every other line is nominated within its tolerance. "What the desk expects"
+        # is the contract quantity less an outage at the source, as the gas day reads it
+        # (review round 3, R2: nominating against the contract quantity made three lines
+        # under an outage read +28 % to +242 %).
         factor = 0.88 if cid == "demo-haldor-24" else 1 + rng.uniform(-0.005, 0.005)
+        contract = session.get(UpstreamResourceContractRecord, cid)
+        expected = _demo_expected_mwh(
+            str(getattr(contract, "contract_name", None) or cid), _hub, today, dcq, now)
         session.add(ContractDeliveryRecord(
             contract_id=cid, gas_day=today,
-            nominated_mwh=round(dcq * factor, 1), allocated_mwh=None,
+            nominated_mwh=round(expected * factor, 1), allocated_mwh=None,
             tso="Transmission operator", point=point, source_system="DEMO",
             source_reference="demo:deliveries", updated_at_utc=now,
         ))
@@ -1785,6 +1805,142 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
             ))
         counts["cash_out_sets"] += 1
     session.flush()
+    counts.update(seed_demo_operations(session, now))
+    return counts
+
+
+#: Operations (web client stage 2) on a first run: a cargo sending out over several gas days at
+#: the Rotterdam terminal (the desk's cargo), an agency slot sending out an owner's cargo (the
+#: owner keeps the gas), and the capacity they and the Easington beach contract run on. Every
+#: figure is illustrative and labelled simulated; ids carry the gas day so a roll adds the
+#: day's rows and never rewrites an old one.
+DEMO_OPS_TERMINAL = ("demo-gate", "Rotterdam terminal")
+DEMO_AGENCY_OWNER = "Rhinmark Handel GmbH"
+
+
+def seed_demo_operations(session, now: datetime) -> dict[str, int]:
+    import hashlib
+
+    from eurogas_nexus.db.models import CapacityBookingRecord
+    from eurogas_nexus.db.models.lng_positions import RegasSlotRecord
+    from eurogas_nexus.db.models.regas_auction import RegasAuctionCaseRecord
+    from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
+
+    counts = {"ops_cargoes": 0, "ops_slots": 0, "ops_bookings": 0, "ops_agency_cases": 0}
+    if session.get(TradingBookRecord, "demo-nl-ttf") is None:
+        return counts
+    today = date.fromisoformat(gas_day_label(now))
+    tag = f"{today:%Y%m%d}"
+    terminal_id, terminal = DEMO_OPS_TERMINAL
+    cargo_id, slot_id = f"demo-ops-cargo-{tag}", f"demo-ops-slot-{tag}"
+    start = gas_day_start_for_date(today)
+    # One of each at a time: a roll adds the next only once the last has run out.
+    cargo_running = session.query(RegasSlotRecord).filter(
+        RegasSlotRecord.source_reference == "demo:operations-slot",
+        RegasSlotRecord.window_end_utc > start).first() is not None
+    agency_running = session.query(RegasSlotRecord).filter(
+        RegasSlotRecord.slot_id.like("demo-ops-agency-slot-%"),
+        RegasSlotRecord.window_end_utc > start).first() is not None
+    capacity_running = session.query(CapacityBookingRecord).filter(
+        CapacityBookingRecord.booking_id.like("DEMO:entry-easington-%"),
+        CapacityBookingRecord.last_gas_day >= today + timedelta(days=3)).first() is not None
+    if not cargo_running and session.get(LngCargoRecord, cargo_id) is None:
+        session.add(LngCargoRecord(
+            cargo_id=cargo_id, vessel_name="Northwind", status="discharging",
+            load_port="Load port", departed_at_utc=now - timedelta(days=14),
+            destination_terminal=terminal, destination_country="NL",
+            eta_utc=gas_day_start_for_date(today) - timedelta(hours=4), volume_m3=1_550.0,
+            energy_gwh=9.6, book_id="demo-nl-ttf", source_system="DEMO_Sim",
+            source_reference="demo:operations-cargo", updated_at_utc=now,
+        ))
+        counts["ops_cargoes"] += 1
+    if not cargo_running and session.get(RegasSlotRecord, slot_id) is None:
+        session.add(RegasSlotRecord(
+            slot_id=slot_id, terminal_name=terminal, terminal_country="NL",
+            window_start_utc=gas_day_start_for_date(today),
+            window_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            send_out_gwh_d=2.4, energy_gwh=9.6, cargo_id=cargo_id, book_id="demo-nl-ttf",
+            source_system="DEMO_Sim", source_reference="demo:operations-slot",
+            updated_at_utc=now,
+        ))
+        counts["ops_slots"] += 1
+    # The cargo is sold ex-terminal as it sends out, booked in the ETRM as one sale over the
+    # four send-out days, so the desk's TTF position and its gas day are both unchanged. (Kept
+    # once as a gas-day schedule line only, the sale reached the gas day but not the position:
+    # the desk read 2,400 MWh/d long today it had sold, review round 4.)
+    sale_id = f"demo-ops-sale-{tag}"
+    if not cargo_running and session.get(ScreenOrderObservationRecord, sale_id) is None:
+        session.add(ScreenOrderObservationRecord(
+            order_observation_id=sale_id, provider_id="ETRM", venue="ETRM",
+            account_label="Ex-terminal buyer", external_order_id=sale_id, side="SELL",
+            order_type="LIMIT", hub="TTF", product="BOM", contract_code="TTF-BOM",
+            delivery_start_utc=start,
+            delivery_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            price=round(_curve_price("TTF", _month_start(today, 0)), 2), currency="EUR",
+            unit="EUR/MWh", quantity_mwh=2_400.0 * 4,
+            filled_quantity_mwh=2_400.0 * 4, remaining_quantity_mwh=0, status="FILLED",
+            observed_at_utc=now - timedelta(days=1), source_system="ETRM",
+            source_reference="demo:operations-cargo-sale", linked_strategy_id=None,
+            linked_resource_id=None, research_only=True, human_review_required=True,
+            book_id="demo-nl-ttf",
+        ))
+    session.flush()
+    counts["ops_sale_nominations"] = _nominate_demo_cargo_sale(session, now)
+    # The agency slot: won at a regas auction under a contract where the desk does not buy the
+    # cargo (``regas_auction.position_seam``: no cargo purchase), so the gas is the owner's.
+    case_id = f"demo-ops-agency-{tag}"
+    if not agency_running and session.get(RegasAuctionCaseRecord, case_id) is None:
+        session.add(RegasAuctionCaseRecord(
+            case_id=case_id, book_id="demo-nl-ttf", title=f"Agency slot for {DEMO_AGENCY_OWNER}",
+            terminal_id=terminal_id, terminal_name=terminal, hub="TTF", counterparty_id="RHM",
+            counterparty_name=DEMO_AGENCY_OWNER, state="won",
+            auction_closes_at_utc=now - timedelta(days=3), inputs={"demo": True},
+            version=1, created_by="demo-seed", created_at_utc=now, updated_by="demo-seed",
+            updated_at_utc=now, closed_by="demo-seed", closed_at_utc=now - timedelta(days=3),
+            close_note="Won (simulated demo case).",
+            position_seam={
+                "booked": True, "hedges": [], "cargo_purchase": None,
+                "hedges_note": "The owner keeps the gas and its price: the desk books no hedge "
+                               "for it.",
+                "regas_slot": {"terminal_name": terminal, "hub": "TTF", "book_id": "demo-nl-ttf",
+                               "source_system": "REGAS_AUCTION", "source_reference": case_id},
+            },
+        ))
+        counts["ops_agency_cases"] += 1
+    agency_slot = f"demo-ops-agency-slot-{tag}"
+    if not agency_running and session.get(RegasSlotRecord, agency_slot) is None:
+        session.add(RegasSlotRecord(
+            slot_id=agency_slot, terminal_name=terminal, terminal_country="NL",
+            window_start_utc=gas_day_start_for_date(today + timedelta(days=1)),
+            window_end_utc=gas_day_start_for_date(today + timedelta(days=4)),
+            send_out_gwh_d=6.0, energy_gwh=18.0, cargo_id=None, book_id="demo-nl-ttf",
+            source_system="REGAS_AUCTION", source_reference=case_id, updated_at_utc=now,
+        ))
+        counts["ops_slots"] += 1
+    # Capacity: Easington entry for the Haldor beach contract (GB entry capacity is held in
+    # kWh/d; 2,000 MWh/d covers the contract while the field is out, not once it is back) and
+    # the Rotterdam send-out the cargo runs on.
+    for booking_id, kind, facility_kind, facility_id, name, direction, book, quantity, unit in (
+        (f"DEMO:entry-easington-{tag}", "entry", "point", "GB-EASINGTON", "Easington",
+         "ENTRY", "demo-uk-nbp", 2_000_000.0, "kWh/d"),
+        (f"DEMO:sendout-gate-{tag}", "send_out", "terminal", terminal_id, terminal, None,
+         "demo-nl-ttf", 2_400.0, "MWh/d"),
+    ):
+        if capacity_running or session.get(CapacityBookingRecord, booking_id) is not None:
+            continue
+        session.add(CapacityBookingRecord(
+            booking_id=booking_id, source_system="DEMO", external_id=booking_id.split(":")[1],
+            book_id=book, kind=kind, facility_kind=facility_kind, facility_id=facility_id,
+            facility_name=name, operator="Transmission operator", direction=direction,
+            product="DAILY", firmness="firm", acquired_via="auction", first_gas_day=today,
+            last_gas_day=today + timedelta(days=6), quantity=quantity, quantity_unit=unit,
+            quantity_basis="per_day", price=None, price_unit=None, currency=None,
+            counterparty=None, source_reference="demo:operations-capacity",
+            content_hash=hashlib.sha256(booking_id.encode()).hexdigest(), recorded_at_utc=now,
+            updated_at_utc=now, released_at_utc=None,
+        ))
+        counts["ops_bookings"] += 1
+    session.flush()
     return counts
 
 
@@ -1792,6 +1948,53 @@ def seed_demo_gas_day(session, now: datetime) -> dict[str, int]:
 #: fictional shipper codes the demo scheduling system nominates it under (SCHED-1).
 DEMO_TRADE_NOMINATED = "demo-etrm-ald-1"
 DEMO_SHIPPER_CODES = {"own": "DEMO-EGN-01", "Aldermoor Energy plc": "DEMO-ALD-01"}
+
+
+def _nominate_demo_cargo_sale(session, now: datetime) -> int:
+    """Today's and tomorrow's nomination of the Northwind ex-terminal sale, matched in full, as
+    the demo scheduling import would record it: a bilateral ETRM deal the scheduler never
+    nominated is a reconciliation break, and this sale is not one of the demo's planted
+    breaks. Idempotent by fixed id; nothing here nominates."""
+
+    from eurogas_nexus.db.models import GasDayNominationEventRecord
+    from eurogas_nexus.domain.market.gas_day import gas_day_label, gas_day_start_for_date
+    from eurogas_nexus.domain.market.hub_cutoffs import nomination_deadline
+
+    today = date.fromisoformat(gas_day_label(now))
+    added = 0
+    sales = session.query(ScreenOrderObservationRecord).filter(
+        ScreenOrderObservationRecord.source_reference == "demo:operations-cargo-sale").all()
+    for order in sales:
+        start, end = order.delivery_start_utc, order.delivery_end_utc
+        if start.tzinfo is None:
+            start, end = start.replace(tzinfo=UTC), end.replace(tzinfo=UTC)
+        days = max(1, round((end - start).total_seconds() / 86_400))
+        quantity = round(float(order.quantity_mwh) / days, 1)
+        for day in (today, today + timedelta(days=1)):
+            if not start <= gas_day_start_for_date(day) < end:
+                continue
+            deadline = nomination_deadline(day)
+            rows = [("sent", min(deadline - timedelta(hours=1), now - timedelta(minutes=30)))]
+            if deadline + timedelta(hours=1) <= now:
+                rows.append(("confirmed", deadline + timedelta(hours=1)))
+            for status, at in rows:
+                event_id = f"demo-nom-{day:%Y%m%d}-{order.order_observation_id}-{status}"
+                if session.get(GasDayNominationEventRecord, event_id) is not None:
+                    continue
+                session.add(GasDayNominationEventRecord(
+                    event_id=event_id, gas_day=day,
+                    line_ref=f"trade:{order.order_observation_id}", hub=order.hub,
+                    book_id=order.book_id, step="nomination", status=status,
+                    quantity_mwh=quantity, agent=None, origin="import",
+                    recorded_by="Scheduling import" if status == "sent"
+                    else "Transmission operator",
+                    recorded_at_utc=at, note=None, source_system=SOURCE,
+                    counterparty=order.account_label, direction="out", point=None,
+                    shipper_code=DEMO_SHIPPER_CODES["own"], counterparty_shipper_code=None,
+                    counterparty_quantity_mwh=quantity if status == "confirmed" else None,
+                ))
+                added += 1
+    return added
 
 
 def seed_demo_trade_nominations(session, now: datetime) -> int:
@@ -2892,6 +3095,24 @@ def _demo_rate_rows(now: datetime, days: int) -> list:
     return rows
 
 
+def _demo_expected_mwh(contract_name: str, hub: str, day: date, dcq: float,
+                       now: datetime) -> float:
+    """What the gas day expects a demo contract to deliver on ``day``: its daily quantity,
+    capped by a demo outage at its source as ``application/gas_day.contract_lines`` caps it."""
+
+    from eurogas_nexus.application.gas_day import outage_adjustments
+
+    rows = [{"balancing_zone": row.balancing_zone, "facility_name": row.asset_name,
+             "technical_capacity": row.technical_capacity,
+             "unavailable_capacity": row.unavailable_capacity,
+             "start_utc": row.event_start_utc, "end_utc": row.event_stop_utc,
+             "event_id": row.message_id, "source_reference": row.source_reference}
+            for row in _demo_outages(now)]
+    found = outage_adjustments(contract_name, hub, day, rows)
+    cut = max((item.share * item.day_share for item in found), default=0.0)
+    return float(dcq) * (1.0 - cut)
+
+
 def _demo_outages(now: datetime, suffix: str = "") -> list:
     """The two fictional outages: the Norwegian-shelf field out since 75 hours before ``now``
     for six days (so the landings over its days are held), the export line since 30 hours
@@ -3023,7 +3244,11 @@ def _roll_outages(session, now: datetime) -> int:
 def _roll_deliveries(session, now: datetime, rng: random.Random) -> int:
     from sqlalchemy import func
 
-    today = now.date()
+    from eurogas_nexus.domain.market.gas_day import gas_day_label
+
+    # The current gas day, not the calendar day: its row is the nomination the demo gas day
+    # records (between midnight and 06:00 CET the two differ).
+    today = date.fromisoformat(gas_day_label(now))
     written = 0
     for cid, _name, point, _hub, dcq, *_rest in CONTRACTS:
         if session.get(UpstreamResourceContractRecord, cid) is None:

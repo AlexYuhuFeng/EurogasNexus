@@ -21,6 +21,7 @@ import {
   paletteCommandHidden,
   filterPaletteCommands,
   cargoCommands,
+  operationsCommands,
   contractCommands,
   counterpartyCommands,
   glossaryCommands,
@@ -83,6 +84,8 @@ export interface CommandPaletteOptions {
   contracts?: ReadonlyArray<{ key: string; label: string }>;
   /** Counterparties with a credit line, found by name (B10). */
   counterparties?: readonly string[];
+  /** Entry points and capacity facilities Operations' timeline names (review T5). */
+  entryPoints?: readonly string[];
   onNavigate: (command: PaletteCommand) => void;
   onInspect: (kind: InspectorSubjectKind, ref: string) => void;
   onUtility: (utility: NonNullable<PaletteCommand["target"]["utility"]>) => void;
@@ -134,6 +137,7 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
       ...hubCommands(HUBS).filter((command) => (visible ? visible(command) : true)),
       ...contractCommands(options.contracts ?? [], HUBS).filter((command) => (visible ? visible(command) : true)),
       ...counterpartyCommands(options.counterparties ?? []).filter((command) => (visible ? visible(command) : true)),
+      ...operationsCommands(options.entryPoints ?? []).filter((command) => (visible ? visible(command) : true)),
     ],
     [
       offersAiCommands,
@@ -142,6 +146,7 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
       options.cargoes,
       options.contracts,
       options.counterparties,
+      options.entryPoints,
       options.activeWorkspace,
       options.context.routeId,
       options.context.resourceId,

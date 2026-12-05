@@ -54,7 +54,7 @@ _SOURCE_ARGS = {
 #: Read bounds per scheduled public-source run, in one place. The ingestor's own default
 #: (``--limit 20``) is an operator's sample size, not a production read: under it the
 #: ENTSOG reference read was partial and refused, and flows fetched 4 records (live,
-#: 2026-11-13). Sizes measured live (docs/data/LIVE_BRINGUP_2026-11-12.md):
+#: 2026-11-13). Sizes measured live:
 #:
 #: * ENTSOG: 789 connection points and 1,283 operator point directions; a gas day of all
 #:   points is a few thousand raw rows per indicator, so a 7-day unscoped flow or capacity
