@@ -19,6 +19,10 @@ const PATTERNS: Record<string, RegExp> = {
   adhocTime: /toISOString\(\)\.slice\((?:0, (?:1[3-9])|1[1-9])|toLocaleDateString\(|toLocaleTimeString\(|\bUTC`|\} UTC</g,
   // A number in the browser's locale rather than the app's language.
   browserLocaleNumber: /\.toLocaleString\(\s*\)|\.toLocaleString\(undefined|\.toLocaleString\(\[\]/g,
+  // A date or time formatter built outside app/time/: a time shown without its zone (rule 17).
+  // Date arithmetic in a zone (gas-day keys, countdown parts) is counted too, so it moves into
+  // app/time/ rather than growing.
+  intlDateTime: /new Intl\.DateTimeFormat\(/g,
 };
 
 function sources(dir: string): string[] {
