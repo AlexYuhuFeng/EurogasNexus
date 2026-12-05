@@ -443,7 +443,7 @@ CONFIG_VARS: tuple[ConfigVar, ...] = (
             "fails closed rather than serving unauthenticated callers.",
         ),
     ),
-    # --- Security review 2026-11 (docs/security/SECURITY_REVIEW_REMEDIATION_2026-11.md) ---
+    # --- Security review 2026-11 ---
     ConfigVar(
         name="EUROGAS_NEXUS_AUDIT_RETENTION_DAYS",
         scope="OPERATOR",

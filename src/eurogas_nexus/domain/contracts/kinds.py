@@ -1,4 +1,4 @@
-"""Contract kinds: the discriminator and each kind's typed terms (docs/product/CONTRACT_TYPES.md).
+"""Contract kinds: the discriminator and each kind's typed terms.
 
 A firm holds several kinds of agreement whose terms, optionality and risks differ. Every
 contract stays one row of ``upstream_resource_contracts``; ``contract_kind`` says which kind it

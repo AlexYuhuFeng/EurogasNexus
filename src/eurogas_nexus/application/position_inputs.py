@@ -959,7 +959,7 @@ def ladder_inputs(
     fob_cargoes: list[tuple[str, str | None]] = []  # FOB contract id, the cargo it names
 
     for contract in contracts:
-        # Contract kinds (CONTRACT_TYPES.md): a master is no position; an FOB cargo is
+        # Contract kinds: a master is no position; an FOB cargo is
         # exposure to its formula, not to a European hub, until it is sold or discharged.
         terms = kinds.terms_of(contract.contract_kind, contract.kind_terms)
         if not kinds.feeds_book(contract.contract_kind, terms):

@@ -35,7 +35,7 @@ way, and all spellings come from one parser (`eurogas_nexus.release.versioning`)
 The application reports `version`, `channel` and `commit` as separate fields
 (`GET /api/runtime/release`, client `releaseMetadata.ts`); nothing is derived from a file
 name. A preview is never labelled signed or commercial, a beta or an RC is never marked
-latest, and a stable client never consumes preview update metadata (`UPDATE_POLICY.md`).
+latest, and a stable client never consumes preview update metadata.
 
 A beta publishes exactly as an RC does (the same `publish-preview-rc` job, the same gates,
 x64 and arm64 Linux built). The two never mix: a beta version (`1.0.0b1`) releases only on

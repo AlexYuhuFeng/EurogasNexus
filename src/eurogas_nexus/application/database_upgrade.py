@@ -334,7 +334,10 @@ def run_downgrade(
                 f"{exc.__class__.__name__}",
                 summary={**summary, "reached_revision": reached},
             )
-            emit(f"FAILED at {reached}: {exc.__class__.__name__}")
+            # A migration that refuses (a conditional downgrade holding records) says why and
+            # what to do instead; any other error is named by class only.
+            reason = f": {exc}" if type(exc) is RuntimeError else ""
+            emit(f"FAILED at {reached}: {exc.__class__.__name__}{reason}")
             return 1
         _write_audit(
             engine,
