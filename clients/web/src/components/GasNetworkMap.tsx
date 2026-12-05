@@ -45,7 +45,7 @@ import {
   muteVectorBasemap,
   transformCoordinate,
 } from "@/app/mapTileProviders";
-import type { RouteGeometryState } from "@/components/ResourcePoolPathOverlay";
+import type { RouteGeometryState } from "@/app/resourcePoolMapPaths";
 import { FACILITY_ICON, drawFacilityIcon, drawVesselIcon, vesselIconId } from "@/app/mapIcons";
 import { hubDeskName, labelFeatures, mapLabels, type MapLabel } from "@/app/mapLabels";
 import { basemapNameExpression } from "@/app/basemapLabels";

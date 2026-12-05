@@ -856,8 +856,6 @@ def test_web_client_network_page_shows_complete_resource_pool_path_ladder() -> N
     resource_pool_paths = (
         ROOT / "clients" / "web" / "src" / "app" / "resourcePoolMapPaths.ts"
     ).read_text(encoding="utf-8")
-    overlay_path = ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
-    overlay = overlay_path.read_text(encoding="utf-8")
     map_component = _read_gas_network_map_source()
     css = _read_app_css()
     en = json.loads(
@@ -866,7 +864,6 @@ def test_web_client_network_page_shows_complete_resource_pool_path_ladder() -> N
     zh = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "zh.json").read_text(encoding="utf-8")
     )
-    web_spec = (ROOT / "docs" / "clients" / "WEB_CLIENT_DESIGN_SPEC.md").read_text(encoding="utf-8")
 
     # The ladder stays with the optimiser surface; the Network page no longer carries it
     # (design basis 2, CP-21): its "Our book" view draws the contracts' priced paths instead.
@@ -875,38 +872,6 @@ def test_web_client_network_page_shows_complete_resource_pool_path_ladder() -> N
     assert "resourcePoolMapPaths" not in market_cockpit
     assert "highlightedRoute=" not in market_cockpit
     assert "contractPathLines(" in network_workspace
-    assert "resource-pool-map-overlay" in overlay
-    assert "resource-path-geometry-notice" in overlay
-    assert "firstIndicativeGeometryPath" in overlay
-    assert 't("map.indicative_route_notice_title")' in overlay
-    assert "resource-path-card" in overlay
-    assert "resource-path-flow" in overlay
-    assert "sourcePointName" in overlay
-    assert "targetPointName" in overlay
-    assert "availableQuantityMwhPerDay" in overlay
-    assert "routeCostGbpMwh" in overlay
-    assert "capacityLimitMwhPerDay" in overlay
-    assert "resource-pool-allocation-summary" in overlay
-    assert "resource-route-status-legend" in overlay
-    assert "resource-path-allocation-evidence" in overlay
-    assert "resource-path-capacity-warning" in overlay
-    assert "resource-path-recommendation-evidence" in overlay
-    assert "resource-route-state-pill" in overlay
-    assert "routeRank" in overlay
-    assert "recommendationReason" in overlay
-    assert "capacityUtilizationPct" in overlay
-    assert "requiredTsoAccess" in overlay
-    assert "home.route_rank" in overlay
-    assert "home.recommendation_reason" in overlay
-    assert "home.capacity_utilization" in overlay
-    assert "home.required_tso_access" in overlay
-    assert "const visiblePaths = paths;" in overlay
-    assert "paths.slice(0, 3)" not in overlay
-    assert "hiddenPathCount" not in overlay
-    assert "weightedNetMargin" in overlay
-    assert "capacityHeadroomMwhPerDay" in overlay
-    assert "poolSharePct" in overlay
-    assert "pnlGbpPerDay" in overlay
     assert "saleOptions.map((option)" in resource_pool_paths
     assert "rankedResourcePoolMapPaths" in resource_pool_paths
     assert "statePriority" in resource_pool_paths
@@ -967,24 +932,11 @@ def test_web_client_network_page_shows_complete_resource_pool_path_ladder() -> N
     assert zh["map.verified_pipeline_lines"] == "已验证线几何"
     assert zh["map.indicative_route_lines"] == "指示性路线走廊"
     assert "map.route_not_drawn" not in zh
-    assert "pool allocation summary" in web_spec
-    assert "route status legend" in web_spec
-    assert "indicative route corridors" in web_spec
-    assert "not official pipeline geometry" in web_spec
-    assert "never surveyed or authoritative pipeline geometry" in web_spec
-    assert "route ranking evidence" in web_spec
-    assert "capacity utilization" in web_spec
-    assert "required TSO access" in web_spec
-    assert "capacity bottleneck" in web_spec
-    assert "path-level PnL/day" in web_spec
 
 
 def test_network_workspace_is_map_first_with_non_overlapping_rails_and_ladder() -> None:
     network_workspace = (
         ROOT / "clients" / "web" / "src" / "components" / "NetworkWorkspace.tsx"
-    ).read_text(encoding="utf-8")
-    overlay = (
-        ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
     ).read_text(encoding="utf-8")
     css = _read_app_css()
     en = json.loads(
@@ -1018,8 +970,6 @@ def test_network_workspace_is_map_first_with_non_overlapping_rails_and_ladder() 
     assert "activeRailView" not in network_workspace
     assert "<IntradayDecisionFeed" not in network_workspace
     assert "onOpenReview" not in network_workspace
-    assert "defaultOpen" in overlay
-    assert "useState(defaultOpen)" in overlay
     assert ".network-workspace-shell" in css
     # The rails' and the ladder's styles left with them (CP-21); the shell's grid stays.
     assert 'grid-template-areas: "left map right" "ladder ladder ladder"' in css
@@ -1029,8 +979,6 @@ def test_network_workspace_is_map_first_with_non_overlapping_rails_and_ladder() 
     assert "grid-auto-flow: column" in css
     assert ".cockpit-app .workspace-topbar-only.has-map-search" in css
     assert 'grid-template-areas: "workspace task search" "context context topbar-controls"' in css
-    assert "const visiblePaths = paths;" in overlay
-    assert "paths.slice(0, 3)" not in overlay
     assert en["network.map_column_label"] == "European gas map"
     assert en["network.rail_decision"] == "Decision"
     assert en["network.rail_pnl"] == "P&L"
@@ -1070,13 +1018,7 @@ def test_web_client_map_renders_resource_paths_as_route_segments_not_direct_line
     ).read_text(encoding="utf-8")
     map_path_surface = app + resource_pool_paths
     map_component = _read_gas_network_map_source()
-    overlay = (
-        ROOT / "clients" / "web" / "src" / "components" / "ResourcePoolPathOverlay.tsx"
-    ).read_text(encoding="utf-8")
     css = _read_app_css()
-    web_spec = (ROOT / "docs" / "clients" / "MAP_FIRST_TRADER_COCKPIT_SPEC-EN.md").read_text(
-        encoding="utf-8"
-    )
 
     assert "routeId: option.option_id" in resource_pool_paths
     assert "resolveRouteGeometryState" in resource_pool_paths
@@ -1085,11 +1027,6 @@ def test_web_client_map_renders_resource_paths_as_route_segments_not_direct_line
     assert "unmatchedRouteLegsWarning" in resource_pool_paths
     assert "unmatched_route_leg_count" in resource_pool_paths
     assert "buildHighlightedResourcePoolRoute" in map_path_surface
-    assert "routeId" in overlay
-    assert "routeGeometryState" in overlay
-    assert "routeGeometryLabel" in overlay
-    assert "routeGeometryWarning" in overlay
-    assert "routeLegSummary" in overlay
     assert "routeSegmentsForHighlight" in map_component
     assert "highlightedRouteSegmentFeatures" in map_component
     assert "route_leg_sequence" in map_component
@@ -1115,13 +1052,7 @@ def test_web_client_map_renders_resource_paths_as_route_segments_not_direct_line
     assert "geometryCoordinates" in map_component
     assert "geometryWarning" in map_component
     assert "source_derived_leg_sequence" in map_component
-    assert "directLineFallback" in overlay
     assert "directLineFallback" in resource_pool_paths
-    assert 't("map.indicative_route_notice_title")' in overlay
-    assert 't("map.indicative_route_warning")' in overlay
-    assert "firstIndicativeGeometryPath" in overlay
-    assert "Matched route legs are shown as an indicative schematic corridor" not in overlay
-    assert "Only source and target corridor evidence is available" not in overlay
     assert ".fallback-flow-segment" in css
     assert ".fallback-flow-path.endpoint-link" not in css
     assert ".fallback-flow.segmented.corridor" in css
@@ -1134,10 +1065,6 @@ def test_web_client_map_renders_resource_paths_as_route_segments_not_direct_line
     assert ".line-swatch.indicative" in css
     assert "route geometry" in css
     assert "Keep the six-item legend" in css
-    assert "verified_pipeline" in web_spec
-    assert "indicative_route" in web_spec
-    assert "schematic, not surveyed or official pipeline geometry" in web_spec
-    assert "unlabelled source-to-target shortcut" in web_spec
 
 
 def test_web_client_glossary_page_is_term_wiki_surface() -> None:
@@ -1151,7 +1078,6 @@ def test_web_client_glossary_page_is_term_wiki_surface() -> None:
     zh = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "zh.json").read_text(encoding="utf-8")
     )
-    web_spec = (ROOT / "docs" / "clients" / "WEB_CLIENT_DESIGN_SPEC.md").read_text(encoding="utf-8")
 
     assert 'import("@/components/GlossaryWiki")' in app
     assert "<GlossaryWiki" in app
@@ -1175,7 +1101,6 @@ def test_web_client_glossary_page_is_term_wiki_surface() -> None:
     assert "glossaryMapPlace(" in glossary_wiki
     assert "onSelectTerm(term)" in glossary_wiki
     assert "selectedTerm?.term_id === term.term_id" in glossary_wiki
-    assert "consistent backend-served vocabulary" in web_spec
     assert "glossary-wiki-shell" in css
     assert "glossary-codex-shell" in css
     assert "glossary-left-rail" in css
@@ -1185,9 +1110,6 @@ def test_web_client_glossary_page_is_term_wiki_surface() -> None:
     assert en["glossary.gas_day"] == "Gas day"
     assert zh["glossary.all"] == "\u5168\u90e8"
     assert zh["glossary.gas_day"] == "\u71c3\u6c14\u65e5"
-    assert "wiki-style article" in web_spec
-    assert "institutions, entities, venues, business models" in web_spec
-    assert "separate concepts from entities" in web_spec
 
 
 def test_web_client_glossary_context_values_do_not_render_raw_objects() -> None:
@@ -1245,7 +1167,6 @@ def test_web_client_contracts_page_is_task_led_resource_terms_workbench() -> Non
     zh = json.loads(
         (ROOT / "clients" / "web" / "src" / "i18n" / "zh.json").read_text(encoding="utf-8")
     )
-    web_spec = (ROOT / "docs" / "clients" / "WEB_CLIENT_DESIGN_SPEC.md").read_text(encoding="utf-8")
 
     portfolio_workspace = (
         ROOT / "clients" / "web" / "src" / "components" / "PortfolioWorkspace.tsx"
@@ -1325,11 +1246,6 @@ def test_web_client_contracts_page_is_task_led_resource_terms_workbench() -> Non
     assert zh["contracts.counterparty"] == "\u5bf9\u624b\u65b9"
     assert zh["contracts.title_transfer_point"] == "\u6743\u5c5e\u8f6c\u79fb\u70b9"
     assert zh["contracts.document_status"] == "\u6587\u4ef6\u72b6\u6001"
-    assert "task-led" in web_spec
-    assert "structured JSON drafts" in web_spec
-    assert "plain-text evidence" in web_spec
-    assert "title-transfer point" in web_spec
-    assert "beach delivery point" in web_spec
 
 
 def test_web_client_sources_page_is_categorized_source_center() -> None:

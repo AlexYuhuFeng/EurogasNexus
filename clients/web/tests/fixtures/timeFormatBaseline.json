@@ -80,9 +80,6 @@
   "src/components/ReferenceNetworkCatalogue.tsx": {
     "browserLocaleNumber": 1
   },
-  "src/components/ResourcePoolPathOverlay.tsx": {
-    "browserLocaleNumber": 2
-  },
   "src/components/ReviewWorkspace.tsx": {
     "browserLocaleNumber": 1
   },

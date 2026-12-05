@@ -857,19 +857,14 @@ test("the route-state badges are rendered and measured in every language and vie
   assert.ok(call < screenshot, "the badge check precedes the page screenshot");
   assert.match(workspaceCheck, /routeStateBadges,/);
 
-  // The fixture is the overlay's own markup: the component renders the same classes the page
-  // function mounts, and the CSS the check measures is the stylesheet being built.
+  // The fixture mounts the route-state pill markup, and the CSS the check measures is the
+  // stylesheet being built.
   const collector = readFileSync(
     new URL("../../../scripts/uat/readToRender.mjs", import.meta.url),
     "utf8",
   );
   assert.match(collector, /"resource-route-state-pill " \+ state/);
   assert.match(collector, /\[data-uat-route-state-fixture\]/);
-  const overlay = readFileSync(
-    new URL("../src/components/ResourcePoolPathOverlay.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.match(overlay, /className=\{`resource-route-state-pill \$\{path\.routeState\}`\}/);
   const css = readAppCss();
   assert.match(css, /\.resource-route-state-pill\.candidate \{\s*background: var\(--ds-badge-candidate-bg\);/);
 

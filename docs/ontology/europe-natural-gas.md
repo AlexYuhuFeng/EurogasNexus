@@ -4,7 +4,6 @@
 
 - **Role**: Instantiation of the ontology methodology for the **European natural gas trading domain**, serving as a domain reference baseline for Eurogas Nexus gap analysis and architecture alignment. See [Ontology authority](ONTOLOGY_AUTHORITY.md) for how the three executable/exchange ontologies relate.
 - **Nature**: A **domain architecture / ontology skeleton** document; it contains no code or implementation details.
-- **Version**: v0.5.0.
 - **Discipline**: The methodology (metamodel, L1–L5 layers, seeds vs. bindings) is shared; the commodity entities, controlled vocabularies, institutional rules, and computable constraints here belong to the European natural gas domain.
 
 ---

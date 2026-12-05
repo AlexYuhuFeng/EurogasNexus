@@ -284,8 +284,8 @@ export function evaluateReadToRender({ status, groups, evidence = [], source = n
  * 4.5 the product requires for its 10px label - but only because that run's seeded data happened
  * to place a candidate path. The overlay's legend and pills are data-dependent, so a later run
  * without a candidate could pass while rendering nothing to measure. This fixture makes the three
- * states deterministic: `mountRouteBadgeFixture` renders exactly the pill markup
- * `ResourcePoolPathOverlay` renders (`<em class="resource-route-state-pill {state}">label</em>`)
+ * states deterministic: `mountRouteBadgeFixture` renders the route-state pill markup
+ * (`<em class="resource-route-state-pill {state}">label</em>`)
  * with the labels the sweep read from the app's own `clients/web/src/i18n` files, inside the
  * displayed workspace page - so the production stylesheet and its theme tokens are the ones in
  * force - and `evaluateRouteBadgeContrast` holds the measured colours and boxes to the product's
