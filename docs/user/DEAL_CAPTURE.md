@@ -1,8 +1,8 @@
 # Deal capture and the end of the day
 
-Book → **Blotter**. The day's deals come in from the exchange exports and by hand, go out as the
-ETRM entry sheet, are checked against the ETRM at the end of the day, and reach managers and the
-remote risk function as the daily pack (PDF and XLSX, English and Chinese). The ETRM stays the
+Book → **Blotter**. The day's deals come in from the exchange exports and as phone trades
+recorded once, go to the ETRM as a ticket per phone trade or the entry sheet, are checked against
+the ETRM's bookings at the end of the day, and reach managers and the remote risk function as the daily pack (PDF and XLSX, English and Chinese). The ETRM stays the
 official record: everything here is the desk's own copy, labelled *desk estimate, before ETRM
 close* until the day is closed. Nothing here places, sends or pre-fills an order (AGENTS.md rule 8).
 
@@ -14,9 +14,15 @@ close* until the day is closed. Nothing here places, sends or pre-fills an order
 - **Watched folder**: with `EUROGAS_NEXUS_DEAL_DROP_DIR` set, drop the file in
   `<folder>/<book id>/` (or `<folder>/<book id>/<layout name>/`). The monitoring worker imports
   it and moves it to `imported/` or `refused/` beside a `.result.txt` note.
-- **By hand** (broker and bilateral deals): *Enter a deal by hand*. The deal is marked as entered
-  by hand on the blotter, in the ETRM sheet's *Source* column and in the packs, with the fields
-  that were typed.
+- **A phone trade** (bilateral and voice-broker deals): *Record a phone trade*, once, in the
+  ETRM's own fields: counterparty, buy or sell, hub, period, volume and its unit, price and its
+  unit, physical or financial, when it was traded (empty: now), the trader (empty: you) and the
+  call's reference (a recorder id, a line and time). The book is the one chosen above. The trade
+  is provisional until the ETRM books it, and is marked *Phone* on the blotter, in the ETRM
+  sheet's *Source* column and in the packs, with the fields that were typed. If a live trade of
+  the same day has the same counterparty, side, hub, period, volume and price, the form asks
+  whether it is the same trade: *Keep both* records it beside the other (written in the audit
+  trail), *Don't record it* leaves it out. See section 4 for its ETRM ticket.
 
 Exporting the same day again is safe: a deal is recognised by its venue and venue trade id, so a
 repeat adds nothing; a changed deal becomes a new version (the earlier one is kept, see
@@ -69,28 +75,52 @@ not read are listed above the deals with the reason; mark one as dealt with (for
 entering it by hand). Totals by hub and delivery period follow, with the average buy and sell
 prices.
 
-## 4. The ETRM entry sheet
+## 4. The ETRM ticket and the ETRM entry sheet
 
-*ETRM entry sheet (XLSX)* or *(CSV)*: the day's live deals in the column order, headers and
-formats of the ETRM's entry template, ready to paste or load.
+**ETRM ticket (phone trades).** A phone trade needs no second typing in the ETRM: *Make ETRM
+ticket* on its row (or *Make ETRM ticket (N phone trades)* for every phone trade of the day that
+has none yet) saves a file in the ETRM's import layout (`etrm.ticket.v1`, see
+`docs/integration/ETRM_ERP_IMPORT_CONTRACTS.md`) with our trade id in the external reference
+column. Give it to the ETRM's import. The row's *Provisional* badge then reads *Ticket made* with
+the time (who made it and the file's name on hover), and once the ETRM's bookings are read and
+one carries our id, the trade is booked and the badge goes. A ticket is made once per trade:
+*Make again* is only for a ticket the ETRM did not receive; the new file says the trade is sent
+again, and both tickets are in the audit trail. A trade from an exchange file, a cancelled one or
+one already booked gets no ticket. Nexus does not book the trade: the ETRM's own controls do.
 
-## 5. Check against the ETRM and close the day
+**ETRM entry sheet.** *ETRM entry sheet (XLSX)* or *(CSV)*: the day's live deals in the column
+order, headers and formats of the ETRM's entry template, ready to paste or load. A phone trade
+whose ticket was made says so in the sheet's *Source* column, so it is not keyed twice.
 
-Load the ETRM's own export of the day (the columns of `scripts/ops/import_etrm_trades.py`, plus
-the column that carries the exchange reference if the ETRM has one). Every difference is listed:
-a deal captured but not in the ETRM, an ETRM trade not captured, and for each pair a different
-buy/sell, hub, period, volume, price or counterparty. Pairs are found by the exchange reference,
-else by terms (said on the row). Write a short note against each difference; *Close the day* is
-offered once every difference has one, and the close is recorded with your name in the audit
-trail. A day can be closed again (for example after a late correction); the earlier close is kept.
+## 5. The ETRM's bookings and the close
+
+A captured trade is **provisional** until the ETRM books it (a quiet *Provisional* mark on the
+blotter, or *Ticket made* for a phone trade whose ETRM ticket was made). The close has three
+steps:
+
+1. **ETRM bookings**: drop the ETRM's bookings export (`etrm.bookings.v1`, see
+   `docs/integration/ETRM_ERP_IMPORT_CONTRACTS.md`). Each booking is stored by its id; a later
+   read replaces it. The step shows the last read's file, time and count, and how many trades are
+   booked. A booking pairs with one trade: our trade id in the ETRM's external reference, else the
+   venue's reference. A paired trade is booked.
+2. **Open differences**: only the mismatches are listed, of three kinds: *fields differ* (status,
+   book, buy/sell, hub, period, volume, price or counterparty), *not booked in the ETRM*, and *in
+   the ETRM only*. *Take the ETRM's booking* replaces our trade with the ETRM's (or adds the trade
+   the ETRM booked alone); it is recorded with your name in the audit trail. A matching pair
+   needs nothing.
+3. **Close**: with no open difference the day closes as it is. With open differences it closes
+   with a note, and the daily pack names each difference with that note. After the close the
+   day's book is the ETRM's bookings; trades the ETRM has not booked stay provisional and are
+   named. A day can be closed again (for example after a late correction); the earlier close is
+   kept.
 
 ## 6. The daily pack
 
 - **Management summary**: P&L for the day, month and year to date; volume traded by hub and
   period; open position by hub and month; limit usage; prices held for the next month.
 - **Risk pack**: P&L by trader and hub; exposure per counterparty against its limit and its
-  guarantee with the guarantee's expiry; mandate checks (options, tenor, volume); the end-of-day
-  check with each acknowledgement; rows not read; deals not valued.
+  guarantee with the guarantee's expiry; mandate checks (options, tenor, volume); each open
+  difference against the ETRM's bookings with the close's note; rows not read; deals not valued.
 
 Download either in English or Chinese, PDF or XLSX, to send by hand. *Send* queues them for
 e-mail to the recipient lists an administrator keeps under Settings → Notifications (*Daily
