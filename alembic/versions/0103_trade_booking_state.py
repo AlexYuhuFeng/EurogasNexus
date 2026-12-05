@@ -9,8 +9,9 @@
   fields in the ETRM's own units, and when it was first read, last changed and last read. A
   cancelled booking keeps its row (``status`` ``cancelled``).
 
-Expand-only; the downgrade drops the table and the three columns. Chained after
-``0102_publisher_consents``.
+Expand-only. The downgrade drops the table and the three columns only while no ETRM booking
+is stored and no trade is booked: with rows held it refuses, and going back means restoring a
+verified backup. Chained after ``0102_publisher_consents``.
 """
 
 import sqlalchemy as sa
@@ -22,11 +23,12 @@ down_revision = "0102_publisher_consents"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
-    "The downgrade drops the stored ETRM bookings (read the ETRM's export again after a "
-    "re-upgrade to restore them) and each trade's booking state; the trades themselves and "
-    "every close are untouched, and the audit trail keeps each read and each booking taken."
+    "The downgrade refuses while any ETRM booking is stored or any trade is booked: going back "
+    "would forget which trades the ETRM booked. Going back then means restoring a verified "
+    "backup taken before this revision. With none held it drops the empty table and each "
+    "trade's provisional state; the trades themselves and every close are untouched."
 )
 
 
@@ -74,6 +76,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    migration = op.get_context()
+    if migration.as_sql:
+        # Offline (``alembic downgrade --sql``) there is no database to count rows in: the
+        # script says so, and the guard runs when the downgrade is applied to a live database.
+        migration.impl.static_output(
+            "-- 0103_trade_booking_state: the downgrade refuses on a live database while ETRM "
+            "bookings are stored or trades are booked; this offline script cannot check that."
+        )
+    else:
+        refusal = _refusal(op.get_bind())
+        if refusal:
+            raise RuntimeError(refusal)
     op.drop_index("ix_etrm_bookings_venue_ref", table_name="etrm_bookings")
     op.drop_index("ix_etrm_bookings_external", table_name="etrm_bookings")
     op.drop_index("ix_etrm_bookings_day", table_name="etrm_bookings")
@@ -82,3 +96,21 @@ def downgrade() -> None:
         batch.drop_column("booked_at_utc")
         batch.drop_column("etrm_booking_id")
         batch.drop_column("booking_state")
+
+
+def _refusal(bind) -> str | None:
+    """Why the downgrade must not run on this database, or None."""
+
+    stored = bind.execute(sa.text("SELECT count(*) FROM etrm_bookings")).scalar()
+    booked = bind.execute(sa.text(
+        "SELECT count(*) FROM captured_deals "
+        "WHERE booking_state <> 'provisional' OR etrm_booking_id IS NOT NULL"
+    )).scalar()
+    if stored or booked:
+        return (
+            f"refusing to downgrade below 0103_trade_booking_state: {stored} ETRM booking(s) "
+            f"are stored and {booked} trade version(s) are booked (the earlier version would "
+            "forget which trades the ETRM booked); restore a verified backup taken before this "
+            "revision instead"
+        )
+    return None
