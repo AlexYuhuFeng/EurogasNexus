@@ -97,8 +97,8 @@ jobs:
       - name: Markdown links
         run: python scripts/ci/check_markdown_links.py
 
-      - name: Dead references (code gated, Markdown reported)
-        run: python scripts/ci/check_dead_references.py --gate code --quiet
+      - name: Dead references (code and Markdown gated)
+        run: python scripts/ci/check_dead_references.py --gate code,markdown --quiet
 
       - name: No secrets in tracked files (AGENTS rule 12)
         run: python scripts/ci/check_no_secrets.py

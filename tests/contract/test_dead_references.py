@@ -1,8 +1,7 @@
 """Dead references (scripts/ci/check_dead_references.py): a path named in a file must exist.
 
-The code category (``docs/...md`` named in code, comments, docstrings and workflows) is gated;
-the markdown category (backticked repository paths in ``.md`` files) is reported only until the
-documentation pruning lands.
+Both categories are gated: code (``docs/...md`` named in code, comments, docstrings and
+workflows) and markdown (backticked repository paths in ``.md`` files).
 """
 
 from __future__ import annotations
@@ -37,9 +36,9 @@ def test_a_reference_to_a_missing_document_is_found(tmp_path: Path, monkeypatch)
     assert checker.markdown_findings(["b.md"]) == ["b.md:1: scripts/ci/gone.py"]
 
 
-def test_no_code_names_a_missing_document() -> None:
+def test_no_code_or_document_names_a_missing_path() -> None:
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--gate", "code", "--quiet"],
+        [sys.executable, str(SCRIPT), "--gate", "code,markdown", "--quiet"],
         cwd=ROOT, capture_output=True, text=True, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
