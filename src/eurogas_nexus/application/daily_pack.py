@@ -134,7 +134,7 @@ _TEXT: dict[str, tuple[str, str]] = {
                 "deal and its ETRM trade count once. Net in therms per day at NBP, MMBtu per "
                 "day at Henry Hub, MW at the continental hubs.",
                 "头寸为账簿加上尚未进入 ETRM 账簿的 {n} 笔捕获交易；"
-                "同一笔交易与其 ETRM 记录只计一次。净额单位：NBP 为撇姆/日，亨利港为 MMBtu/日，"
+                "同一笔交易与其 ETRM 记录只计一次。净额单位：NBP 为色姆/日，Henry Hub 为 MMBtu/日，"
                 "欧陆枢纽为 MW。"),
     "pnl.method": ("P&L of captured deals at the position ladder's prices: (price - deal "
                    "price) x MWh per delivery month; the day is the change since the previous "

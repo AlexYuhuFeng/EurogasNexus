@@ -4,7 +4,7 @@ RBAC job-function roles expand into explicit permissions. Commercial data
 entitlement remains separate (principal.data_scopes) and is never encoded in
 a role string. Unknown roles/permissions fail closed.
 
-Architecture V2 (``06_IDENTITY_ACCESS_CONTROL_PLANE.md`` section 7) separates
+Architecture V2 separates
 platform administration from commercial-data access: ``ADMIN`` is a
 *platform administration bundle* (identity, API keys, audit, providers,
 runtime, capability catalogue) and holds no commercial-data permission. An

@@ -6945,7 +6945,7 @@
   "glossary.term.concept-lng": "LNG",
   "glossary.term.price-spread-location": "Location spread",
   "glossary.term.price-mark-to-market": "Mark-to-Market",
-  "glossary.term.lng-max-bid": "Maximum DES bid",
+  "glossary.term.lng-max-bid": "DES price at target margin",
   "glossary.term.product-ma": "Month-ahead",
   "glossary.term.concept-netback": "Netback",
   "glossary.term.contract-nomination": "Nomination",
