@@ -159,6 +159,38 @@ def test_every_dockerfile_base_image_is_admitted() -> None:
     assert not unknown, f"AGENTS rule 5: base image not in the allowlist: {unknown}"
 
 
+def _images_and_services_in_use() -> tuple[set[str], set[str]]:
+    images: set[str] = set()
+    services: set[str] = set()
+    for path in _compose_files():
+        for name, service in yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))[
+            "services"
+        ].items():
+            services.add(name)
+            if (service or {}).get("image"):
+                images.add(_image_name(service["image"]))
+    for path in _tracked():
+        if not re.search(r"(?:^|/)(?:Docker|Container)file[^/]*$", path):
+            continue
+        for match in re.finditer(
+            r"^FROM\s+(?:--\S+\s+)*(\S+)",
+            (ROOT / path).read_text(encoding="utf-8"),
+            re.MULTILINE | re.IGNORECASE,
+        ):
+            images.add(_image_name(match.group(1)))
+    return images, services
+
+
+def test_every_allowlisted_image_and_service_is_still_in_use() -> None:
+    images, services = _images_and_services_in_use()
+    stale_images = sorted(set(ALLOWED_IMAGES) - images)
+    stale_services = sorted(set(ALLOWED_SERVICES) - services)
+    assert not stale_images and not stale_services, (
+        "allowlist entries nothing uses any more; remove them so the list stays the runtime "
+        f"inventory: images {stale_images}, services {stale_services}"
+    )
+
+
 def _python_distributions() -> set[str]:
     names: set[str] = set()
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
