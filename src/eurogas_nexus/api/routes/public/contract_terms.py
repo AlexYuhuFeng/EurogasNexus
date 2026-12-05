@@ -1,4 +1,4 @@
-"""A contract's term bank over HTTP (docs/product/CONTRACT_TERM_BANK.md).
+"""A contract's term bank over HTTP (application/contract_terms.py).
 
 Reads need ``portfolio.read``; a contract outside the caller's books answers 404 (the ORM
 applies book scope). Recording, confirming, rejecting or removing a term, and reading a signed or

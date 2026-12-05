@@ -1,6 +1,6 @@
 """A contract's term bank: read the signed or scanned copy, keep each term, run what it sets up.
 
-``docs/product/CONTRACT_TERM_BANK.md``. A trader uploads a contract's signed or scanned PDF;
+A trader uploads a contract's signed or scanned PDF;
 the product reads it (its text layer, or OCR where the server has Tesseract) with the intake's
 patterns and records each term it finds as a **proposal**, with the page and the words. Where
 the administrator allows contract text to be sent to the model (both AI data-sharing
