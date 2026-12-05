@@ -48,7 +48,7 @@ old names of the tasks that remain.
 
 The available workspaces depend on your access and job profile. A job profile organises
 your workspace; roles and data scopes determine the actions and information available.
-See [Roles and responsibilities](../product/ROLES_AND_RESPONSIBILITIES.md).
+See [role authorization](../operations/IDENTITY_AUDIT_GOVERNANCE.md#role-authorization).
 
 Open **Settings** from the account menu for language, appearance and personal display
 preferences. The account menu also opens Help & manual, Administration (for administrators) and
@@ -63,9 +63,10 @@ platforms and release status. Record that release during [onboarding](CLIENT_ONB
 
 The workstation supports analysis and decision recording. Trade execution, nomination
 submission and settlement processing remain in your firm's execution and operating systems.
-Use the [release readiness record](../release/RELEASE_READINESS.md) for delivery approval
-and the [release notes](../../CHANGELOG.md) for changes.
+Use the [release notes](../../CHANGELOG.md) for changes; the delivery package supplied with the
+release lists what it contains for acceptance.
 
 [Screenshot walkthroughs](../user/manual/README.md) provide examples using test records.
-The [technical documentation index](../README.md) contains deployment, API and methodology
-references for administrators and specialists.
+Administrators and specialists find deployment references in [deployment](../deployment/README.md),
+API references in the [Python SDK documentation](../sdk/README.md) and the system design in
+[architecture](../architecture/ARCHITECTURE.md).
