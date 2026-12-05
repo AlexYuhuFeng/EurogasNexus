@@ -9,7 +9,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 scratch="$(mktemp -d)"
-trap 'rm -rf "$scratch"' EXIT
+# On any exit, release a stub child still waiting so no process outlives the test.
+trap 'touch "$scratch/release" 2>/dev/null; sleep 0.3; rm -rf "$scratch"' EXIT
 
 git init -q --bare "$scratch/remote.git"
 git clone -q "$scratch/remote.git" "$scratch/work" 2>/dev/null
