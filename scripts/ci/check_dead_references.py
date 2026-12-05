@@ -58,14 +58,28 @@ def _not_ignored(findings: list[tuple[str, str]]) -> list[str]:
 
     if not findings:
         return []
-    names = "\n".join(reference for _where, reference in findings) + "\n"
+    # A directory-only rule (``clients/*/dist/``) matches a path that does not exist only when
+    # it is asked with its trailing slash, so each reference is asked both ways.
+    asked = {name for _where, reference in findings for name in (reference, _as_dir(reference))}
     ignored = set(
         subprocess.run(
             ["git", "check-ignore", "--no-index", "--stdin"],
-            cwd=ROOT, input=names, capture_output=True, text=True, check=False,
+            cwd=ROOT,
+            input="\n".join(sorted(asked)) + "\n",
+            capture_output=True,
+            text=True,
+            check=False,
         ).stdout.split()
     )
-    return [f"{where}: {reference}" for where, reference in findings if reference not in ignored]
+    return [
+        f"{where}: {reference}"
+        for where, reference in findings
+        if reference not in ignored and _as_dir(reference) not in ignored
+    ]
+
+
+def _as_dir(reference: str) -> str:
+    return reference.rstrip("/") + "/"
 
 
 def code_findings(files: list[str]) -> list[str]:
