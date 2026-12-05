@@ -17,6 +17,9 @@ from eurogas_nexus.db.base import Base
 from eurogas_nexus.db.models import IdentityPrincipalRecord
 from eurogas_nexus.db.models.observation import AuditEventRecord
 
+#: A Fernet key generated for tests only; it protects nothing.
+TEST_FERNET_KEY = "1mDk0Q0m9K4pXc2rWb7tLzYvHsAeNfRgUjOiPlMnQ4E="  # secret-scan: allow
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "demo" / "start_public_demo.py"
 SEED_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "demo" / "seed_demo_desk.py"
 
@@ -38,7 +41,7 @@ def _seed_module():
 def _required() -> dict[str, str]:
     return {
         "DATABASE_URL": "postgres://user:placeholder@db.example:24865/defaultdb?sslmode=require",
-        "EUROGAS_NEXUS_SECRET_KEY": "1mDk0Q0m9K4pXc2rWb7tLzYvHsAeNfRgUjOiPlMnQ4E=",
+        "EUROGAS_NEXUS_SECRET_KEY": TEST_FERNET_KEY,
         "EUROGAS_NEXUS_DEV_LOGIN_PASSWORD": secrets.token_urlsafe(18),
     }
 

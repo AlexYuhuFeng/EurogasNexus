@@ -10,7 +10,7 @@ name: Native build-only acceptance
 # It does not install or launch the native applications. A green run proves that
 # the three authoritative desktop packages and portable native binaries built from
 # this source with the pinned toolchain and locks. Installed UI acceptance and code
-# signing remain separate gates (see docs/release/acceptance/26_NATIVE_BUILD_ACCEPTANCE.md).
+# signing remain separate gates.
 
 on:
   workflow_call:
