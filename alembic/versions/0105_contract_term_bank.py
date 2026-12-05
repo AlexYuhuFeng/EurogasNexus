@@ -16,7 +16,7 @@ down_revision = "0104_benchmark_methodology"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
     "The downgrade drops every contract's recorded terms and the list of documents read (the "
     "contracts and their own terms are untouched), so on a live database it refuses while any "
