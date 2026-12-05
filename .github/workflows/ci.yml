@@ -97,6 +97,9 @@ jobs:
       - name: Markdown links
         run: python scripts/ci/check_markdown_links.py
 
+      - name: No secrets in tracked files (AGENTS rule 12)
+        run: python scripts/ci/check_no_secrets.py
+
       - name: Configuration contract
         # Every environment variable the code reads must be declared in
         # src/eurogas_nexus/core/config_contract.py, every declaration must have a

@@ -15,6 +15,27 @@ if [ -n "$untracked" ]; then
   exit 1
 fi
 
+# No secret in the tree or in the commits being pushed (AGENTS rule 12). git passes the pushed
+# refs on stdin as "<local ref> <local sha> <remote ref> <remote sha>"; a new branch is scanned
+# from where it leaves origin/main.
+python scripts/ci/check_no_secrets.py
+zero=0000000000000000000000000000000000000000
+if [ ! -t 0 ]; then
+  while read -r _local_ref local_sha _remote_ref remote_sha; do
+    [ -z "${local_sha:-}" ] || [ "$local_sha" = "$zero" ] && continue
+    if [ "$remote_sha" = "$zero" ]; then
+      base=$(git merge-base "$local_sha" origin/main 2>/dev/null || true)
+    else
+      base=$remote_sha
+    fi
+    if [ -n "$base" ]; then
+      python scripts/ci/check_no_secrets.py --range "$base..$local_sha"
+    else
+      python scripts/ci/check_no_secrets.py --range "$local_sha"
+    fi
+  done
+fi
+
 # The lint must be the pinned one. A newer ruff sorted an import differently and passed here
 # while hosted CI, which installs from the lock, failed on 2026-11-27.
 pinned_ruff=$(sed -n 's/^ruff==\([0-9.]*\).*/\1/p' requirements.lock | head -1)
