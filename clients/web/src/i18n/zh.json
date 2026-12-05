@@ -6945,7 +6945,7 @@
   "glossary.term.concept-lng": "液化天然气",
   "glossary.term.price-spread-location": "地点价差",
   "glossary.term.price-mark-to-market": "盯市估值",
-  "glossary.term.lng-max-bid": "DES 最高出价",
+  "glossary.term.lng-max-bid": "目标利润下的 DES 价位",
   "glossary.term.product-ma": "次月",
   "glossary.term.concept-netback": "净回值",
   "glossary.term.contract-nomination": "提名",

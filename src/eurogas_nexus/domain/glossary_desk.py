@@ -452,13 +452,14 @@ def desk_glossary_terms() -> list[GlossaryTerm]:
         ),
         _t(
             "lng-max-bid",
-            "Maximum DES bid",
+            "DES price at target margin",
             "lng",
-            "The most the firm can pay for a delivered cargo at a terminal: the hub price for the "
-            "arrival month on the gas sent out, less regas, entry, fuel, port, boil-off and "
-            "charter, less the target margin, per MWh of cargo bought.",
-            "公司在某接收站可为到岸货物支付的最高价格：到港月枢纽价格乘以外输气量，减去再气化、入网、"
-            "燃料、港口、蒸发与租船成本及目标利润，按每 MWh 采购量计。",
+            "The DES price for a delivered cargo at a terminal that still leaves the target "
+            "margin: the hub price for the arrival month on the gas sent out, less regas, entry, "
+            "fuel, port, boil-off and charter, less the target margin, per MWh of cargo bought. "
+            "A reference for the desk, not a bid limit.",
+            "到岸货物在某接收站仍保留目标利润的 DES 价位：到港月枢纽价格乘以外输气量，减去再气化、入网、"
+            "燃料、港口、蒸发与租船成本及目标利润，按每 MWh 采购量计。这是供交易台参考的价位，不是出价限额。",
             related=("Netback", "DES / FOB", "Regas slot"),
             formula="bid = (sent-out × hub − costs) ÷ cargo − margin",
             where=("Portfolio → Routes → LNG cargo bid",),
