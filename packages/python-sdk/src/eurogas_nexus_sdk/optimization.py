@@ -260,9 +260,11 @@ class StorageDispatchResultDTO(BaseModel):
     """
 
     status: str
-    objective_value_gbp: float = 0.0
+    #: ``None`` unless ``status`` is ``optimal``: an unsolved run has no objective.
+    objective_value_gbp: float | None = None
     decisions: list[dict] = Field(default_factory=list)
-    terminal_inventory_mwh: float = 0.0
+    #: ``None`` unless ``status`` is ``optimal``.
+    terminal_inventory_mwh: float | None = None
     warnings: list[str] = Field(default_factory=list)
     human_review_required: bool = True
     currency: str | None = None
