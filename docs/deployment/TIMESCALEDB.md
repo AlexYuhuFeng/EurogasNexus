@@ -1,7 +1,7 @@
 # TimescaleDB Community Edition (optional)
 
 **Audience:** the operator of a self-hosted PostgreSQL runtime store.
-**Decision:** [ADR Decision 39](../architecture/ARCHITECTURE_DECISION_RECORD.md#decision-39-timescaledb-community-edition-is-an-optional-extension-off-by-default).
+**Decision:** [ADR Decision 39](../DECISIONS.md).
 **Default:** off. PostgreSQL 16 without the extension is a complete runtime store; nothing in the
 product needs TimescaleDB, and development, CI, the demo and every test run without it.
 
