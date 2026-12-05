@@ -1345,7 +1345,7 @@ def seed_demo_review_case(session, now: datetime) -> int:
 
 
 #: One demo contract of each typed kind; the master is first so its confirmation can name it.
-#: The demo's beach supply contract (docs/product/BEACH_DELIVERY.md), on the UK book.
+#: The demo's beach supply contract (domain/beach), on the UK book.
 DEMO_BEACH_CONTRACT = "demo-beach-esker"
 TYPED_DEMO_CONTRACTS = ("demo-mspa-atlantic", "demo-mspa-atlantic-cn07", "demo-tender-skarv",
                         DEMO_BEACH_CONTRACT)

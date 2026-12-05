@@ -97,9 +97,9 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         # optimiser's input; both read-only.
         "/api/desk/regas-auctions/{case_id}/owner-statement",
         "/api/desk/regas-auctions/{case_id}/optimiser-input",
-        # Beach delivery (docs/product/BEACH_DELIVERY.md): templates, contracts, the Operations
-        # read, performance and benchmark values; per contract the capacity, cost, pass-back and
-        # balance reads and the daily records (each audited; nothing is sent).
+        # Beach delivery (domain/beach, application/beach_delivery.py): templates, contracts,
+        # the Operations read, performance and benchmark values; per contract the capacity, cost,
+        # pass-back and balance reads and the daily records (each audited; nothing is sent).
         "/api/desk/beach/templates",
         "/api/desk/beach/contracts",
         "/api/desk/beach/operations",

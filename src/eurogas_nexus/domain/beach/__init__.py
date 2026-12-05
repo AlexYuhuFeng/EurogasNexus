@@ -1,4 +1,4 @@
-"""Gas bought at the beach: the desk as shipper at an entry point (docs/product/BEACH_DELIVERY.md).
+"""Gas bought at the beach: the desk as shipper at an entry point.
 
 The upstream seller nominates its production; the desk takes the gas at a beach terminal's
 entry point, holds the entry capacity (booked in stages), instructs the scheduling agent each
