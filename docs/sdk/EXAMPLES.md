@@ -329,7 +329,7 @@ The script also contains a `with_retries` helper with exponential back-off. See
 Each firm cargo at sea as one plan: its slot status, the last change to it in one line, and
 the energy per hub and delivery month against the hedges recorded for it. Decision support
 only; nothing is traded or nominated. See
-[LNG cargo in transit](../engineering/Commercial-Intelligence-V3/12_LNG_CARGO_IN_TRANSIT.md).
+LNG cargo in transit.
 
 ```python
 from eurogas_nexus_sdk.lng_cargo_plan import fetch_cargo_plan, fetch_cargo_plans, try_cargo_eta

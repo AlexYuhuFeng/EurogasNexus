@@ -6,9 +6,9 @@ mainland China** for the China office. The two do not share a database. Data mov
 the primary to China only as approved, one-way, signed exports. This is a hub with one
 sovereign spoke, not a federation of peers.
 
-This builds on [GLOBAL_DATA_DEPLOYMENT_ASSESSMENT.md](GLOBAL_DATA_DEPLOYMENT_ASSESSMENT.md)
+This builds on GLOBAL_DATA_DEPLOYMENT_ASSESSMENT.md
 (what the code does and does not isolate) and
-[REGIONAL_EXCHANGE_PROTOCOL_V1.md](REGIONAL_EXCHANGE_PROTOCOL_V1.md) (the envelope for
+REGIONAL_EXCHANGE_PROTOCOL_V1.md (the envelope for
 cross-installation transfers). Legal conclusions belong to the customer's counsel; this
 document states the engineering choice and the constraints it is built to respect.
 
@@ -71,7 +71,7 @@ is different on every row of the table, so it gets its own installation.
 ## Identity and access across offices
 
 - One OIDC identity provider per legal entity. Job functions and office come from the
-  profile ([ROLES_AND_RESPONSIBILITIES.md](../product/ROLES_AND_RESPONSIBILITIES.md)).
+  profile (ROLES_AND_RESPONSIBILITIES.md).
 - Positions roll up by **book → business → region → legal entity → firm** in one reporting
   currency (Portfolio → Exposure; Decision 26), so head office reads the global book and each
   region or desk its part.

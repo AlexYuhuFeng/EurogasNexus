@@ -2,7 +2,7 @@
 
 For: compliance officers, the data protection officer, internal audit and the operators who
 run the product. Decision record:
-[2026-11-26-standby-backup-object-storage-retention](../architecture/decisions/2026-11-26-standby-backup-object-storage-retention.md).
+[DECISIONS.md](../DECISIONS.md) (D41).
 What the code does is in `src/eurogas_nexus/application/retention.py`; the schedule table
 below is generated from it.
 

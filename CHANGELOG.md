@@ -18,7 +18,7 @@ version lives under [docs/release/notes](docs/release/notes).
   licensed end-of-day file you import (ICE Endex, EEX or CME; there is no free feed), with a
   clearly flagged simulated demo series. They can be read through an entitlement-gated API and
   as dataset-builder features. See
-  [docs/data/GAS_OPTION_SETTLEMENTS.md](docs/data/GAS_OPTION_SETTLEMENTS.md).
+  [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ### Removed
 
@@ -235,7 +235,7 @@ what the customer receives: [docs/release/DELIVERY_PACKAGE_1.0.0-beta.md](docs/r
 - **Desk glossary**: 74 terms with unit, formula, worked example and where each appears.
 - **Branding**: one mark everywhere, a branded installer (English and Chinese), splash
   and sign-in screen.
-- **User manual** by role, and a [platform strategy](docs/product/PLATFORM_STRATEGY.md)
+- **User manual** by role, and a platform strategy
   for macOS, iPad, iPhone, Android and HarmonyOS.
 - Excel and PDF exports beside CSV on every report table.
 

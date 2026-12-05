@@ -12,7 +12,7 @@ documentation has to be readable by each of them and has to stay true to the cod
 2. **Maintain one factual baseline.** Write and review the English source first, then edit
    the Chinese companion for native use. If they disagree, verify the installed/released
    behaviour and correct both before client distribution. A change to a client guide updates
-   its companion in the same commit. Record deferred internal-reference work in the backlog.
+   its companion in the same commit.
 3. **Every `-CN` file has an English source.** A Chinese-only specification is not
    allowed; `tests/contract/test_documentation_language.py` enforces this.
 4. **Exceptions.**
@@ -21,50 +21,9 @@ documentation has to be readable by each of them and has to stay true to the cod
      not rewritten after the fact.
    - *Terminology tables and the ontology* may show the English term with its Chinese
      equivalent, because the pair is the content.
-   - *Code comments and docstrings* follow `CODING_STANDARDS.md`.
+   - *Code comments and docstrings* are English.
 5. **Plain, specific English.** Desk vocabulary (gas day, WD/DA/BOM, MA, Cal, p/th,
    EUR/MWh) is used as traders use it; see `docs/product/UX_REFERENCE.md`.
-
-### Translation backlog
-
-Canonical files still written mainly in Chinese. The guard test fails if a file is added
-here or if a new one appears; this backlog is now **empty** (both `CODING_STANDARDS.md`
-and `europe-natural-gas.md` now have canonical English sources with `-CN` companions).
-
-| File | Plan |
-|---|---|
-| *None* | Backlog cleared; all canonical specifications are English with `-CN` companions where localized. |
-
-## Document Standard
-
-Every new or substantially updated document in `docs/` must follow this standard:
-
-1. **Diátaxis four-quadrant classification** (mirrored in [`docs/README.md`](../README.md)):
-   - **Tutorials** (`docs/user/QUICK_START.md`, `docs/user/manual/`, `docs/sdk/QUICKSTART.md`): learning-oriented walkthroughs with runnable steps and verified expected outputs.
-   - **How-to guides** (`docs/guides/`, `docs/operations/`, `docs/deployment/`): task-oriented procedures stating outcome, prerequisites, numbered steps, and recovery paths.
-   - **Reference** (`docs/api/`, `docs/sdk/REFERENCE.md`, `docs/architecture/*_CONTRACT.md`): accurate, verifiable descriptions aligned with code and generated artifacts.
-   - **Explanation** (`docs/architecture/ARCHITECTURE.md`, `docs/policies/`, `docs/ontology/`): architectural rationale, boundaries, and domain semantics.
-
-2. **Standard Document Metadata Header** (for new or updated specifications, policies, and runbooks):
-
-   ```markdown
-   | Field | Value |
-   |---|---|
-   | **Status** | `Normative` \| `Current` \| `Proposal` \| `Superseded` \| `Historical Record` |
-   | **Audience** | e.g., Operators, Traders, Risk & Compliance, Integrators, Contributors |
-   | **Owner** | Owning engineering or domain role |
-   | **Last verified** | Baseline date or commit / release version (`1.0.0-beta`) |
-   ```
-
-   `Superseded` and `Historical Record` documents must carry a prominent top notice linking to
-   the authoritative replacement so readers never act on stale plans or retired drafts.
-
-3. **Enterprise FinTech & Trading-Desk Precision Rules**:
-   - **Native units & currencies**: State exact desk units (`EUR/MWh`, `p/th`, `USD/MMBtu`, `MWh/d`, `mcm/d`, `GWh/d`, `TWh`) and never conflate energy with volume without an explicit conversion factor.
-   - **Timezone & gas-day basis**: Specify gas-day boundaries (06:00 CET/CEST for continental European hubs, 05:00–05:00/06:00 UK clock for NBP as documented) and UTC/ISO 8601 timestamps on APIs.
-   - **Data provenance & licensing boundaries**: Distinguish public sources (`ENTSOG`, `GIE`, `ECB`, `ENTSO-E`), customer-entitled commercial feeds (`ICE`, `EEX`, `Trayport`, `Argus`, `Platts`), and simulated demo sources (`*_Sim`); never present simulated marks as live market prices.
-   - **Non-execution boundary**: Preserve decision-support framing (`review`, `candidate`, `assessment`, `human_review_required`); never document or imply automated order routing, trade execution, nomination submission, or settlement.
-   - **Verifiable examples & EN/CN parity**: Verify CLI/SDK examples against shipped entry points; keep `-EN` / `-CN` companions synchronized on the same factual baseline.
 
 ## Where documents live
 
@@ -72,16 +31,16 @@ Every new or substantially updated document in `docs/` must follow this standard
 |---|---|---|
 | `docs/user/` | How to do a task in the product | traders, analysts, risk |
 | `docs/product/` | What the product does and why; roles; UX rules | product, buyers |
-| `docs/architecture/` | How it is built; ADRs; API contract policy | engineers, architects |
+| `docs/architecture/` | How it is built | engineers, architects |
+| `docs/DECISIONS.md` | Owner and architecture decisions, one line each | everyone |
 | `docs/operations/`, `docs/deployment/` | How to run, deploy, ingest, recover | operators |
 | `docs/research/` | Datasets, features, targets, ML readiness | quants, data scientists |
 | `docs/legal/` | Licence and data-source terms | legal, procurement |
-| `docs/release/` | Release readiness and dated acceptance records | release owners, auditors |
-| `docs/engineering/` | Working method, CI, plans and their execution state | contributors |
+| `docs/release/` | Release notes and release procedures | release owners, auditors |
+| `docs/engineering/` | CI and working method | contributors |
 
-Execution plans and wave records in `docs/engineering/` are working history. When a plan is
-finished, its outcome goes into the owning document (architecture, product or operations)
-and the plan is marked *Closed* at the top rather than kept as a second source of truth.
+Plans, logs and status reports are not kept as documents: git history is the archive. A
+decision goes into `docs/DECISIONS.md`; a table that restates code is generated from it.
 
 ## Client delivery standard
 
@@ -125,6 +84,3 @@ For client-facing changes:
 Changes to configuration examples use the repository's generator and its check mode.
 Do not hand-edit generated examples. Treat an unresolved factual or language mismatch
 as a documentation defect to resolve before the affected delivery.
-
-See [the delivery review](DOCUMENTATION_DELIVERY_REVIEW.md) for the current assessment,
-public reference sources and the customer-documentation structure.

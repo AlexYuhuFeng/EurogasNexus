@@ -17,7 +17,7 @@ Both studies use public sources only, cite every product claim, and mark inferen
 
 ## What we take, and where it lands
 
-Each line is a decision; the reasoning is in the study and in [08](08_DECISION_LOG.md).
+Each line is a decision; the reasoning is in the study and in 08.
 
 ### Products, data and governance
 

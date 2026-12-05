@@ -1,6 +1,6 @@
 # Small desk: an honest screen, the clock, and AI that can be switched off
 
-Implements [the small-desk plan](../product/SMALL_DESK_PLAN.md) section 3 items 6 and 7 and the
+Implements the small-desk plan section 3 items 6 and 7 and the
 targets in section 5. For the person who installs and supports the desk's PC.
 
 ## 1. When something stops updating

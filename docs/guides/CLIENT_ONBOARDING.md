@@ -45,7 +45,7 @@ Use [Administration and operations](ADMIN_AND_OPERATIONS.md) for the source work
 
 Choose the tasks included in the agreed scope. Record pass, issue or deferred outcome,
 the responsible owner and the resolution for each material issue.
-[Release readiness](../release/RELEASE_READINESS.md) holds release-level approval evidence;
+Release readiness holds release-level approval evidence;
 the handover records installation-specific acceptance.
 
 ## 4. Handover

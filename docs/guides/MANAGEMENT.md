@@ -35,7 +35,7 @@ For each material exception, record:
 
 Data-source failures belong with the data operator; an access request needs the business
 owner's approval and IT's implementation. The
-[roles and responsibilities](../product/ROLES_AND_RESPONSIBILITIES.md) reference
+roles and responsibilities reference
 describes that separation.
 
 ## Share a management pack

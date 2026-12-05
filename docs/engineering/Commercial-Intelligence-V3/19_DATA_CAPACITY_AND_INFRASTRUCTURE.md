@@ -11,8 +11,8 @@ but we're definitely not gonna constrain us with it."
 AGENTS.md rule 5 (no new service or datastore without a reviewed ADR and a measured need) and
 ADR Decisions 2, 24 and 28 stand. Section 3.4 lists the ADRs the owner may want to take later,
 each with the measurement that should trigger it. The only code in CAP-1 is a read-only
-measurement script (section 5). Decisions are in [08](08_DECISION_LOG.md); programme state in
-[10](10_PROGRAMME_STATE.md).
+measurement script (section 5). Decisions are in 08; programme state in
+10.
 
 Every figure is marked **measured** (on this repository's code and a PostgreSQL 16 store),
 **published** (with its source), or **estimate** (an assumption, stated so it can be changed).
@@ -105,7 +105,7 @@ share one feed.
   The pages are synthetic; a real page was not fetched because this environment's network
   proxy refused `transparency.entsog.eu` (counted as tried).
 - **Live counts** from the first live bring-up of the public sources
-  ([LIVE_BRINGUP_2026-11-12.md](../../data/LIVE_BRINGUP_2026-11-12.md)): rows received,
+  (LIVE_BRINGUP_2026-11-12.md): rows received,
   inserted and revised per scheduler attempt against the real ENTSOG, GIE, ENTSO-E, Elexon,
   National Gas, ECB, BoE, NY Fed and EIA platforms.
 - The demo data is simulated and more repetitive than real data, so measured compression
@@ -367,11 +367,11 @@ What one host measured (4-core development container, PostgreSQL 16):
 
 | Path | Measured | Source |
 | --- | --- | --- |
-| Outbox publish | about 230 events a second, one process | [15](15_LIVE_PIPELINE_AND_LATENCY_BUDGET.md) section 4 |
-| Outbox delivery to a no-op consumer | 1,300 to 1,900 a second, one process | [15](15_LIVE_PIPELINE_AND_LATENCY_BUDGET.md) section 4 |
+| Outbox publish | about 230 events a second, one process | 15 section 4 |
+| Outbox delivery to a no-op consumer | 1,300 to 1,900 a second, one process | 15 section 4 |
 | Tick ingestion through `ingest_ticks` (batches of 500, evaluation off, pure-Python `pg8000` driver) | 1,500 ticks a second, one process | this report (scratch benchmark) |
 | Server-side insert of quote rows with all indexes (one `INSERT ... SELECT` of 448,770 rows) | about 14,000 rows a second (32 s) | this report |
-| Evaluation after a TTF price event | 5.2 to 6.5 s for the four evaluators that read it | [15](15_LIVE_PIPELINE_AND_LATENCY_BUDGET.md) section 8 |
+| Evaluation after a TTF price event | 5.2 to 6.5 s for the four evaluators that read it | 15 section 8 |
 
 **Headroom.** B's design peak of 1,000 rows a second is 14 times below what one PostgreSQL
 server wrote here, and its event rate (about 20,000 a day, bursts of hundreds a second) is
