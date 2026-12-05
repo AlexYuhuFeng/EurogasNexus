@@ -3,7 +3,7 @@
 No new microservice, Kubernetes, Kafka, service mesh or datastore without a reviewed ADR and a
 measured need. Every compose service, every Dockerfile base image and every datastore or broker
 client library in the Python and npm manifests must be listed here with the decision that
-admitted it (docs/architecture/ARCHITECTURE_DECISION_RECORD.md); anything else fails.
+admitted it (docs/DECISIONS.md); anything else fails.
 """
 
 from __future__ import annotations

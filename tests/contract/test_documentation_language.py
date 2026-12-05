@@ -12,9 +12,7 @@ CJK = re.compile(r"[一-鿿]")
 #: Dated records keep their original language (with an English abstract on top).
 RECORDS = re.compile(r"^docs/release/acceptance/")
 #: Terminology tables whose English/Chinese pairs are the content.
-TERMINOLOGY_TABLES = {
-    "docs/engineering/zh-glossary.md",
-}
+TERMINOLOGY_TABLES: set[str] = set()
 #: Above this share of CJK characters a canonical file is "mainly Chinese".
 THRESHOLD = 0.02
 
