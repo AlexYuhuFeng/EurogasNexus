@@ -197,7 +197,7 @@ test("primitives are adopted at real call sites", () => {
     ["components/ReportProblemDialog.tsx", /<Dialog\s/],
     ["components/AlertCenter.tsx", /<IconButton label=/],
     ["components/MarketTerminal.tsx", /<StatusBadge tone="simulated"/],
-    ["components/PositionLadderPanel.tsx", /<KeyFigure label=\{t\("position\.net"\)\}/],
+    ["components/PositionLadderPanel.tsx", /<KeyFigure label=\{t\("position\.physical"\)\}/],
     ["components/ui/MetricStrip.tsx", /<KeyFigure /],
     ["components/opportunities/OpportunityDetail.tsx", /<StatusBadge tone=\{tone\}>/],
     ["components/WatchedPublicationsPanel.tsx", /<EmptyState compact/],

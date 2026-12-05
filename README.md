@@ -24,7 +24,7 @@ not a production or GA release; 1.0.0 follows acceptance. The Python package rep
 | Call the API from Python against your firm's server | [Python SDK](packages/python-sdk/README.md) and [Authentication](docs/sdk/AUTHENTICATION.md) |
 | Install a server for your firm | [Deploy](#deploy) |
 | Change the code | [Develop](#develop) |
-| Find any other document | [Documentation index](docs/README.md) |
+| Find an owner or architecture decision | [Decisions](docs/DECISIONS.md) |
 
 Implementation teams start with [Client onboarding](docs/guides/CLIENT_ONBOARDING.md);
 support routes are in [Support and updates](docs/guides/SUPPORT_AND_UPDATES.md).
@@ -55,7 +55,7 @@ the firm's entitled sources or approved imports; simulated observations are labe
 | Management | Book → Position; Research → Reports | [Management](docs/guides/MANAGEMENT.md) |
 | Legal, compliance | Deals → Review | [Legal and compliance](docs/guides/LEGAL_COMPLIANCE.md) |
 | IT admin, data operator | Admin → Data Sources, Runtime, Access & Identity | [Administration and operations](docs/guides/ADMIN_AND_OPERATIONS.md) |
-| Developer integrating another system | REST API, Python SDK | [SDK reference](docs/sdk/REFERENCE.md), [API conventions](docs/api/API_CONVENTIONS.md) |
+| Developer integrating another system | REST API, Python SDK | [SDK reference](docs/sdk/REFERENCE.md) |
 
 ## How data flows
 
@@ -117,13 +117,13 @@ SDK).
    - `RUNTIME_STORE_DATABASE_URL`, in the form
      `postgresql+pg8000://<user>:<password>@<host>:<port>/<database>` on a UTF-8
      database. A bare `postgresql://` URL fails because it selects a driver that is not
-     installed ([Live PostgreSQL](docs/operations/LIVE_POSTGRESQL.md)).
+     installed.
    - `EUROGAS_NEXUS_PUBLIC_API_TOKEN`, the deployment token. Without it every route except
      `/api/health` answers `503 public_api_token_not_configured`. Give it to SDK, CLI and
      service users through your secret store.
 2. **Sign-in.** Configure OIDC with your identity provider
    ([OIDC access token](docs/operations/OIDC_ACCESS_TOKEN.md)), then grant roles and data
-   scopes ([Roles and responsibilities](docs/product/ROLES_AND_RESPONSIBILITIES.md)). Issue
+   scopes. Issue
    identity keys to SDK users and service accounts ([API keys](docs/operations/API_KEYS.md)).
 3. **Data.** Add GIE and ENTSO-E keys, schedule the public sources, and connect or import
    your licensed prices ([Live price sources](docs/operations/LIVE_PRICE_SOURCES.md)).
@@ -136,8 +136,8 @@ SDK).
 ## Develop
 
 Pinned toolchains (`.python-version`, `.nvmrc`, `rust-toolchain.toml`): Python `3.11.12`
-(3.11+ required), Node.js `24.13.1`, PostgreSQL 16 for the full path (SQLite is enough for
-the API and the SDK), Rust `1.94.0` only for desktop builds.
+(3.11+ required), Node.js `24.13.1`, PostgreSQL 16 for the full path (a SQLite file is enough
+for the SDK quickstart's demo desk), Rust `1.94.0` only for desktop builds.
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
@@ -156,8 +156,7 @@ npm --prefix clients/web ci && npm --prefix clients/web run dev
 ```
 
 Without PostgreSQL, follow the [Python SDK quickstart](docs/sdk/QUICKSTART.md), which runs
-the API on a local SQLite file; `alembic upgrade head` does not run on SQLite. More in
-[Local development](docs/operations/LOCAL_DEVELOPMENT.md).
+the API on a local SQLite file; `alembic upgrade head` does not run on SQLite.
 
 Before pushing (install as `.git/hooks/pre-push`):
 
@@ -170,9 +169,7 @@ python -c "from apps.api.main import app; print(len(app.openapi()['paths']))"
 
 CI adds PostgreSQL integration, browser acceptance in English and Chinese with
 accessibility checks, native desktop builds, SDK acceptance and licence/vulnerability
-audits. See [Validation](docs/operations/VALIDATION.md),
-[Release readiness](docs/release/RELEASE_READINESS.md) and
-[CI and branch protection](docs/engineering/CI_AND_BRANCH_PROTECTION.md).
+audits. See [CI and branch protection](docs/engineering/CI_AND_BRANCH_PROTECTION.md).
 
 ## Versions and releases
 
@@ -180,23 +177,19 @@ audits. See [Validation](docs/operations/VALIDATION.md),
 `vX.Y.Z-beta.N` and release candidates `vX.Y.Z-rc.N`, both published as GitHub
 pre-releases; stable versions as `vX.Y.Z`. Preview builds of `main` are workflow artifacts,
 not releases. What changed is in the [Changelog](CHANGELOG.md); how releases are cut is in
-[Release channels](docs/release/RELEASE_CHANNELS.md); how the API may change between
-releases is in the [API contract evolution policy](docs/architecture/API_CONTRACT_EVOLUTION_POLICY.md).
+[Release channels](docs/release/RELEASE_CHANNELS.md).
 
 ## Documentation map
 
-- [Documentation index](docs/README.md), by task and by role · [中文文档索引](docs/README-CN.md)
 - [Guides by role](docs/guides/README.md)
 - Python SDK: [Quickstart](docs/sdk/QUICKSTART.md) · [Authentication](docs/sdk/AUTHENTICATION.md) ·
   [Examples](docs/sdk/EXAMPLES.md) · [Reference](docs/sdk/REFERENCE.md) ·
   [Troubleshooting](docs/sdk/TROUBLESHOOTING.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md) ·
-  [Decisions](docs/architecture/ARCHITECTURE_DECISION_RECORD.md) ·
-  [Project directory and ownership](PROJECT_DIRECTORY.md)
+  [Decisions](docs/DECISIONS.md)
 - [Data source terms](docs/legal/DATA_SOURCE_TERMS.md) ·
-  [Dependency licences](docs/legal/DEPENDENCY_LICENSE_REVIEW.md) ·
-  [Third-party notices](THIRD_PARTY_NOTICES.md)
-- [Changelog](CHANGELOG.md) · [Documentation policy](docs/engineering/DOCUMENTATION_POLICY.md)
+  [Dependency licences](docs/legal/DEPENDENCY_LICENSE_REVIEW.md)
+- [Changelog](CHANGELOG.md) · [Documentation](docs/README.md)
 
 ## Security and licence
 

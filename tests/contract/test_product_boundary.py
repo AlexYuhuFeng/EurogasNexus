@@ -24,7 +24,6 @@ EXPECTED_DIRECTORIES = [
     "clients/web",
     "clients/desktop",
     "dist/releases",
-    "infra/deployment",
     "tests/release",
     "scripts/release",
     "data/test_fixtures",
