@@ -13,7 +13,7 @@ Rule numbers are cited from code and tests; keep them stable.
    Every change is reviewed and tested by someone who did not write it before it is committed to
    `main`. Credentials stay outside the repository.
 4. No big-bang rewrite.
-5. No new microservices/Kubernetes/Kafka/service mesh/datastore without a reviewed decision and
+5. No new microservices/Kubernetes/Kafka/service mesh/datastore without a reviewed ADR and
    measured need.
 6. Preserve FastAPI, React, Tauri, PostgreSQL/Alembic and existing security/release/DR foundations
    unless an approved migration says otherwise.
