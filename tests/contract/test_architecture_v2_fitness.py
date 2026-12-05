@@ -780,11 +780,57 @@ def test_web_client_invokes_only_allowlisted_host_commands() -> None:
 
 # Packages that genuinely respect the target direction today. Each entry lists
 # the edges that must never appear.
+_PRODUCT_PACKAGES = frozenset(
+    {
+        "api", "application", "cli", "core", "data_quality", "db", "domain", "governance",
+        "ingestion", "llm", "mcp", "optimization", "reference_data", "release", "runtime_store",
+        "security", "streaming", "version", "compute_kernel",
+    }
+)
+
 FORBIDDEN_LAYER_IMPORTS: dict[str, frozenset[str]] = {
-    "domain": frozenset({"api", "application"}),
-    "db": frozenset({"api", "application"}),
-    "security": frozenset({"api"}),
-    "optimization": frozenset({"api", "application", "db"}),
+    # The domain is pure: no HTTP layer, no use cases, no persistence, no connectors, no AI.
+    "domain": frozenset(
+        {"api", "application", "db", "cli", "mcp", "llm", "ingestion", "runtime_store", "streaming"}
+    ),
+    "db": frozenset({"api", "application", "cli", "mcp", "llm", "optimization"}),
+    "security": frozenset({"api", "application", "cli", "mcp", "llm", "ingestion", "optimization"}),
+    # The solvers see only the domain's types and the core.
+    "optimization": _PRODUCT_PACKAGES - {"optimization", "core", "domain"},
+    # The core (configuration, logging, preflight) sits under every other package.
+    "core": _PRODUCT_PACKAGES - {"core", "version"},
+    # The LLM adapter calls a provider; it decides nothing about the product.
+    "llm": _PRODUCT_PACKAGES - {"llm", "core"},
+    # Connectors fetch, they do not analyse (ADR Decision 6) and never serve HTTP.
+    "ingestion": frozenset({"api", "application", "cli", "mcp", "llm", "optimization"}),
+    "governance": _PRODUCT_PACKAGES - {"governance", "domain", "core"},
+    "streaming": _PRODUCT_PACKAGES - {"streaming", "domain", "core"},
+    "reference_data": frozenset({"api", "application", "cli", "mcp", "llm", "optimization"}),
+}
+
+# Edges that break a rule above today. Frozen: a new one fails, and an entry that no longer
+# occurs must be removed. Each is a lazy import inside one function.
+KNOWN_LAYER_VIOLATIONS = frozenset(
+    {
+        "domain/route_cost/market_area_graph.py -> ingestion",
+        "security/rate_limit.py -> application",
+        "core/config.py -> llm",
+        "core/preflight.py -> security",
+        "llm/deepseek.py -> application",
+        "ingestion/connectors/socgen.py -> application",
+        "ingestion/entsog_tariffs.py -> application",
+    }
+)
+
+# Third-party modules a layer must not import: the domain does no I/O, the solvers and the
+# core serve no HTTP.
+FORBIDDEN_THIRD_PARTY_IMPORTS: dict[str, frozenset[str]] = {
+    "domain": frozenset(
+        {"sqlalchemy", "alembic", "httpx", "requests", "psycopg", "psycopg2", "pg8000", "fastapi",
+         "starlette", "valkey", "duckdb"}
+    ),
+    "optimization": frozenset({"sqlalchemy", "httpx", "requests", "fastapi", "starlette"}),
+    "core": frozenset({"fastapi", "starlette", "httpx", "requests"}),
 }
 
 # Documented reverse edges: application modules that import the API layer. The
@@ -845,6 +891,7 @@ def test_backend_packages_respect_forbidden_import_directions() -> None:
     """FF7: the layers that respect the target direction never import upwards."""
 
     offenders: list[str] = []
+    known_seen: set[str] = set()
     for owner, forbidden in FORBIDDEN_LAYER_IMPORTS.items():
         package_dir = SRC / owner
         assert package_dir.is_dir(), f"package missing: {owner}"
@@ -852,12 +899,41 @@ def test_backend_packages_respect_forbidden_import_directions() -> None:
             for module in sorted(_imported_module_names(path)):
                 target = module.split(".")[1] if len(module.split(".")) > 1 else ""
                 if target in forbidden:
+                    edge = f"{path.relative_to(SRC).as_posix()} -> {target}"
+                    if edge in KNOWN_LAYER_VIOLATIONS:
+                        known_seen.add(edge)
+                        continue
                     location = path.relative_to(ROOT).as_posix()
                     offenders.append(
                         f"{location} -> {module} ({owner} must not import {target})"
                     )
 
-    assert offenders == []
+    assert offenders == [], (
+        "A layer imports a layer above it (FORBIDDEN_LAYER_IMPORTS): move the code down or pass "
+        "the dependency in."
+    )
+    assert known_seen == KNOWN_LAYER_VIOLATIONS, (
+        f"fixed, remove from KNOWN_LAYER_VIOLATIONS: {sorted(KNOWN_LAYER_VIOLATIONS - known_seen)}"
+    )
+
+
+def test_layers_do_not_import_forbidden_third_party_modules() -> None:
+    """FF7: the domain does no I/O; the solvers and the core serve no HTTP."""
+
+    offenders: list[str] = []
+    for owner, forbidden in FORBIDDEN_THIRD_PARTY_IMPORTS.items():
+        for path in sorted((SRC / owner).rglob("*.py")):
+            for node in ast.walk(_python_tree(path)):
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                    names = [node.module]
+                else:
+                    continue
+                for name in names:
+                    if name.split(".")[0] in forbidden:
+                        offenders.append(f"{path.relative_to(ROOT).as_posix()} -> {name}")
+    assert offenders == [], offenders
 
 
 def test_api_layer_imports_are_limited_to_documented_exceptions() -> None:
