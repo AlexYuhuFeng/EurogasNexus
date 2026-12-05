@@ -1,4 +1,4 @@
-"""Benchmark methodologies over HTTP (Desk -> Benchmarks; docs/product/BENCHMARK_METHODOLOGY.md).
+"""Benchmark methodologies over HTTP (Desk -> Benchmarks; domain/benchmarks).
 
 Reads need ``portfolio.read``; the contracts a series read lists are the caller's own books
 (the ORM applies book scope). Recording a version needs ``portfolio.write`` and is a governed,
