@@ -5,6 +5,7 @@
  * selection wiring from a cell to the panel. Figures are illustrative, not market prices.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -501,4 +502,19 @@ test("a first-day desk with no quotes: twelve contracts, five hubs, every cell '
   assert.equal(reading.match(/data-record="board-contract"/g)?.length, 12);
   assert.equal(reading.match(/data-reading="/g)?.length, 60);
   assert.doesNotMatch(reading, /data-no-source=/);
+});
+
+test("a spread carries the server's sign and the legs' price basis, never one of its own", () => {
+  const now = spreadFigure(tenor({ sign: "NBP minus TTF", price_basis: "one_price" }));
+  assert.equal(now.sign, "NBP minus TTF");
+  assert.equal(now.priceBasis, "one_price");
+  const close = spreadFigure(tenor({ sign: "NBP minus TTF", price_basis: "close" }));
+  assert.equal(close.priceBasis, "close");
+  // An older server without them: nothing is guessed.
+  const older = spreadFigure(tenor({}));
+  assert.equal(older.sign, null);
+  assert.equal(older.priceBasis, null);
+  const panels = readFileSync(new URL("../src/components/traderBoard/TraderBoardPanels.tsx", import.meta.url), "utf8");
+  assert.match(panels, /board\.spread\.sign_title/);
+  assert.match(panels, /board\.spread\.basis_short\./);
 });

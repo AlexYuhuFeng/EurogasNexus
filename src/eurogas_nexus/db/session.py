@@ -15,7 +15,7 @@ The pool counts its checkouts, the ones that had to wait and the ones that timed
 server cancelled and the connections lost (``eurogas_db_statement_timeouts``,
 ``eurogas_db_connections_lost``).
 
-Timeouts, one meaning each (``docs/operations/DB_RUNTIME_HARDENING.md``, "Timeouts"):
+Timeouts, one meaning each:
 
 * **connect**: opening a connection (TCP, TLS, authentication) waits at most
   :data:`CONNECT_TIMEOUT_SECONDS`;

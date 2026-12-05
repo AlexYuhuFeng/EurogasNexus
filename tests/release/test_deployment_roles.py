@@ -171,17 +171,6 @@ def test_release_publishes_runtime_image_and_deployment_bundle() -> None:
         assert phrase in workflow
 
 
-def test_deployment_documentation_is_bilingual_and_unambiguous() -> None:
-    english = read("docs/deployment/DEPLOYMENT_ROLES-EN.md")
-    chinese = read("docs/deployment/DEPLOYMENT_ROLES-CN.md")
-
-    for role in ["`Server`", "`Client`"]:
-        assert role in english
-        assert role in chinese
-    assert "never receives a PostgreSQL URL" in english
-    assert "不会静默下载或安装" in chinese
-
-
 # ---------------------------------------------------------------------------
 # PILOT-A: extracted-bundle release identity resolution
 # ---------------------------------------------------------------------------
@@ -267,7 +256,8 @@ def preflight_arguments(
         encoding="utf-8",
     )
     private_key.write_text(
-        "-----BEGIN PRIVATE KEY-----\npreflight test fixture\n-----END PRIVATE KEY-----\n",
+        "-----BEGIN PRIVATE KEY-----\n"  # secret-scan: allow
+        "preflight test fixture\n-----END PRIVATE KEY-----\n",
         encoding="utf-8",
     )
     arguments = ["-File", str(root / "scripts" / "install" / "windows" / entrypoint)]

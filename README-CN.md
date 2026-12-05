@@ -99,7 +99,7 @@ flowchart LR
    [deploy/runtime](deploy/runtime/README-CN.md)。配置来自 `deploy/runtime/env.server.example`，
    启动时校验（`python scripts/ops/check_config.py --strict`）。
 2. 登录：在身份提供方配置 OIDC（[OIDC_ACCESS_TOKEN.md](docs/operations/OIDC_ACCESS_TOKEN.md)），
-   再分配角色与数据范围（[ROLES_AND_RESPONSIBILITIES.md](docs/product/ROLES_AND_RESPONSIBILITIES.md)）。
+   再分配角色与数据范围。
 3. 数据：填入 GIE 与 ENTSO-E 密钥，启用公开数据源的调度，接入或导入授权价格
    （[LIVE_PRICE_SOURCES.md](docs/operations/LIVE_PRICE_SOURCES.md)）。
 4. 客户端：安装桌面端并指向 `https://<server>/api`，或直接打开网页地址。
@@ -128,9 +128,7 @@ npm --prefix clients/web run build
 ```
 
 CI 另外运行 PostgreSQL 集成测试、中英文浏览器验收与无障碍检查、原生桌面构建、SDK 验收，以及许可证
-与漏洞审计。见 [Validation](docs/operations/VALIDATION.md)、
-[Release readiness](docs/release/RELEASE_READINESS.md) 与
-[CI and branch protection](docs/engineering/CI_AND_BRANCH_PROTECTION.md)（英文）。
+与漏洞审计。见 [CI and branch protection](docs/engineering/CI_AND_BRANCH_PROTECTION.md)（英文）。
 
 ## 版本与发布
 
@@ -142,16 +140,10 @@ CI 另外运行 PostgreSQL 集成测试、中英文浏览器验收与无障碍�
 ## 文档导航
 
 - [按角色的指南](docs/guides/README-CN.md)（英文）
-- [中文文档索引](docs/README-CN.md) · [Documentation index](docs/README.md)
 - [架构](docs/architecture/ARCHITECTURE.md) ·
-  [架构决策](docs/architecture/ARCHITECTURE_DECISION_RECORD.md) ·
-  [项目目录与归属](PROJECT_DIRECTORY.md)
-- [术语](docs/architecture/TERMINOLOGY-CN.md) ·
-  [API 合同演进政策](docs/architecture/API_CONTRACT_EVOLUTION_POLICY-CN.md)
-- [从交易公司视角的评估](docs/product/TRADING_HOUSE_ASSESSMENT.md)（英文）
+  [决策](docs/DECISIONS.md)（英文）
 - [数据来源条款](docs/legal/DATA_SOURCE_TERMS.md) ·
-  [依赖许可证](docs/legal/DEPENDENCY_LICENSE_REVIEW.md) ·
-  [第三方声明](THIRD_PARTY_NOTICES.md)
+  [依赖许可证](docs/legal/DEPENDENCY_LICENSE_REVIEW.md)
 
 ## 安全与许可
 

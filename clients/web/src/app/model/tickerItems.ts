@@ -90,7 +90,7 @@ export interface StripTodayFacts {
    * percentage for the same line, so strip, desk line and Limits agree; an alert's evidence is
    * the figure when it fired.
    */
-  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number } | null;
+  tightestLimit?: { kind: "credit" | "mandate"; name: string; pct: number; limitKind?: string | null; valuedAt?: string | null } | null;
   /** Day P&L change summed over hubs, when every hub has one in the same unit. */
   dayPnl: { value: number; unit: string } | null;
   simulated: boolean;
@@ -552,7 +552,12 @@ function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boole
   const name = String((credit ? facts.counterparty : facts.name || facts.trader) ?? "");
   const status = String(facts.status ?? alert.severity);
   const fired = typeof facts.utilisation_pct === "number" ? (facts.utilisation_pct as number) : null;
-  const used = live && live.kind === (credit ? "credit" : "mandate") && live.name === name ? live.pct : fired;
+  const same = Boolean(live && live.kind === (credit ? "credit" : "mandate") && live.name === name);
+  const used = same && live ? live.pct : fired;
+  // What the limit is and what it is valued at, as the server names them (stage 1 carry-over):
+  // the alert's own evidence, else Today's figure for the same line, else the server's defaults.
+  const limitKind = String(facts.limit_kind ?? (same ? live?.limitKind : null) ?? (credit ? "credit_line" : "mandate"));
+  const valuedAt = (facts.valued_at ?? (same ? live?.valuedAt : null) ?? null) as string | null;
   const books = stringList(facts.book_ids);
   const id = credit ? String(facts.counterparty_id ?? alert.entity_id) : String(facts.mandate_id ?? alert.entity_id);
   // A mandate is breached by a rule (a hub, a tenor, a product), not only by size: say which,
@@ -572,7 +577,7 @@ function limitItem(alert: MonitoringAlertDTO, rule: AudienceRule, ownBook: boole
         },
     magnitude: used,
     unit: used !== null ? "%" : null,
-    comparison: used !== null && !ruleBreach ? { key: "strip.comparison.used", values: { pct: round(used) } } : null,
+    comparison: used !== null && !ruleBreach ? { key: valuedAt ? "strip.comparison.used_limit_valued" : "strip.comparison.used_limit", values: { pct: round(used), limit_kind: limitKind, valued_at: valuedAt ?? "" } } : null,
     affects: { hubs: stringList(facts.hubs), zones: [], books, contracts: [] },
     occurredAt: iso(becameMs),
     // The register the figure comes from; the alert's own reference stays for the Inspector.
@@ -1083,9 +1088,14 @@ function quietLine(inputs: SituationInputs, context: SituationContext): QuietLin
   if (audience === "risk") {
     const counts = inputs.today?.limitCounts ?? null;
     if (!counts && inputs.cases === null) return null;
-    const waiting = (inputs.cases ?? []).filter(isWaiting).length;
+    // Never a zero before the answer (review round 3, R5: "Limits: 0 breach · 0 watch" while
+    // the read was pending): an unread count says it is being read.
+    const waiting = inputs.cases === null ? null : inputs.cases.filter(isWaiting).length;
+    const key = counts
+      ? waiting === null ? "strip.quiet.risk_counts_cases_reading" : "strip.quiet.risk_counts"
+      : inputs.today === null ? "strip.quiet.risk_counts_reading" : "strip.quiet.risk_counts_none";
     return {
-      phrase: { key: "strip.quiet.risk_counts", values: { breach: counts?.breach ?? 0, watch: counts?.watch ?? 0, waiting } },
+      phrase: { key, values: { breach: counts?.breach ?? "", watch: counts?.watch ?? "", waiting: waiting ?? "" } },
       target: { page: "contracts", task: "exposure" },
       source: "limits",
     };
@@ -1113,8 +1123,10 @@ function quietLine(inputs: SituationInputs, context: SituationContext): QuietLin
     if (!today || (!today.dayPnl && !today.limitCounts)) return null;
     return {
       phrase: today.dayPnl
-        ? { key: "strip.quiet.desk_head", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}`, breach: today.limitCounts?.breach ?? 0 } }
-        : { key: "strip.quiet.breaches", values: { breach: today.limitCounts?.breach ?? 0 } },
+        ? today.limitCounts
+          ? { key: "strip.quiet.desk_head", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}`, breach: today.limitCounts.breach } }
+          : { key: "strip.quiet.desk_head_pnl", values: { pnl: `${today.dayPnl.value >= 0 ? "+" : "−"}${Math.abs(round(today.dayPnl.value)).toLocaleString("en-GB")} ${today.dayPnl.unit}` } }
+        : { key: "strip.quiet.breaches", values: { breach: today.limitCounts?.breach ?? "" } },
       target: { page: "market", task: "overview" },
       source: "desk-today",
     };
@@ -1255,7 +1267,7 @@ export function todayFacts(today: DeskTodayDTO): StripTodayFacts {
   return {
     bookHubs: hubs.map((row) => row.hub.toUpperCase()),
     limitCounts: counts ? { breach: counts.breach, watch: counts.watch } : null,
-    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct } : null,
+    tightestLimit: tightest && typeof tightest.utilisation_pct === "number" ? { kind: tightest.kind, name: tightest.name, pct: tightest.utilisation_pct, limitKind: tightest.limit_kind ?? null, valuedAt: tightest.valued_at ?? null } : null,
     dayPnl,
     simulated: Boolean(today.simulated),
   };

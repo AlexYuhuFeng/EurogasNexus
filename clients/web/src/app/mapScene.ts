@@ -357,6 +357,7 @@ export function flowLayers(flows: SceneFlow[], nodes: NodeDTO[], edges: EdgeDTO[
       direction: flow.direction,
       gwh_d: flow.gwhD,
       gas_day: flow.gasDay,
+      source: flow.sourceSystem,
       width: flowWidth(flow.gwhD, largest),
     };
     lines.push({ type: "Feature", properties, geometry: { type: "LineString", coordinates: line.coordinates.map(([lon, lat]) => project(lon, lat)) } });

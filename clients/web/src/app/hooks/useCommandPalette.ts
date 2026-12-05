@@ -18,8 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_PALETTE_LIMIT,
   buildPaletteCommands,
+  paletteCommandHidden,
   filterPaletteCommands,
   cargoCommands,
+  operationsCommands,
   contractCommands,
   counterpartyCommands,
   glossaryCommands,
@@ -82,6 +84,8 @@ export interface CommandPaletteOptions {
   contracts?: ReadonlyArray<{ key: string; label: string }>;
   /** Counterparties with a credit line, found by name (B10). */
   counterparties?: readonly string[];
+  /** Entry points and capacity facilities Operations' timeline names (review T5). */
+  entryPoints?: readonly string[];
   onNavigate: (command: PaletteCommand) => void;
   onInspect: (kind: InspectorSubjectKind, ref: string) => void;
   onUtility: (utility: NonNullable<PaletteCommand["target"]["utility"]>) => void;
@@ -133,6 +137,7 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
       ...hubCommands(HUBS).filter((command) => (visible ? visible(command) : true)),
       ...contractCommands(options.contracts ?? [], HUBS).filter((command) => (visible ? visible(command) : true)),
       ...counterpartyCommands(options.counterparties ?? []).filter((command) => (visible ? visible(command) : true)),
+      ...operationsCommands(options.entryPoints ?? []).filter((command) => (visible ? visible(command) : true)),
     ],
     [
       offersAiCommands,
@@ -141,6 +146,7 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
       options.cargoes,
       options.contracts,
       options.counterparties,
+      options.entryPoints,
       options.activeWorkspace,
       options.context.routeId,
       options.context.resourceId,
@@ -166,11 +172,12 @@ export function useCommandPalette(options: CommandPaletteOptions): CommandPalett
   );
 
   const results = useMemo(() => {
-    const filtered = filterPaletteCommands(commands, query, options.labels, Number.MAX_SAFE_INTEGER, options.aliases);
+    const offered = commands.filter((command) => !paletteCommandHidden(command, availability));
+    const filtered = filterPaletteCommands(offered, query, options.labels, Number.MAX_SAFE_INTEGER, options.aliases);
     // An exact match leads whatever its group ("NBP": NBP · Prices, then the NBP glossary entry).
     return orderPaletteResults(filtered, query, options.labels, GROUP_ORDER, options.aliases)
       .slice(0, DEFAULT_PALETTE_LIMIT * 3);
-  }, [commands, query, options.labels, options.aliases]);
+  }, [commands, query, options.labels, options.aliases, availability]);
 
   const unavailable = useMemo(
     () =>

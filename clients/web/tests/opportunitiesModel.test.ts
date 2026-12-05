@@ -244,6 +244,14 @@ test("one item per subject: title, figure, months and a truthful due line", asyn
   assert.equal(rowFigure(gap), "1.17 TWh");
   // Mid-November: the November deadline has passed while its delivery is under way.
   assert.deepEqual(dueOf(gap, new Date("2026-11-19T12:00:00Z")), { key: "opportunities.under_way", values: { period: "Nov-26" } });
+  // With the server's span the total says what it adds up over, exact in its unit (carry-over:
+  // "1,539,360 MWh over 36 months, Dec-26 to Nov-29").
+  const { groupSpan } = await import("../src/app/model/opportunitiesModel.ts");
+  const over = { periods: 36, first_period: "2026-12", last_period: "2029-11" };
+  const spanned = row({ type: "hedge_gap", subject: "Haldor supply (Easington)", group: { count: 36, members, total_value: null, total_volume: { value: "1539360", unit: "MWh", over }, span: over } });
+  assert.equal(rowFigure(spanned), "1,539,360 MWh");
+  assert.deepEqual(groupSpan(spanned), { periods: 36, first: "Dec-26", last: "Nov-29" });
+  assert.equal(groupSpan(gap), null);
   const spread = row({ subject: "TTF → THE", group: { count: 1, members: [members[1]], total_value: { amount: "71300", currency: "EUR" }, total_volume: null } });
   assert.equal(rowFigure(spread), "EUR 71k");
   assert.equal(rowTitle(spread).key, "opportunities.title.locational");

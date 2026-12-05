@@ -117,6 +117,24 @@ export interface RegasCostLineDTO {
   when?: "always" | "late" | "early";
   free_days?: number;
   applies?: boolean;
+  /** Whether `value` was entered, or is what a computed line comes to per MWh. */
+  value_is?: "entered" | "computed_per_mwh";
+  /** What a computed financing line is computed from (rate, days tied, day count, on what). */
+  computed_from?: { rate_pct: string | null; days_tied: string; day_count: string; on: string | null } | null;
+}
+
+/** A hand-entered price checked against the live price for the same day. */
+export interface RegasHandPriceCheckDTO {
+  key: string;
+  hub: string;
+  day: string;
+  hand_per_mwh: string;
+  live_per_mwh: string;
+  live_source?: string;
+  live_as_of_utc?: string | null;
+  gap_per_mwh: string;
+  gap_pct: string;
+  far: boolean;
 }
 
 /**
@@ -287,6 +305,9 @@ export interface RegasAnswerDTO {
   days?: RegasDayDTO[];
   cost_lines: RegasCostLineDTO[];
   reads: RegasReadDTO[];
+  /** Hand prices against the live price for the same day; `far` ones are said in the answer. */
+  hand_price_checks?: RegasHandPriceCheckDTO[];
+  hand_price_far_from_live?: boolean;
   slot: { energy_mwh: string | null; source: string; days: number; first_day: string; last_day: string };
   assumptions: { key: string; text: string }[];
   prepare_hedge_orders: { enabled: false; note: string };

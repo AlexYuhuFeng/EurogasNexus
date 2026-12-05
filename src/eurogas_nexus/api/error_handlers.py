@@ -1,6 +1,6 @@
 """Product error envelope for HTTP failures (Architecture V2 Wave 8).
 
-Architecture V2 section 6 of `08_DECISION_APPLICATION_AI.md` requires every failure
+Architecture V2 section 6 of the V2 decision and AI design requires every failure
 to expose a stable code, severity, recoverability, a suggested action and the
 correlation id, with operator detail only on operator surfaces.
 
@@ -179,7 +179,13 @@ def register_error_handlers(app: FastAPI) -> None:
         existing_id = getattr(request.state, "request_id", None)
         correlation_id = existing_id or uuid4().hex
         payload = error_payload("validation_failed", correlation_id=correlation_id)
-        errors = _jsonable_detail(exc.errors())
+        # What was refused and why, never the value sent: a body can carry a note, a name or
+        # a whole batch of lines, and a 422 is logged and shown (review round 3, R6).
+        errors = _jsonable_detail([
+            {key: value for key, value in item.items() if key != "input"}
+            if isinstance(item, dict) else item
+            for item in exc.errors()
+        ])
         # The fields refused, so a client can name them in its own language.
         fields = [
             ".".join(str(part) for part in item.get("loc", ()) if part not in {"body", "query"})

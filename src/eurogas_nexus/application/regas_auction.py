@@ -322,9 +322,9 @@ def hand_price_unit(hub: str, raw: Any, held: dict | None = None) -> str:
 
     A trader types an index as the market quotes it (Henry Hub in USD/MMBtu, NBP in GBp/th,
     TTF in EUR/MWh); the unit authority (``domain.market.units``) brings it to per MWh. A unit
-    it does not know, or one in another currency than the hub's, is refused. ``GBP/th`` is
-    refused too: the authority reads it as pence per therm, a hundredfold away from pounds per
-    therm, so a trader states ``GBp/th`` (pence) or a per-MWh unit. A price stored before
+    it does not know, or one in another currency than the hub's, is refused. ``GBp/th`` is
+    pence and ``GBP/th`` pounds per therm, a hundredfold apart: the authority tells them apart
+    by case, and the unit is stored as it spells it. A price stored before
     prices carried a unit (``held`` without one) stays per MWh in the hub's currency, so a
     saved case gives the same answer.
 
@@ -347,9 +347,6 @@ def hand_price_unit(hub: str, raw: Any, held: dict | None = None) -> str:
     native = HUB_NATIVE_PRICE_UNIT.get(hub) or f"{currency}/MWh"
     accepted = sorted({native, f"{currency}/MWh"})
     refusal = (f"{hub} prices are entered in {' or '.join(accepted)}")
-    if text.upper() == "GBP/TH" and text != "GBp/th":
-        raise RegasAuctionCaseError("price_unit_invalid", f"{refusal}; {text} is ambiguous "
-                                    "(pence or pounds per therm): use GBp/th for pence")
     try:
         canonical = canonical_price_unit(text)
     except UnitConversionError as exc:
@@ -1552,10 +1549,17 @@ def _audit(session, *, actor: str, action: str, resource: str, detail: str, now:
                        resource=resource, outcome=outcome, detail=detail[:900], now_utc=now)
 
 
-def _get(session, case_id: str):
+def _get(session, case_id: str, *, for_update: bool = False):
+    """The case, or 404. ``for_update`` takes the row lock a write holds to its commit, so two
+    saves read from one version cannot both pass the version and state checks (audit EN-09):
+    the second waits, then reads the first one's committed row and answers 409."""
+
     from eurogas_nexus.db.models import RegasAuctionCaseRecord
 
-    row = session.get(RegasAuctionCaseRecord, case_id)
+    row = session.get(
+        RegasAuctionCaseRecord, case_id, with_for_update=True if for_update else None,
+        populate_existing=for_update,
+    )
     if row is None:
         raise RegasAuctionCaseError("case_not_found", "no such case in your books", status=404)
     return row
@@ -1630,7 +1634,7 @@ def update_case(session, caller, case_id: str, values: dict[str, Any], *, versio
                 now: datetime | None = None) -> dict[str, Any]:
     now = _aware(now) or datetime.now(UTC)
     actor = actor_of(caller)
-    row = _get(session, case_id)
+    row = _get(session, case_id, for_update=True)
     if row.state != "open":
         raise RegasAuctionCaseError("case_closed", "the case is closed", status=409)
     if row.version != version:
@@ -1777,7 +1781,7 @@ def close_case(session, caller, case_id: str, *, outcome: str, note: str,
         raise RegasAuctionCaseError("outcome_invalid", "a case closes won, lost or lapsed")
     if len((note or "").strip()) < 3:
         raise RegasAuctionCaseError("note_required", "say in a few words how it ended")
-    row = _get(session, case_id)
+    row = _get(session, case_id, for_update=True)
     if row.state != "open":
         raise RegasAuctionCaseError("case_closed", "the case is already closed", status=409)
     if outcome == "won":

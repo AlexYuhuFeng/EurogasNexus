@@ -1,5 +1,5 @@
 /**
- * Role composition registry (role-first redesign, `docs/product/ROLE_FIRST_REDESIGN.md` §4).
+ * Role composition registry.
  *
  * One product, role-tuned defaults. The first declared job function picks a composition:
  *
@@ -178,11 +178,12 @@ export const ROLE_COMPOSITIONS: Readonly<Record<CompositionId, RoleComposition>>
     todayRows: ["book", "needs_me", "market"],
     stripAudience: "risk",
   },
-  // Scheduling: daily delivery performance, nominations and storage as one task behind a switch.
+  // Scheduling lands on Operations' one rolling timeline (stage 2): every flow, the balance per
+  // hub, the deadlines and the instruction sheet; delivery performance stays one step away.
   operations: {
     id: "operations",
-    landing: task("operations", "delivery"),
-    shortlist: [task("operations", "delivery"), task("opportunities", "network"), task("contracts", "contracts"), task("book", "position")],
+    landing: task("operations", "gasday"),
+    shortlist: [task("operations", "gasday"), task("operations", "delivery"), task("contracts", "contracts"), task("book", "position")],
     panels: {},
     // Operations schedules what the desk clears: the nomination checklist first, then why the
     // trades, confirmations and nominations disagree (SCHED-1), then the gas day it clears, for

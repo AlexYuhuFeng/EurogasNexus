@@ -63,8 +63,11 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/desk/today",
         # My gas day, stage 2: a nomination or terminal step status recorded by hand.
         "/api/desk/gas-day/status",
+        "/api/desk/gas-day/status/batch",
         # SCHED-1: why trades, confirmations and nominations disagree (read only).
         "/api/desk/gas-day/{gas_day}/reconciliation",
+        # Operations: one rolling timeline of every flow, from today's gas day (read only).
+        "/api/desk/operations/timeline",
         # Deal capture (SMALL_DESK_PLAN step 1-2): imports, blotter, ETRM sheet, the
         # end-of-day check and close, and the daily pack.
         "/api/desk/deals",
@@ -94,9 +97,9 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         # optimiser's input; both read-only.
         "/api/desk/regas-auctions/{case_id}/owner-statement",
         "/api/desk/regas-auctions/{case_id}/optimiser-input",
-        # Beach delivery (docs/product/BEACH_DELIVERY.md): templates, contracts, the Operations
-        # read, performance and benchmark values; per contract the capacity, cost, pass-back and
-        # balance reads and the daily records (each audited; nothing is sent).
+        # Beach delivery (domain/beach, application/beach_delivery.py): templates, contracts,
+        # the Operations read, performance and benchmark values; per contract the capacity, cost,
+        # pass-back and balance reads and the daily records (each audited; nothing is sent).
         "/api/desk/beach/templates",
         "/api/desk/beach/contracts",
         "/api/desk/beach/operations",
@@ -111,8 +114,9 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/desk/beach/{contract_id}/nominations",
         "/api/desk/beach/{contract_id}/allocations",
         "/api/desk/beach/{contract_id}/instructions",
-        # Benchmark methodologies (docs/product/BENCHMARK_METHODOLOGY.md): the catalogue, one
-        # series with its versions, recording a version (four eyes) and a model draft.
+        # Benchmark methodologies (domain/benchmarks, application/benchmark_methodology.py):
+        # the catalogue, one series with its versions, recording a version (four eyes) and a
+        # model draft.
         "/api/desk/benchmarks/methodologies",
         "/api/desk/benchmarks/methodologies/{series}",
         "/api/desk/benchmarks/methodologies/{series}/draft",

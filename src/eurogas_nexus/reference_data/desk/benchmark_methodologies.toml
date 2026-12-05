@@ -1,5 +1,5 @@
 # The benchmark methodologies the product ships with: a starting point, not a publisher's
-# document. Each series a desk contract names has one here (docs/product/BENCHMARK_METHODOLOGY.md).
+# document. Each series a desk contract names has one here.
 # The desk records the methodology it relies on as a new version (PUT
 # /api/desk/benchmarks/methodologies/{series}, approved by a second person on the desk), in its
 # own words, with where the methodology is written down. A licensed series' values enter only

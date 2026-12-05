@@ -78,38 +78,116 @@ export function planningStorageOptions(inputs: PlanningInputsDTO | null): Record
   }));
 }
 
+/** The zone a contract's times are written in: UK time at NBP, CET/CEST on the continent
+ *  (review item 1: the desk reads a nomination time on the hub's clock, never the browser's). */
+export function nominationZone(hub: string | null | undefined): string {
+  return /^(NBP|GB|UK)$/i.test(String(hub ?? "").trim()) ? "Europe/London" : "Europe/Berlin";
+}
+
+function zoneOffsetMinutes(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date(utcMs));
+  const get = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+  return Math.round((asUtc - Math.floor(utcMs / 60_000) * 60_000) / 60_000);
+}
+
+/** The UTC instant of a wall-clock date and time in `timeZone` ("2026-12-04", "14:00"). */
+export function zonedWallToUtcMs(date: string, clock: string, timeZone: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock);
+  if (!match || !time) return NaN;
+  const naive = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(time[1]), Number(time[2]));
+  // Two passes settle the offset either side of a clock change.
+  let guess = naive - zoneOffsetMinutes(naive, timeZone) * 60_000;
+  guess = naive - zoneOffsetMinutes(guess, timeZone) * 60_000;
+  return guess;
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** `YYYY-MM-DDTHH:MM` of an instant on the wall clock of `timeZone`. */
+export function zonedWall(utcMs: number, timeZone: string): string {
+  if (!Number.isFinite(utcMs)) return "";
+  const local = new Date(utcMs + zoneOffsetMinutes(utcMs, timeZone) * 60_000);
+  return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
+}
+
 /**
- * A `YYYY-MM-DDTHH:MM` local value for a UTC clock time on the gas day (window clocks are UTC,
- * as the engine reads them); the PeriodPicker holds local date-times.
+ * A `YYYY-MM-DDTHH:MM` value on the hub's wall clock for a UTC clock time on the gas day (window
+ * clocks are UTC, as the engine reads them). The field holds the hub's time, whatever the
+ * browser's zone; `zonedInstant` reads it back the same way.
  */
-export function localDateTime(gasDay: string, utcClock: string): string {
+export function localDateTime(gasDay: string, utcClock: string, timeZone = "UTC"): string {
   const instant = new Date(`${gasDay}T${utcClock}:00Z`);
   if (Number.isNaN(instant.getTime())) return "";
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}T${pad(instant.getHours())}:${pad(instant.getMinutes())}`;
+  return zonedWall(instant.getTime(), timeZone);
+}
+
+/** A hub wall-clock `YYYY-MM-DDTHH:MM` as an ISO instant (null when not a time). */
+export function zonedInstant(value: string, timeZone = "UTC"): string | null {
+  const text = value.trim();
+  if (!text) return null;
+  if (/(Z|[+-]\d\d:?\d\d)$/i.test(text)) {
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(text);
+  if (!match) return null;
+  const ms = zonedWallToUtcMs(match[1], match[2], timeZone);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/** A UTC `HH:MM` on the gas day as the hub's `HH:MM`, and back (window clocks). */
+export function utcClockToZone(gasDay: string, clock: string, timeZone: string): string {
+  const wall = localDateTime(gasDay, clock, timeZone);
+  return wall ? wall.slice(11, 16) : "";
+}
+
+export function zoneClockToUtc(gasDay: string, clock: string, timeZone: string): string | null {
+  const ms = zonedWallToUtcMs(gasDay, clock, timeZone);
+  if (!Number.isFinite(ms)) return null;
+  const at = new Date(ms);
+  return `${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}`;
+}
+
+/** "CET", "CEST" or "UK" for the zone on the gas day (the column headers name it). */
+export function nominationZoneLabel(gasDay: string | null | undefined, timeZone: string): string {
+  if (timeZone === "Europe/London") return "UK";
+  if (timeZone === "UTC") return "UTC";
+  const at = new Date(`${gasDay ?? new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const part = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" }).formatToParts(at).find((item) => item.type === "timeZoneName");
+  const name = part?.value ?? timeZone;
+  return name === "GMT+1" ? "CET" : name === "GMT+2" ? "CEST" : name;
 }
 
 /**
  * The nomination draft a contract starts from: the day's nominated quantity (else its DCQ) as the
- * initial quantity, the calendar's windows, and one instruction at the first window's opening for
- * the DCQ, which the trader then changes to what they plan to renominate.
+ * initial quantity, the calendar's windows on the hub's clock, and one instruction at the first
+ * window's opening for the DCQ (or the quantity the Operations line carries), which the trader
+ * then changes to what they plan to renominate. Times are the hub's (UK at NBP, CET elsewhere).
  */
-export function nominationDraftFrom(inputs: PlanningInputsDTO, contractId: string): NominationDraft | null {
+export function nominationDraftFrom(inputs: PlanningInputsDTO, contractId: string, requestedMwh?: number | null): NominationDraft | null {
   const contract = inputs.contracts.find((item) => item.contract_id === contractId);
   if (!contract) return null;
+  const timeZone = nominationZone(contract.hub);
   const windows = inputs.windows.windows.map((window) => ({
     windowId: window.window_id,
-    opensAt: window.opens_at,
-    closesAt: window.closes_at,
+    opensAt: utcClockToZone(inputs.gas_day, window.opens_at, timeZone),
+    closesAt: utcClockToZone(inputs.gas_day, window.closes_at, timeZone),
     maximumChange: text(window.maximum_change_mwh),
   }));
   const first = inputs.windows.windows[0];
+  const requested = requestedMwh !== null && requestedMwh !== undefined && Number.isFinite(requestedMwh) ? requestedMwh : contract.dcq_mwh;
   return {
     initialQuantity: text(contract.nominated_mwh ?? contract.dcq_mwh),
     windows,
     instructions: [
-      { submittedAt: first ? localDateTime(inputs.gas_day, first.opens_at) : "", requestedQuantity: text(contract.dcq_mwh) },
+      { submittedAt: first ? localDateTime(inputs.gas_day, first.opens_at, timeZone) : "", requestedQuantity: text(requested) },
     ],
+    timeZone,
+    gasDay: inputs.gas_day,
   };
 }
 

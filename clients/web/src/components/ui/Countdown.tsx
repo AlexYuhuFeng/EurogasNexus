@@ -26,6 +26,8 @@ export interface CountdownProps {
   /** One line: label, count, clock side by side (lists, the position line). */
   inline?: boolean;
   className?: string;
+  /** The zone the clock is said in (UK time for GB items); the market's CET/CEST by default. */
+  timeZone?: string;
 }
 
 export function countdownClass(figure: CountdownFigure, size: "sm" | "md" = "md", inline = false): string {
@@ -40,9 +42,9 @@ export function countdownClass(figure: CountdownFigure, size: "sm" | "md" = "md"
     .join(" ");
 }
 
-export function Countdown({ label, target, nowMs, pastText, size = "md", inline = false, className }: CountdownProps) {
+export function Countdown({ label, target, nowMs, pastText, size = "md", inline = false, className, timeZone }: CountdownProps) {
   const words = useCountdownWords();
-  const figure = countdown(target, nowMs, undefined, words);
+  const figure = countdown(target, nowMs, timeZone, words);
   if (!figure) return null;
   const main = figure.past ? (pastText ?? figure.at) : figure.left;
   return (

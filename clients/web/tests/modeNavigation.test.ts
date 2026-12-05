@@ -40,7 +40,7 @@ test("the primary row is three areas, then the two secondary pages, each with it
   assert.deepEqual(PRODUCT_MODES.filter((mode) => mode.secondary).map((mode) => mode.id), ["contracts", "analysis"]);
   assert.deepEqual(PRODUCT_MODES.map((mode) => mode.tasks.map((task) => task.id)), [
     ["board", "auctions", "netback", "prices", "network", "all"],
-    ["gasday", "delivery", "nominations", "storage", "cargoes"],
+    ["gasday", "today", "delivery", "nominations", "storage", "cargoes"],
     ["position", "limits", "close", "review"],
     ["contracts"],
     ["fundamentals", "spreads", "reports"],
@@ -48,7 +48,7 @@ test("the primary row is three areas, then the two secondary pages, each with it
   // Parked: not a tab, reached from the screens that link to it and from Ctrl K.
   assert.deepEqual(
     PRODUCT_MODES.flatMap((mode) => mode.tasks.filter((task) => task.parked).map((task) => `${mode.id}.${task.id}`)),
-    ["opportunities.auctions", "opportunities.netback", "opportunities.prices", "opportunities.network", "opportunities.all", "operations.storage", "operations.cargoes", "book.review"],
+    ["opportunities.auctions", "opportunities.netback", "opportunities.prices", "opportunities.network", "opportunities.all", "operations.today", "operations.delivery", "operations.nominations", "operations.storage", "operations.cargoes", "book.review"],
   );
 });
 
@@ -81,8 +81,10 @@ test("every page address keeps working and lands in its area (no page id redirec
 test("every old task address lands on its new task; nothing reachable became unreachable", () => {
   const expected: Record<string, string> = {
     "market.board": "opportunities/board",
-    // Today is My gas day in Operations.
-    "market.overview": "operations/gasday",
+    // Operations is one screen (stage 2): the timeline is its task; the earlier Today screen
+    // is parked under it.
+    "market.operations": "operations/gasday",
+    "market.overview": "operations/today",
     "market.curves": "opportunities/prices",
     "market.network": "opportunities/network",
     "market.cargoes": "operations/cargoes",
@@ -154,7 +156,7 @@ test("old area addresses and mode addresses redirect to a page address, keeping 
     // The retired Desk opens Opportunities' board; the area ids are addresses too.
     "?workspace=desk": "workspace=market&task=board",
     "?workspace=opportunities": "workspace=market&task=board",
-    "?workspace=operations": "workspace=market&task=overview",
+    "?workspace=operations": "workspace=market&task=operations",
     "?workspace=analysis": "workspace=research&task=fundamentals",
     "?workspace=deals": "workspace=scenario&task=opportunities",
     "?workspace=book": "workspace=contracts&task=overview",
@@ -206,14 +208,15 @@ test("a mode or task the role cannot use is absent; a mode never grants anything
   // A reviewer sees the three areas and the two secondary pages, with every task they can read.
   assert.deepEqual(ids(user(["REVIEWER"], reviewer)), [
     "opportunities:board,auctions,netback,prices,network,all",
-    "operations:gasday,delivery,nominations,storage,cargoes",
+    "operations:gasday,today,delivery,nominations,storage,cargoes",
     "book:position,limits,close,review",
     "contracts:contracts",
     "analysis:fundamentals,spreads,reports",
   ]);
   assert.equal(modeLanding("book", user(["REVIEWER"], reviewer))?.id, "position");
-  // An analyst has all 19 tasks (11 on tabs, 8 parked).
-  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 19);
+  // An analyst has all 20 tasks (9 on tabs, 11 parked).
+  assert.equal(visibleModes(user(["ANALYST"], analyst)).reduce((sum, mode) => sum + mode.tasks.length, 0), 20);
+  assert.equal(visibleModes(user(["ANALYST"], analyst)).flatMap((mode) => mode.tasks.filter((task) => task.parked)).length, 11);
   // No identity, or an older server without a permission list: what it had before.
   assert.equal(visibleModes(null).length, 5);
   assert.equal(visibleModes(user(["TRADER"], undefined)).length, 5);

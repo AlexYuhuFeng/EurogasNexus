@@ -4,6 +4,44 @@
  */
 
 @layer ds-components {
+  /* --------------------------------------------------------------- FileDrop */
+  /* Where the day's files come in (page mock-up: Close the business day): drop or choose. */
+  .ds-file-drop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ds-space-2);
+    padding: var(--ds-space-4);
+    border: 1px dashed var(--ds-border-strong);
+    border-radius: var(--ds-radius-md);
+    background: var(--ds-surface);
+    color: var(--ds-text-2);
+    text-align: center;
+  }
+
+  .ds-file-drop[data-over="true"] {
+    border-color: var(--ds-accent);
+    background: var(--ds-accent-soft);
+  }
+
+  .ds-file-drop:has(input:focus-visible) {
+    outline: var(--ds-focus-outline);
+    outline-offset: var(--ds-focus-offset);
+    box-shadow: var(--ds-focus);
+  }
+
+  .ds-file-drop[aria-disabled="true"] {
+    color: var(--ds-text-disabled);
+  }
+
+  .ds-file-drop .ds-button.is-disabled {
+    border-color: var(--ds-border);
+    background: var(--ds-surface-2);
+    color: var(--ds-text-disabled);
+    cursor: not-allowed;
+  }
+
   /* ------------------------------------------------------------------ Field */
   .ds-field {
     display: grid;
