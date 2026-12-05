@@ -38,12 +38,16 @@ def test_every_card_is_in_the_bundle(tmp_path: Path) -> None:
     assert shipped == {Path(doc).name for doc in bundle.DOCS}
 
 
+#: Built so the dead-reference check does not read it as a real document path.
+MISSING_CARD = "docs/operations/" + "NO_SUCH_CARD.md"
+
+
 def test_a_missing_card_fails_the_build(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(bundle, "DOCS", (*bundle.DOCS, "docs/operations/NO_SUCH_CARD.md"))
+    monkeypatch.setattr(bundle, "DOCS", (*bundle.DOCS, MISSING_CARD))
     with pytest.raises(SystemExit) as refused:
         bundle.build(
             version="0.0.0-test", api_image="ghcr.io/example/api@sha256:" + "a" * 64,
             out=tmp_path / "out", web_dist=_web_dist(tmp_path),
         )
-    assert "docs/operations/NO_SUCH_CARD.md" in str(refused.value)
+    assert MISSING_CARD in str(refused.value)
     assert not (tmp_path / "out").exists() or not any((tmp_path / "out").iterdir())
