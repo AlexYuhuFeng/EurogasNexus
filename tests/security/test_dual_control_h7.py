@@ -100,7 +100,7 @@ def test_switching_four_eyes_off_is_itself_four_eyed_and_break_glass_is_loud(
     tmp_path, monkeypatch
 ):
     engine, client, headers, _ids = _setup(tmp_path, monkeypatch)
-    body = {"four_eyes": {"risk.credit_line.update": False}}
+    body = {"four_eyes": {"risk.hedge_approval.update": False}}
     pending = client.put("/api/settings/organisation", json=body, headers=headers["admin-a"])
     assert pending.status_code == 409
     short = client.put("/api/settings/organisation", json=body,
@@ -118,7 +118,7 @@ def test_switching_four_eyes_off_is_itself_four_eyed_and_break_glass_is_loud(
     # Turning a control back on needs nobody else.
     back = client.put(
         "/api/settings/organisation",
-        json={"four_eyes": {"risk.credit_line.update": True}},
+        json={"four_eyes": {"risk.hedge_approval.update": True}},
         headers=headers["admin-a"],
     )
     assert back.status_code == 200
