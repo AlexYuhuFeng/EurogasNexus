@@ -11,8 +11,7 @@ but we're definitely not gonna constrain us with it."
 AGENTS.md rule 5 (no new service or datastore without a reviewed ADR and a measured need) and
 ADR Decisions 2, 24 and 28 stand. Section 3.4 lists the ADRs the owner may want to take later,
 each with the measurement that should trigger it. The only code in CAP-1 is a read-only
-measurement script (section 5). Decisions are in 08; programme state in
-10.
+measurement script (section 5). Accepted decisions are lines in `docs/DECISIONS.md`.
 
 Every figure is marked **measured** (on this repository's code and a PostgreSQL 16 store),
 **published** (with its source), or **estimate** (an assumption, stated so it can be changed).
@@ -61,7 +60,7 @@ main scenario.
 3. When analysts' queries slow the desk's screens: add a read replica (one more server).
 4. Only if the firm licenses and keeps tick data: a column store (ClickHouse, open source)
    for ticks, beside PostgreSQL, not instead of it.
-5. Kafka only if one of the triggers already written in doc 15 is measured (sustained outbox
+5. Kafka only if one of D28's triggers (`docs/DECISIONS.md`) is measured (sustained outbox
    lag, ticks that must be evaluated one by one, outside consumers that need replay, or 100
    times today's event volume). None is close.
 
@@ -105,7 +104,7 @@ share one feed.
   The pages are synthetic; a real page was not fetched because this environment's network
   proxy refused `transparency.entsog.eu` (counted as tried).
 - **Live counts** from the first live bring-up of the public sources
-  (LIVE_BRINGUP_2026-11-12.md): rows received,
+  (a bring-up note dated 2026-11-12, since removed): rows received,
   inserted and revised per scheduler attempt against the real ENTSOG, GIE, ENTSO-E, Elexon,
   National Gas, ECB, BoE, NY Fed and EIA platforms.
 - The demo data is simulated and more repetitive than real data, so measured compression
@@ -193,7 +192,8 @@ synthetic pages). This needs an ADR and a code change (section 3.4, ADR-P1).
 
 ### 1.5 Finding: retention today keeps months, not years
 
-`application/retention.py` (run by `scripts/ops/prune_runtime_data.py`) deletes market quotes
+`application/retention.py` (then run by `prune_runtime_data.py`, since replaced by
+`scripts/ops/retention.py`, retention by data class) deleted market quotes
 after 30 days and market observations after 90 days; the demo feed prunes its own ticks after
 48 hours; audit events default to 365 days. A 15-year history of settlements and curves is
 therefore not kept if the prune runs. The projection below assumes every observation is kept
@@ -376,7 +376,7 @@ What one host measured (4-core development container, PostgreSQL 16):
 **Headroom.** B's design peak of 1,000 rows a second is 14 times below what one PostgreSQL
 server wrote here, and its event rate (about 20,000 a day, bursts of hundreds a second) is
 well inside the outbox's measured throughput. A burst of outage messages costs evaluation
-time, not storage or transport: doc 15's targeted path already evaluates each affected
+time, not storage or transport: the targeted evaluation path already evaluates each affected
 evaluator once per batch. C's 5,000 rows a second is only 2.8 times below the server-side
 figure and above one Python writer, so tick capture at that rate needs bulk loading into a
 column store (section 3).
@@ -391,11 +391,11 @@ effort is an estimate for this team.
 | Option | Licence | Worth adding when | Trigger metric: move now | Monthly cost, managed | Monthly cost, self-hosted | Operational effort |
 | --- | --- | --- | --- | --- | --- | --- |
 | PostgreSQL 16 plus the transactional outbox (in use; ADR 2, 24, 28) | PostgreSQL Licence | now | (already in place) | Aiven for PostgreSQL from 75 USD (Startup, 1 node), 180 USD (Business, 2 nodes), 270 USD (Premium, 3 nodes) ([Aiven](https://aiven.io/pricing/postgresql)); RDS `db.m7g.xlarge` compute in Frankfurt about 293 USD before storage and Multi-AZ ([Bytebase price index](https://www.bytebase.com/dbcost/rds/instance/db.m7g.xlarge/), third-party) | Hetzner AX102 (Ryzen 9 7950X3D, 128 GB, 2 x 1.92 TB NVMe) 259 EUR plus 129 EUR set-up ([Hetzner](https://www.hetzner.com/dedicated-rootserver/ax102?country=DE)); two for primary and standby | 1 to 3 days a month self-hosted (patching, backup drill, monitoring) (estimate); less managed |
-| Native range partitioning by month (ADR 24's next step) | PostgreSQL | a table passes about 50 million rows or a time-range read misses its budget after indexing (ADR 24); the PostgreSQL docs' rule of thumb is a table larger than the server's memory ([PostgreSQL 16 docs](https://www.postgresql.org/docs/16/ddl-partitioning.html)) | B: ENTSOG (29 million rows a year), ENTSO-E (31 million) and AIS (42 million) pass 50 million at the back-fill (5 years of ENTSOG at B's rate is about 146 million rows), or within 14 to 21 months of new data without one; A: never within 15 years (largest table about 8.5 million rows) | 0 | 0 | 2 to 4 weeks once (unique keys must include the partition key, which touches upserts; doc 18's migration rules apply), then automatic |
+| Native range partitioning by month (ADR 24's next step) | PostgreSQL | a table passes about 50 million rows or a time-range read misses its budget after indexing (ADR 24); the PostgreSQL docs' rule of thumb is a table larger than the server's memory ([PostgreSQL 16 docs](https://www.postgresql.org/docs/16/ddl-partitioning.html)) | B: ENTSOG (29 million rows a year), ENTSO-E (31 million) and AIS (42 million) pass 50 million at the back-fill (5 years of ENTSOG at B's rate is about 146 million rows), or within 14 to 21 months of new data without one; A: never within 15 years (largest table about 8.5 million rows) | 0 | 0 | 2 to 4 weeks once (unique keys must include the partition key, which touches upserts; the migration rules in `src/eurogas_nexus/db/migration_rules.py` apply), then automatic |
 | Parquet on object storage, read with DuckDB (cold history, research bundles) | Parquet: Apache 2.0; DuckDB: MIT ([DuckDB FAQ](https://duckdb.org/faq.html)) | partitions exist and the hot database is mostly old months | hot database above the server's memory, or backups and restores take longer than the recovery target | object storage: Hetzner 6.49 EUR a month including 1 TB, about 6.47 EUR for each further TB ([Hetzner](https://www.hetzner.com/storage/object-storage/pricing/)) | same; DuckDB runs in-process | 1 to 2 weeks for the export job and manifests; little after |
-| Read replica | PostgreSQL | analysts' and Power Query reads compete with the desk | primary CPU above 60 % sustained, or desk reads miss doc 15's budgets during research runs | one more node on the plan | one more AX102, 259 EUR | about a day to set up; monitoring of lag |
-| TimescaleDB (hypertables, columnstore compression, continuous aggregates) | compression and continuous aggregates are in the Community edition under the Timescale License (TSL), not Apache 2.0 ([Tiger Data licences](https://www.tigerdata.com/legal/licenses)) | only if partitioning and Parquet miss a stated size or aggregate target (doc 18: DEFER) | not reached in A or B | not priced here | 0 licence; same server | extension upgrades tied to PostgreSQL upgrades; legal review; migration of unique keys to hypertables |
-| Kafka (self-managed or managed) | Apache Software Foundation project, Apache Licence 2.0 ([Apache Kafka](https://kafka.apache.org/)) | doc 15 section 4's triggers: sustained outbox lag, ticks evaluated one by one, outside consumers needing replay, 100 times today's events | none is close in A or B; in C, only if ticks must reach several systems | Aiven's estimator: about 276 USD at 0.1 MB/s, 622 USD at 1 MB/s ([Aiven](https://aiven.io/pricing/kafka)) | 3 brokers on small servers, a few hundred EUR (estimate) | a new system to secure, upgrade and recover: 2 to 5 days a month (estimate); the dual-write problem ADR 28 avoided |
+| Read replica | PostgreSQL | analysts' and Power Query reads compete with the desk | primary CPU above 60 % sustained, or desk reads miss their latency budgets during research runs | one more node on the plan | one more AX102, 259 EUR | about a day to set up; monitoring of lag |
+| TimescaleDB (hypertables, columnstore compression, continuous aggregates) | compression and continuous aggregates are in the Community edition under the Timescale License (TSL), not Apache 2.0 ([Tiger Data licences](https://www.tigerdata.com/legal/licenses)) | only if partitioning and Parquet miss a stated size or aggregate target (the Codex assessment review: DEFER) | not reached in A or B | not priced here | 0 licence; same server | extension upgrades tied to PostgreSQL upgrades; legal review; migration of unique keys to hypertables |
+| Kafka (self-managed or managed) | Apache Software Foundation project, Apache Licence 2.0 ([Apache Kafka](https://kafka.apache.org/)) | D28's triggers: sustained outbox lag, ticks evaluated one by one, outside consumers needing replay, 100 times today's events | none is close in A or B; in C, only if ticks must reach several systems | Aiven's estimator: about 276 USD at 0.1 MB/s, 622 USD at 1 MB/s ([Aiven](https://aiven.io/pricing/kafka)) | 3 brokers on small servers, a few hundred EUR (estimate) | a new system to secure, upgrade and recover: 2 to 5 days a month (estimate); the dual-write problem ADR 28 avoided |
 | Redpanda | Community Edition licence: cannot be offered "as a commercial streaming or queuing service", 50-core limit, Tiered Storage and Iceberg Topics need an enterprise licence ([Redpanda docs](https://docs.redpanda.com/current/get-started/licensing/overview)) | not recommended | | | | |
 | Apache Iceberg tables over the Parquet files | Apache 2.0 ([Wikipedia](https://en.wikipedia.org/wiki/Apache_Iceberg)) | several engines or customers must read one consistent snapshot, or schemas must evolve in place | a second analytical engine, or a customer analytics team, needs the same tables | catalogue service fees vary (not priced) | a catalogue to run | 2 to 4 weeks, then compaction and snapshot expiry (estimate) |
 | ClickHouse (tick store and fast analytics) | server Apache 2.0 ([Altinity](https://altinity.com/blog/clickhouse-is-apache-2-0)) | the firm licenses and keeps tick data (C) | ticks kept beyond days, or above about 1,000 a second sustained | ClickHouse Cloud: storage 22 to 27.50 USD a TB-month; compute 0.18 to 0.40 USD a unit-hour (2 vCPU, 8 GiB) ([ClickHouse pricing](https://clickhouse.com/pricing.md)); 2 units always on in Germany about 420 to 580 USD (estimate from those rates) | one AX102, 259 EUR | 1 to 2 weeks, then 1 to 2 days a month (estimate) |
@@ -413,8 +413,8 @@ Clause, PolyForm and unknown licences.
   hold in every customer installation (customers run the migrations and own the server), and
   the policy's audit would treat the TSL as unknown until reviewed. It needs a legal review
   and an ADR before any use. Its main benefit here, compression of old data, is available
-  without it (partitions and Parquet). Recommendation: do not adopt; agree with doc 18's
-  DEFER.
+  without it (partitions and Parquet). Recommendation: do not adopt; agree with the Codex
+  assessment review's DEFER.
 - *Redpanda.* Its source-available licence with the commercial-service restriction is
   BUSL-family and the features that matter at scale are enterprise-licensed. Excluded.
 - *Kafka, Iceberg, Parquet, ClickHouse server, DuckDB.* Apache 2.0 or MIT: acceptable.
@@ -425,7 +425,7 @@ Clause, PolyForm and unknown licences.
 | --- | --- | --- | --- | --- |
 | **Now** (A, and B as its sources are built) | today to the first planned sources | PostgreSQL 16 primary and hot standby; the outbox and `LISTEN/NOTIFY` (ADR 28); off-site backups to object storage; the existing backup and restore drill | the raw-archive policy (ADR-P1) and a retention decision (ADR-P2): the cheapest capacity there is | two AX102-class servers and object storage: about 550 to 700 EUR self-hosted (the larger NVMe options are priced in Hetzner's configurator, not on the page cited); a managed equivalent roughly 2 to 4 times that (estimate) |
 | **Mid-term** (B in operation, years 1 to 5) | a table passes 50 million rows (at B's back-fill, or 14 to 21 months after B's sources land) | the same PostgreSQL pair | monthly range partitions and BRIN on the large observation tables (ADR 24); months older than 2 to 3 years exported to Parquet zstd on object storage, read with DuckDB for research, backtests and model fits (ADR-P3); a read replica when the CPU trigger is met (ADR-P4) | plus about 260 EUR for a replica; object storage a few EUR |
-| **At 15 years** (B; C if ticks are licensed) | about 1.5 TB of rows, 0.33 TB if compressed | PostgreSQL hot window (2 to 3 years, about 0.35 TB) on the same class of server; cold history in Parquet (about 0.3 TB) | for C only: ClickHouse for ticks (ADR-P5); Iceberg only if several engines share the history (ADR-P6); Kafka only on doc 15's triggers (ADR-P7) | B: unchanged plus storage growth of a few EUR a year; C: plus 260 to 600 EUR for the tick store |
+| **At 15 years** (B; C if ticks are licensed) | about 1.5 TB of rows, 0.33 TB if compressed | PostgreSQL hot window (2 to 3 years, about 0.35 TB) on the same class of server; cold history in Parquet (about 0.3 TB) | for C only: ClickHouse for ticks (ADR-P5); Iceberg only if several engines share the history (ADR-P6); Kafka only on D28's triggers (ADR-P7) | B: unchanged plus storage growth of a few EUR a year; C: plus 260 to 600 EUR for the tick store |
 
 Hardware turns over every 4 to 5 years anyway; buying for year 15 now would waste money that
 the next generation of servers would give for less.
@@ -459,12 +459,13 @@ in every direction (a replica, a bigger disk, a cold tier) is additive and needs
 | ADR-P4 | Read replica for research and Power Query reads | primary CPU above 60 % sustained, or desk reads miss their budget during research | measured read latency with and without the replica |
 | ADR-P5 | Tick store (ClickHouse) beside PostgreSQL | the firm licenses tick data and keeps it beyond days | ingest benchmark at C's design peak; entitlement checks on every read |
 | ADR-P6 | Iceberg tables over the Parquet history | a second engine or a customer analytics team needs consistent snapshots | catalogue choice and its operation |
-| ADR-P7 | A broker fed from the outbox | a doc 15 section 4 trigger is measured | outbox lag at load; consumer list |
+| ADR-P7 | A broker fed from the outbox | a D28 trigger is measured | outbox lag at load; consumer list |
 
-### 3.5 Doc 18's big-data proposals against this sizing
+### 3.5 The Codex assessment review's big-data proposals against this sizing
 
-Doc 18 (in progress on `research/agentic-decision-architecture`) reviews Codex's assessment,
-whose technology table is `docs/architecture/AGENTIC_DECISION_ARCHITECTURE_PROPOSAL.md` on that
+The Codex assessment review (then in progress on `research/agentic-decision-architecture`,
+since removed) reviews Codex's assessment,
+whose technology table is the agentic decision architecture proposal on that
 branch ("18-36 month architecture and lifecycle policy"). Read on 2026-11-25:
 
 | Codex proposal | Its decision | What this sizing says |
@@ -529,7 +530,7 @@ Overspending:
   a job this product does not do (AGENTS.md rule 8: no execution).
 - A cloud lakehouse (Databricks, Snowflake) for under 2 TB: a well-run PostgreSQL and object
   storage cost a fraction and keep the single source of truth (ADR 2).
-- Kafka and a three-broker cluster before a doc 15 trigger: a second place for state and a new
+- Kafka and a three-broker cluster before a D28 trigger: a second place for state and a new
   failure mode, for a rate the outbox carries with 10 times headroom.
 
 ### 4.4 Not sourced

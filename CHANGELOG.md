@@ -120,8 +120,8 @@ what the customer receives: [docs/release/DELIVERY_PACKAGE_1.0.0-beta.md](docs/r
   the address, so refresh, Back/Forward and shared links return to it; Ctrl+K lists every view.
 - **Phone layout** (#39, #40): below 720 px the top bar is one row (menu, search, alerts,
   data status, account) and a drawer holds the lines of work and the gas day, product and hub;
-  map layers sit in one Layers panel; admin forms are one column. See
-  `docs/product/ADAPTIVE_CLIENT.md`.
+  map layers sit in one Layers panel; admin forms are one column. The adaptive-client
+  page this entry cited has since been removed.
 - **macOS** builds (universal disk image) in the release and native-acceptance pipelines.
 
 - **Contract currency**: a supply contract's price is recorded in GBP, EUR or USD
@@ -374,8 +374,8 @@ Highlights:
 - Local identities, hashed API keys, role authorization, data scopes, and OIDC verification.
 - Server and Client-only deployment roles.
 
-See `docs/release/RELEASE_READINESS.md` for the current release status and
-production gaps.
+The release readiness record this entry cited (current status and production gaps) has
+since been removed.
 
 ## Ontology version changes
 

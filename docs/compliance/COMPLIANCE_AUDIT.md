@@ -44,14 +44,14 @@ membership, carrying "Not an order" in every document). Every analytic output ca
 ## 2. Security & CISO Pre-Onboarding Audit (SIG / CAIQ / Enterprise TPRM)
 
 Controls reflect the completed 2026-11 pre-onboarding remediation
-(SECURITY_REVIEW_REMEDIATION_2026-11.md)
+(what an installation notices: [SECURITY_HARDENING_2026-11.md](../release/notes/SECURITY_HARDENING_2026-11.md))
 and are consolidated for vendor/CISO pre-onboarding reviews (SIG/CAIQ, ISO/IEC 27001:2022,
 OWASP ASVS 5.0, and DORA Art. 28–30) in
 [CISO_PRE_ONBOARDING_PACK.md](../security/CISO_PRE_ONBOARDING_PACK.md):
 
 | Control | Evidence |
 |---|---|
-| CISO pre-onboarding vendor pack (SIG/CAIQ/TPRM) | [CISO_PRE_ONBOARDING_PACK.md](../security/CISO_PRE_ONBOARDING_PACK.md), SECURITY_REVIEW_REMEDIATION_2026-11.md |
+| CISO pre-onboarding vendor pack (SIG/CAIQ/TPRM) | [CISO_PRE_ONBOARDING_PACK.md](../security/CISO_PRE_ONBOARDING_PACK.md), [SECURITY_HARDENING_2026-11.md](../release/notes/SECURITY_HARDENING_2026-11.md) |
 | Authentication: OIDC PKCE, gateway SSO (SAML, Kerberos, vendor agents; 32+ char secret), local accounts with scrypt + TOTP MFA + recovery codes, scoped service-principal deployment token (`service` default), API keys with HMAC storage (90-day privileged personal key cap) | `security/oidc.py`, `security/gateway_auth.py`, [LOCAL_ACCOUNTS.md](../security/LOCAL_ACCOUNTS.md), [DEPLOYMENT_TOKEN.md](../security/DEPLOYMENT_TOKEN.md), `tests/security/test_personal_api_keys.py` |
 | Authorisation: RBAC roles, method/path route permissions, default-on ORM Book Isolation (`db/book_scope.py`), default-commercial boundary (`PLATFORM_PATH_PREFIXES`), `risk.limits.read` limits gate, no self-grants, dual control with cooling period & critical break-glass | `security/permissions.py`, [BOOK_ISOLATION.md](../security/BOOK_ISOLATION.md), `api/dual_control.py`, `tests/security/test_access_self_grant.py` |
 | Licensed data & price integrity: licence register gates scope grants (`/api/access/market-data-licences`); `PUBLISH:<family>` service-principal gate for licensed venue ticks; `Cache-Control: no-store` on `/api/me`, `/api/auth/*`, `/api/credentials/*` | `security/credentials.py`, `api/web_client.py`, `tests/security/test_sensitive_cache_control.py` |
@@ -59,7 +59,7 @@ OWASP ASVS 5.0, and DORA Art. 28–30) in
 | Secrets, key rotation & abuse protection: `MultiFernet` rotation (`EUROGAS_NEXUS_SECRET_KEY_PREVIOUS`), per-principal write/heavy quotas & SSE stream cap via Valkey shared cache, CSV/XLSX formula neutralisation (`core/csv_safety.py`), startup preflight | `scripts/ops/rotate_secret_key.py`, `security/rate_limit.py`, `scripts/ops/check_config.py --strict` |
 | Transport, headers & hardened runtime: HTTPS Caddy gateway, `SecurityHeadersMiddleware` on all deployments, narrowed Web CSP, non-root read-only containers | `api/web_client.py`, `deploy/runtime/` |
 | Supply chain: SHA-pinned actions, hash-pinned locks, SPDX 2.3 SBOMs, licence & vulnerability audits, provenance attestation, checksums | [SUPPLY_CHAIN.md](../release/SUPPLY_CHAIN.md) |
-| Application security verification | [ASVS_CONTROL_MAPPING.md](../security/ASVS_CONTROL_MAPPING.md), SECURITY_ACCEPTANCE_EVIDENCE.md |
+| Application security verification | [ASVS_CONTROL_MAPPING.md](../security/ASVS_CONTROL_MAPPING.md), `scripts/security/run_security_acceptance.py`, `tests/security/` |
 
 **Findings**
 
@@ -133,7 +133,7 @@ data is required; ETRM imports carry an optional counterparty label only.
 
 | Scope | Status | Technical & Governance Reality |
 |---|---|---|
-| **Benchmark Administrator / Price Reporting Agency (PRA) obligations** (IOSCO PRA Principles 2012; Financial Benchmarks 2013, Principles 1–19) | `OUT_OF_SCOPE` | Eurogas Nexus is an internal, single-firm decision-support consumer ([PRODUCT_BOUNDARY_POLICY.md](../DECISIONS.md), [DECISIONS.md](../DECISIONS.md)). It never submits quotes to benchmark administrators, calculates official market benchmarks, or publishes/sells price assessments externally ([DATA_SOURCE_TERMS.md](../legal/DATA_SOURCE_TERMS.md)). |
+| **Benchmark Administrator / Price Reporting Agency (PRA) obligations** (IOSCO PRA Principles 2012; Financial Benchmarks 2013, Principles 1–19) | `OUT_OF_SCOPE` | Eurogas Nexus is an internal, single-firm decision-support consumer ([DECISIONS.md](../DECISIONS.md), Product boundary). It never submits quotes to benchmark administrators, calculates official market benchmarks, or publishes/sells price assessments externally ([DATA_SOURCE_TERMS.md](../legal/DATA_SOURCE_TERMS.md)). |
 | **Benchmark Consumer & Independent Price Verification (IPV) controls** | `SUPPORTED_BY_CONTROLS` | Every price, curve, and mark preserves source, methodology, delivery period, observation/publication timestamp, and freshness status ([DATA_STATUS_AND_PROVENANCE.md](../user/DATA_STATUS_AND_PROVENANCE.md), `application/price_resolver.py`); licensed venue ticks (`PUBLISH:<family>`), consented public sources (`publisher_consents.toml`), firm marks (`firm_marks`), and simulated series (`*_Sim`) are strictly separated and never mixed (`is_simulated`). Firm marks and curve/assumption overrides require maker-checker / four-eyes approval (`governance/four_eyes.py`, `api/routes/public/assumptions.py`), historical reads support point-in-time `as_of` reproducibility (`application/as_of_reads.py`, `valuation_snapshots`), and settlements/curves/marks/audit trails are retained under a 7-year floor ([RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md)). **Next Product Control milestone:** EOD close replay (#65 — frozen EOD close run & IPV variance reporting) remains open in the Product Control roadmap. |
 
 ## 5. Operational resilience (EU DORA, Regulation (EU) 2022/2554)
@@ -213,7 +213,7 @@ the systems of record.
 
 Dependencies are audited for commercial use in CI (Python, npm, Rust), with reviewed
 exceptions in [DEPENDENCY_LICENSE_REVIEW.md](../legal/DEPENDENCY_LICENSE_REVIEW.md); notices ship in
-`THIRD_PARTY_NOTICES.md`; SPDX 2.3 SBOMs ship with every release.
+the release's `THIRD_PARTY_NOTICES.md` (written by `scripts/release/generate_sboms.py`); SPDX 2.3 SBOMs ship with every release.
 
 ## 10. Legal claims and trademarks
 

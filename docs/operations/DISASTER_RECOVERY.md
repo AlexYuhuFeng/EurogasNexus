@@ -39,7 +39,7 @@ You do not need to restart the application after a failover, if it lists both da
   alone, and the scrape reports `eurogas_db_primary_writable 0` (alert
   `EurogasDatabaseReadOnly`): one check for both.
 - Every bound involved (connect per host, start-up wait, statement and socket limits) is in the
-  one table of timeouts: DB_RUNTIME_HARDENING.md, "Timeouts".
+  module docstring of `src/eurogas_nexus/db/session.py`.
 - The market-events listener reconnects with backoff and catches up from the outbox; nothing is
   lost, only delayed.
 

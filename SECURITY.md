@@ -47,7 +47,7 @@ Core security controls and evidence live under [`docs/security/`](docs/security/
 
 - **Identity, SSO & MFA/TOTP**: Single-organization OIDC Authorization Code + PKCE,
   salted scrypt local accounts with lockout, MFA/TOTP enforcement, and dual control for
-  sensitive changes (Enterprise Identity & Authorization Spec,
+  sensitive changes ([SSO with OIDC](docs/operations/SSO_OIDC.md),
   [Local Accounts](docs/security/LOCAL_ACCOUNTS.md),
   [Identity, Authorization & Audit Governance](docs/operations/IDENTITY_AUDIT_GOVERNANCE.md)).
 - **Book Isolation & Commercial Boundary**: Book-scoped row filtering and strict separation

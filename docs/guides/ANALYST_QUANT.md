@@ -29,9 +29,7 @@ Retain the snapshot identifier, specification, observation types and availabilit
 with your notebook or model run. Separate forecast vintages from actual observations and
 record the treatment of missing values.
 
-Technical references: [Point-in-time datasets](../research/POINT_IN_TIME_DATASETS.md),
-Features, Targets
-and ML readiness.
+Technical reference: [Point-in-time datasets](../research/POINT_IN_TIME_DATASETS.md).
 
 ## Use the Python SDK
 

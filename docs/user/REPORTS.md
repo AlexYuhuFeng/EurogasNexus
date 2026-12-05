@@ -3,7 +3,7 @@
 Research → **Reports** (`?workspace=research&task=reports`), or **Report** beside **Why** on an
 alert or an outage (Today, Events, the alert centre). A report is one self-contained HTML document
 laid out as a printed publication (A4) to the house standard in
-REPORT_EDITORIAL_STANDARD.md: a masthead with issue
+the docstring of `src/eurogas_nexus/application/reports/render.py`: a masthead with issue
 number, data cut-off and classification; a headline and standfirst; three to five key findings;
 an At a glance indicator table; one lead exhibit; then the sections with numbered figures and
 tables; methodology and sources; and, for weekly and monthly reports or when you tick **Print

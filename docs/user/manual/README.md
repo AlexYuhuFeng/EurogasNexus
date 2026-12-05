@@ -12,7 +12,7 @@ The role guides describe current navigation and operating conventions.
 | IT desk (operator) | [IT_DESK.md](IT_DESK.md) | [guides/ADMIN_AND_OPERATIONS.md](../../guides/ADMIN_AND_OPERATIONS.md) |
 | Administrator | [ADMIN.md](ADMIN.md) | [guides/ADMIN_AND_OPERATIONS.md](../../guides/ADMIN_AND_OPERATIONS.md) |
 
-Roles and what each may change: ROLES_AND_RESPONSIBILITIES.md.
+Roles and what each may change: [role authorization](../../operations/IDENTITY_AUDIT_GOVERNANCE.md#role-authorization).
 The product supports decisions; it does not execute trades, enter orders, nominate or
 settle. Every screen that could be read that way says so.
 

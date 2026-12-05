@@ -15,7 +15,7 @@ third-party risk assessments. It records only controls enforced in code, schema,
 separates customer-operated obligations and open pre-GA items from implemented behaviour.
 
 For detailed control-by-control evidence, see:
-- Security Review Remediation (2026-11)
+- [Security hardening (2026-11)](../release/notes/SECURITY_HARDENING_2026-11.md)
 - [ASVS 5.0 Control Mapping](ASVS_CONTROL_MAPPING.md)
 - [Standards Compliance Matrix](../compliance/STANDARDS_COMPLIANCE_MATRIX.md)
 - [Compliance Audit (2026-11-30)](../compliance/COMPLIANCE_AUDIT.md)
@@ -27,19 +27,18 @@ For detailed control-by-control evidence, see:
 - **Single-organization deployment model:** Customer-hosted / single-tenant deployment (`one
   enterprise organization, many authenticated professionals`); no multi-tenant SaaS sharing,
   billing subsystem, public signup, or cross-customer datastore. See
-  Enterprise Identity & Authorization Spec and
+  [Identity, authorization and audit governance](../operations/IDENTITY_AUDIT_GOVERNANCE.md) and
   [Deployment Roles](../deployment/DEPLOYMENT_ROLES-EN.md).
 - **Non-execution decision-support boundary:** Eurogas Nexus never executes trades, routes or
   enters orders, submits TSO nominations, or settles payments (`AGENTS.md` rule 8,
-  [Product Boundary Policy](../DECISIONS.md),
-  [Research-Only Compliance](../DECISIONS.md)). Analytic outputs carry
+  [Decisions: product boundary](../DECISIONS.md#product-boundary)). Analytic outputs carry
   `research_only` and `human_review_required`. Decided cases exit only as signed hand-offs
   (`GET /api/decision-cases/{case_id}/handoff`, gated by the `REVIEW` floor and author/approver
   party membership, labelled `"Not an order"`).
 - **Private-network default posture:** Production defaults to
   `EUROGAS_NEXUS_DEPLOYMENT_POSTURE=private_network_preview` (VPN/private-network only);
-  `security_accepted` requires an explicit external acceptance evidence file
-  (Security Acceptance Evidence).
+  `security_accepted` requires an existing external acceptance evidence file named by
+  `EUROGAS_NEXUS_SECURITY_ACCEPTANCE_EVIDENCE` (`core/config.py`, `tests/unit/test_deployment_posture.py`).
 - **Runtime hardening:** Release containers run as non-root users with read-only root
   filesystems, private `/tmp`, dropped Linux capabilities, `no-new-privileges`, and an explicit
   trusted proxy CIDR behind a TLS Caddy gateway. `release` profile disables OpenAPI docs (`/docs`,

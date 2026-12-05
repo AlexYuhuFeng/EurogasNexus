@@ -9,7 +9,7 @@ This page says how to work with the lint and the geometry audit.
 
 ## The lint
 
-`clients/web/scripts/cssTokenLint.mjs`, run by `tests/cssTokenLint.test.ts` (so by `npm test`,
+`clients/web/scripts/cssTokenLint.mjs`, run by `clients/web/tests/cssTokenLint.test.ts` (so by `npm test`,
 which CI runs) and by `npm run lint:css`. In a converted stylesheet it fails on:
 
 - a raw colour (hex, `rgb()`/`hsl()`/…, or a named colour), outside mask properties;
@@ -31,7 +31,7 @@ never raises a count or adds a file. The test also caps the number of listed fil
 2. `node scripts/cssTokenLint.mjs --list src/path/file.css` lists the rest. Decide each: a
    colour becomes a role (or a `color-mix` of roles), a control height becomes
    `--ds-control-sm`/`--ds-control`, a row `--ds-row`, an `em` size a step.
-3. `npm run lint:css -- --update` and lower the caps in `tests/cssTokenLint.test.ts`.
+3. `npm run lint:css -- --update` and lower the caps in `clients/web/tests/cssTokenLint.test.ts`.
 4. Look at the screens the file styles in both themes, and run the geometry audit.
 
 ## Geometry audit
