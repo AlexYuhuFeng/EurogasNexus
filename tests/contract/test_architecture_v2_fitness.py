@@ -1,10 +1,7 @@
 """Architecture V2 architecture fitness functions (static, dependency-free).
 
-Task W0-03 (part 1). This module encodes the Architecture V2 fitness functions
-listed in ``docs/engineering/Architecture-V2/10_DOCUMENTATION_NFR_TESTING.md``
-section 7 and ``docs/engineering/Architecture-V2/14_VALIDATION_PACK.md``
-section A. The matching gap inventory (what is covered, what is an open gap and
-why) lives in ``docs/engineering/Architecture-V2/W0-03_FITNESS_GAPS.md``.
+This module is the inventory of the Architecture V2 fitness functions FF1-FF10: each
+test below is one function, and its docstring says what it covers.
 
 Why every check here is static
 ------------------------------
@@ -52,7 +49,6 @@ SRC = ROOT / "src" / "eurogas_nexus"
 WEB_SRC = ROOT / "clients" / "web" / "src"
 WEB_TESTS = ROOT / "clients" / "web" / "tests"
 DESKTOP_TAURI = ROOT / "clients" / "desktop" / "src-tauri"
-FITNESS_GAP_DOC = ROOT / "docs" / "engineering" / "Architecture-V2" / "W0-03_FITNESS_GAPS.md"
 
 # Generated or third-party trees that are never treated as authored source.
 _GENERATED_PARTS = frozenset({"node_modules", "gen", "icons", "__pycache__", ".pytest_cache"})
@@ -83,8 +79,7 @@ def _client_sources() -> list[Path]:
     Scope: the shared Web workspace (``clients/web/src``, ``clients/web/tests``),
     the Web build/config files and the Tauri host under
     ``clients/desktop/src-tauri``. Generated trees, lock files, icons and
-    client prose (``clients/README.md``) are deliberately out of scope; the gap
-    inventory records that limit.
+    client prose are deliberately out of scope.
     """
 
     files: list[Path] = []
@@ -166,12 +161,12 @@ VENDOR_ENDPOINT_EVIDENCE: dict[str, str] = {
     "bblcompany.com": "src/eurogas_nexus/domain/route_cost/european_public_tariffs.py",
     "fluxys.com": "src/eurogas_nexus/domain/route_cost/european_public_tariffs.py",
     "gasgovernance.co.uk": "src/eurogas_nexus/domain/route_cost/uk_rules.py",
-    "eex.com": "docs/ontology/europe-natural-gas.md",
-    "theice.com": "docs/ontology/europe-natural-gas.md",
-    "argusmedia.com": "docs/product/INDUSTRY_BENCHMARK.md",
-    "trayport.com": "docs/product/INDUSTRY_BENCHMARK.md",
-    "kpler.com": "docs/product/INDUSTRY_BENCHMARK.md",
+    "eex.com": "src/eurogas_nexus/domain/news/sources.py",
 }
+
+#: Licensed venues and data vendors the product never calls itself: their data arrives only
+#: through the customer's own entitlement (AGENTS rule 18), so no repository file names them.
+LICENSED_VENDOR_HOSTS = ("theice.com", "argusmedia.com", "trayport.com", "kpler.com")
 
 # Provider identifiers from ``src/eurogas_nexus/api/routes/public/credentials.py``
 # (the provider registry). A dependency whose package name carries one of these
@@ -211,7 +206,7 @@ def test_clients_do_not_reference_vendor_endpoints() -> None:
     offenders = [
         f"{path.relative_to(ROOT).as_posix()} -> {host}"
         for path in sources
-        for host in VENDOR_ENDPOINT_EVIDENCE
+        for host in (*VENDOR_ENDPOINT_EVIDENCE, *LICENSED_VENDOR_HOSTS)
         if host in _read_text(path)
     ]
 
@@ -925,22 +920,3 @@ def test_ai_provider_invocation_rechecks_authority_before_calling_provider() -> 
         "provider invocation must check intent, profile and entitlement before "
         f"loading a credential or calling the provider; observed order {positions}"
     )
-
-
-# ---------------------------------------------------------------------------
-# Deliverable contract: the gap inventory stays in step with this module
-# ---------------------------------------------------------------------------
-
-
-def test_fitness_gap_inventory_covers_every_fitness_function() -> None:
-    """The W0-03 gap inventory exists and accounts for all ten fitness functions."""
-
-    assert FITNESS_GAP_DOC.is_file(), f"gap inventory missing: {FITNESS_GAP_DOC}"
-    text = _read_text(FITNESS_GAP_DOC)
-
-    # Word boundaries keep FF1 from being satisfied by the FF10 row.
-    missing = [
-        f"FF{index}" for index in range(1, 11) if re.search(rf"\bFF{index}\b", text) is None
-    ]
-
-    assert missing == []
