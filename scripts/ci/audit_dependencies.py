@@ -1,4 +1,4 @@
-"""Offline dependency license audit against docs/policies/DEPENDENCY_POLICY.md.
+"""Offline dependency license audit against the dependency licence policy.
 
 Python mode (default / positional argument) scans an installed Python
 site-packages directory (default ``.deps``) by reading each

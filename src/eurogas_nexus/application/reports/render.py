@@ -1,6 +1,6 @@
 """One self-contained HTML document from a report snapshot, laid out as a printed publication.
 
-The house standard is ``docs/product/REPORT_EDITORIAL_STANDARD.md``. In short:
+The house standard is the report house standard. In short:
 
 - **Print first.** A4 pages, 20 mm top and bottom and 18 mm side margins; running header from
   page 2 and a footer on every page (classification, page X of Y, disclaimer reference) as CSS

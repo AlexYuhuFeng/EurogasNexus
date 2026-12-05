@@ -200,7 +200,7 @@ export function WorkspaceTopBar({
     ? t(allModes.find((mode) => mode.id === activeMode)?.labelKey ?? "nav.area.opportunities")
     : t(activePrimaryWorkspace.labelKey);
 
-  // Compact width (docs/product/ADAPTIVE_CLIENT.md): one row - menu, search, alerts, status dot,
+  // Compact width: one row - menu, search, alerts, status dot,
   // account - and a drawer holding the lines of work and the trading context (#39, #40).
   const shellLayout = useShellLayout();
   const { widthClass } = shellLayout;

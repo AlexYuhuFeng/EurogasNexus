@@ -460,7 +460,7 @@ def test_web_client_matches_design_reference_cockpit() -> None:
     assert "resourcePoolOptimizationRequest" in app
     # Every run carries the provenance key it was built under - the trading context plus the
     # canonical identity of the caller-known inputs (October 1 action-lifecycle repair plus the
-    # input-identity follow-up; see COMMERCIAL_DECISION_WORKFLOW_SPEC.md sections 26 and 27), so
+    # input-identity follow-up), so
     # a result can be provenanced to the inputs it was actually computed for.
     assert "const optimizerProvenanceKey = useMemo(" in app
     assert "decisionInputIdentity({" in app

@@ -89,7 +89,7 @@ export function modeEmphasizes(id: WorkModeId, primary: PrimaryWorkspaceId): boo
 /**
  * The rule the whole Wave 2 identity work depends on, stated once:
  * selecting a work mode cannot grant a capability, a scope or an entitlement.
- * `AUTONOMOUS_EXECUTION_POLICY.md` section 3 and the V2 Constitution rules 16-20
+ * The backend authorises every request (AGENTS.md rule 7); the V2 Constitution rules 16-20
  * keep backend enforcement authoritative; this constant exists so the property is
  * asserted in a focused test rather than only described in prose.
  */

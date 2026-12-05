@@ -1165,7 +1165,7 @@ export interface UpstreamContractDTO {
   retired_by_name?: string | null;
   retire_reason?: string | null;
   /**
-   * Contract kind (docs/product/CONTRACT_TYPES.md): SUPPLY_GSA, UPSTREAM_TENDER, LNG_MSPA,
+   * Contract kind: SUPPLY_GSA, UPSTREAM_TENDER, LNG_MSPA,
    * LNG_CARGO (and kinds named but not entered here). Absent from older servers = SUPPLY_GSA.
    */
   contract_kind?: string;

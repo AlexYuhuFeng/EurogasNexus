@@ -30,7 +30,7 @@ def test_repository_has_no_legacy_handoff_surface() -> None:
         found.extend(name for name in files if name in forbidden_names)
     assert not found
 
-    searchable = [ROOT / "README.md", ROOT / "PROJECT_DIRECTORY.md", ROOT / "docs", ROOT / "data"]
+    searchable = [ROOT / "README.md", ROOT / "docs", ROOT / "data"]
     matches: list[str] = []
     for target in searchable:
         if not target.exists():

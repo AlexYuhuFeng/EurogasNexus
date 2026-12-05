@@ -504,7 +504,7 @@ test("the market hub board is compared with the projection rows it priced, for t
 test("the refused-registry check refuses one read, and holds the surface to stating that failure", () => {
   // The Surface Center's recorded defect was that a failed registry read left it rendering "Total
   // sources 0" beside "No active warnings" - the copy of a measured zero, for a read that never
-  // answered (`docs/release/FUNCTIONAL_ACCEPTANCE_REPORT.md`, 2026-09-25 limits). The check
+  // answered. The check
   // refuses exactly `GET /api/sources` through a route interception, requires the surface to
   // state the failure with no measurement and its own retry of the store's bounded path, then
   // removes the refusal and requires that retry to restore exactly the read the platform serves.

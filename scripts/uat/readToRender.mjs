@@ -650,8 +650,8 @@ export function collectVisibleElements(spec) {
  * What the Source Center's surface reports about a registry read the harness itself refused.
  *
  * `GET /api/sources` failing used to leave the surface rendering `Total sources 0` beside `No
- * active warnings` - the copy of a measured zero, produced by a read that never answered
- * (`docs/release/FUNCTIONAL_ACCEPTANCE_REPORT.md`, 2026-09-25 limits). The rule this holds the
+ * active warnings` - the copy of a measured zero, produced by a read that never answered.
+ * The rule this holds the
  * surface to is one-directional on purpose: while the read is refused, nothing that reads as a
  * measurement may be presented, so a KPI strip, a source row or the declared measured-empty marker
  * is a failure even when the value would look plausible. The failure must be stated in the surface
