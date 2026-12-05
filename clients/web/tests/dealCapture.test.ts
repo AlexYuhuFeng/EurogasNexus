@@ -17,6 +17,7 @@ import {
   etrmBadge,
   etrmColumn,
   feedState,
+  importNoteLines,
   isProvisional,
   parseDecisionValue,
   sameTradeTwice,
@@ -197,4 +198,19 @@ test("both locales carry every deal capture string", () => {
   for (const key of ["deals.phone_title", "deals.phone_duplicate", "deals.ticket_make", "deals.ticket_made", "deals.ticket_again", "trades.title", "trades.feed.not_connected", "trades.etrm.ticket_made", "trades.etrm.differs", "trades.same_twice", "nav.area.book.trades"]) {
     assert.ok(en[key] && zh[key] && en[key] !== zh[key], key);
   }
+});
+
+
+test("an import says which rows were read with an assumed price unit, in both languages (EN-12 review)", () => {
+  const en = JSON.parse(readFileSync(new URL("../src/i18n/en.json", import.meta.url), "utf8")) as Record<string, string>;
+  const zh = JSON.parse(readFileSync(new URL("../src/i18n/zh.json", import.meta.url), "utf8")) as Record<string, string>;
+  assert.ok(en["deals.note.price_unit_assumed"] && zh["deals.note.price_unit_assumed"]);
+  const t = (key: string, options?: Record<string, unknown>) =>
+    (en[key] ?? String(options?.defaultValue)).replace(/\{\{(\w+)\}\}/g, (_m, name) => String(options?.[name]));
+  const result = { deals: [
+    { deal_key: "EEX:1", line: 2, outcome: "new", notes: [{ code: "price_unit_assumed", value: "EUR/MWh", text: "x" }] },
+    { deal_key: "EEX:2", line: 3, outcome: "new", notes: [] },
+  ] };
+  assert.deepEqual(importNoteLines(result, t), ["Line 2: price unit not stated, read as EUR/MWh (the hub's quote)."]);
+  assert.deepEqual(importNoteLines({}, t), []);
 });

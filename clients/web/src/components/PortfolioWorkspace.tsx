@@ -330,7 +330,7 @@ export function PortfolioWorkspace({ controller }: { controller: AppController }
         )}
         {/* Book → Delivery (WF-05): what was delivered against what was nominated, the day's
             balance and the sell-down plan, apart from the contract terms they used to sit under. */}
-        {/* Book → Trades (ADR Decision 44): every trade as it is done with its ETRM state, the
+        {/* Book → Trades (D44): every trade as it is done with its ETRM state, the
             phone trade recorded once and its ticket, trader, book and decision. Book → Close the
             business day: the ETRM's bookings, the open differences, the close and the daily pack;
             it links to Trades instead of repeating the trades (rule 9: one home). */}

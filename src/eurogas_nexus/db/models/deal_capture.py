@@ -4,7 +4,7 @@
 the same trade adds nothing, a correction or a cancellation adds a version and marks the
 earlier one superseded; nothing is deleted. Money and volume are exact decimals. Each row
 says where it came from (file and line, or entered by hand, by whom). These are the desk's
-own provisional copy of the day's trades; the ETRM stays the sole record (ADR Decision 44):
+own provisional copy of the day's trades; the ETRM stays the sole record (D44):
 ``booking_state`` says whether the ETRM has booked a trade (``booked``, with its deal number
 and when) or not yet (``provisional``, the default). A phone trade (``origin`` ``phone``) carries
 its call reference, and the ``ticket_*`` fields say when a pre-filled ETRM ticket was made for
@@ -160,7 +160,7 @@ class CapturedDealRecord(Base):
     #: How many tickets were made for the trade (more than one only when made again).
     tickets_made: Mapped[int] = mapped_column(Integer, nullable=False, default=0,
                                               server_default="0")
-    #: The decision behind the trade, which the ETRM does not hold (ADR Decision 44, item 3):
+    #: The decision behind the trade, which the ETRM does not hold (D44, item 3):
     #: ``opportunity`` (an opportunity's id) or ``hedge_band`` (the contract whose approved
     #: hedge band the trade serves), who linked it and when. Kept on every later version.
     decision_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)

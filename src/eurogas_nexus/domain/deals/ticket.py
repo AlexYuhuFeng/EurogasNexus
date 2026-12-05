@@ -1,6 +1,6 @@
 """The ETRM ticket: a phone trade pre-filled in the ETRM's own fields (export ``etrm.ticket.v1``).
 
-ADR Decision 44: a phone trade is recorded once in Nexus, and Nexus may pre-fill a ticket for
+D44: a phone trade is recorded once in Nexus, and Nexus may pre-fill a ticket for
 the ETRM to book; the ETRM's own controls decide whether it is booked, and Nexus never writes the
 ETRM's books. This module is the export contract (a versioned id and documented columns, in the
 style of the import contracts) and the rows and file it describes. It is framework-free; making a

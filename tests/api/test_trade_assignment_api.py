@@ -1,4 +1,4 @@
-"""The Trades page (ADR Decision 44, slice 3): a trade's trader and book assigned, the decision
+"""The Trades page (D44, slice 3): a trade's trader and book assigned, the decision
 behind it linked, the same trade twice shown until kept apart, and the trade feeds' status.
 
 Traders, books, counterparties and opportunities are invented.

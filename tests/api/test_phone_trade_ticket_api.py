@@ -1,4 +1,4 @@
-"""A phone trade recorded once, and its pre-filled ETRM ticket (ADR Decision 44, slice 2).
+"""A phone trade recorded once, and its pre-filled ETRM ticket (D44, slice 2).
 
 The trade is recorded once with the fields the ETRM books it with and the call reference; it is
 provisional. A possible duplicate of the same day is answered with a warning the trader confirms.

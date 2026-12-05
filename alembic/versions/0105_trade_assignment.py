@@ -1,4 +1,4 @@
-"""A trade's decision link and look-alikes kept as different trades (ADR Decision 44, slice 3).
+"""A trade's decision link and look-alikes kept as different trades (D44, slice 3).
 
 - ``captured_deals``: the decision behind a trade, which the ETRM does not hold:
   ``decision_kind`` (``opportunity`` or ``hedge_band``), ``decision_ref`` (the opportunity's id

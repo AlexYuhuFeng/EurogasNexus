@@ -11,7 +11,7 @@ person typed listed, so every result built from it can say so (AGENTS.md rule 19
 is recorded once the same way with ``origin = phone``, its call reference and the fields the ETRM
 books it with, behind a duplicate guard; its ETRM ticket is ``application/etrm_ticket``.
 
-The ETRM is the sole record (ADR Decision 44): every captured trade is a provisional copy until
+The ETRM is the sole record (D44): every captured trade is a provisional copy until
 the ETRM's bookings, read through ``etrm.bookings.v1`` (``application/etrm_bookings``), show it
 booked; only what does not match is an open difference, and the ETRM's booking wins. Closing
 the day records who closed it, the open differences left with their note, and the values the
@@ -189,6 +189,13 @@ class ImportOutcome:
             "problems": self.problems,
             "deals": self.deals,
         }
+
+
+def _read_note(code: str, value: str) -> dict[str, str]:
+    """What the reader assumed for a row, with its sentence (the client words it per language)."""
+
+    texts = {"price_unit_assumed": f"price unit not stated: read as {value}, the hub's quote"}
+    return {"code": code, "value": value, "text": texts.get(code, code)}
 
 
 def _hidden_version(session, key: str) -> int:
@@ -415,7 +422,8 @@ def import_file(
             continue
         counts[result] += 1
         outcome.deals.append({"deal_key": deal.deal_key, "line": deal.source_line,
-                              "outcome": result})
+                              "outcome": result, "notes": [_read_note(code, value)
+                                                           for code, value in deal.read_notes]})
     business_day = parsed.deals[0].trade_date if parsed.deals else now.date()
     for problem in problems:
         counts["unreadable"] += 1
@@ -472,7 +480,7 @@ def enter_manual_deal(session, caller, values: dict[str, Any], *, source: str = 
     (``M-...`` by hand, ``P-...`` for a phone trade). With the ``deal_key`` of an earlier deal
     entered by hand or by phone it corrects or cancels it.
 
-    ``source`` ``phone`` (ADR Decision 44): the trade is recorded once, here, with the fields
+    ``source`` ``phone`` (D44): the trade is recorded once, here, with the fields
     the ETRM needs to book it (``PHONE_REQUIRED``, else ``phone_trade_incomplete``) and its call
     reference; it is provisional and an ETRM ticket can be made from it (``etrm_ticket``).
     Before a new phone trade is stored, a live trade of the same day with the same
@@ -1051,7 +1059,7 @@ def etrm_sheet(session, *, day: date, file_format: str) -> tuple[bytes, str, str
     """The day's deals the ETRM has not booked yet, in the ETRM entry layout.
 
     Returns (content, media type, file name). A ticketed phone trade stays on the sheet, marked
-    in its Source column, until the ETRM's own booking replaces it (ADR Decision 44): a ticket
+    in its Source column, until the ETRM's own booking replaces it (D44): a ticket
     made is not a trade booked, and the sheet is the desk's check that nothing was missed.
     """
 

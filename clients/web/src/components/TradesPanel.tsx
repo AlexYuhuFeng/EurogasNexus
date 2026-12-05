@@ -16,6 +16,7 @@ import {
   duplicateTrades,
   etrmColumn,
   feedState,
+  importNoteLines,
   parseDecisionValue,
   positionKindText,
   sameTradeTwice,
@@ -27,7 +28,7 @@ import { Button, DataGrid, Field, FileDrop, Instant, PanelHeader, PeriodPicker, 
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-// A phone trade, recorded once in the ETRM's own fields (ADR Decision 44).
+// A phone trade, recorded once in the ETRM's own fields (D44).
 const EMPTY_PHONE: ManualDealInput = {
   book: "",
   source: "phone",
@@ -46,7 +47,7 @@ const EMPTY_PHONE: ManualDealInput = {
 };
 
 /**
- * Book → Trades (ADR Decision 44, slice 3): every trade of the day the moment it is done, so
+ * Book → Trades (D44, slice 3): every trade of the day the moment it is done, so
  * Position, Limits and the board work on the live book while the ETRM stays the one record.
  * Screen trades arrive from the venues' trade feeds (the header says honestly that none is
  * connected yet) and from export files; a phone trade is recorded once here, with the decision
@@ -112,7 +113,7 @@ export function TradesPanel({ t, canWrite, onOpenClose }: { t: Translate; canWri
       .importDeals(file, chosenBook, format || undefined)
       .then((response) => {
         const result = response.data;
-        setMessage(t("deals.imported", { file: file.name, format: result.format_title, ...result.counts }));
+        setMessage([t("deals.imported", { file: file.name, format: result.format_title, ...result.counts }), ...importNoteLines(result, t)].join(" "));
         refresh();
       })
       .catch(fail)

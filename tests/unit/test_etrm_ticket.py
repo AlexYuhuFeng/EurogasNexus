@@ -1,4 +1,4 @@
-"""The ETRM ticket's file and its writer (ADR Decision 44, slice 2).
+"""The ETRM ticket's file and its writer (D44, slice 2).
 
 The file follows the export contract ``etrm.ticket.v1`` column for column, typed text cannot run
 as a spreadsheet formula, and the writer is one small interface: a connection writer takes the

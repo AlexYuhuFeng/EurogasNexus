@@ -121,7 +121,7 @@ export const PRODUCT_MODES: readonly ProductMode[] = [
       { id: "position", labelKey: "nav.area.book.position", page: "contracts", pageTask: "overview", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.position", "portfolio.task.overview", "nav.primary.portfolio"] },
       // Limits carries the hedge approvals, the books and the P&L snapshots; `orders` lands here.
       { id: "limits", labelKey: "nav.area.book.limits", shortLabelKey: "nav.mode.book.limits.short", page: "contracts", pageTask: "exposure", alsoPages: ["orders"], permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.limits", "portfolio.task.exposure", "nav.orders"] },
-      // Every trade the moment it is done, with its ETRM state (ADR Decision 44): screen trades
+      // Every trade the moment it is done, with its ETRM state (D44): screen trades
       // from the feeds and files, a phone trade recorded once and its ETRM ticket, the trader,
       // book and decision of each. The blotter's earlier names find it.
       { id: "trades", labelKey: "nav.area.book.trades", page: "contracts", pageTask: "trades", permissions: ["portfolio.read"], aliasKeys: ["nav.mode.book.blotter", "deals.alias_etrm", "deals.alias_phone"] },
@@ -308,7 +308,7 @@ const AREA_REDIRECTS: Readonly<Record<string, { page: WorkspacePageId; task?: st
   nomination: { page: "scenario", task: "nomination" },
   dispatch: { page: "scenario", task: "dispatch" },
   exposure: { page: "contracts", task: "exposure" },
-  // Pages removed by COMMERCIAL_PRODUCT_DESIGN_2.md (L1): the nearest surviving task.
+  // Pages removed by the second product design (L1): the nearest surviving task.
   strategy: { page: "research", task: "spreads" },
   agents: { page: "research", task: "reports" },
 };

@@ -5,6 +5,7 @@
  */
 import type {
   BookingFieldDTO,
+  DealImportDTO,
   DealPositionKindDTO,
   DealRowDTO,
   DealSourceDTO,
@@ -16,6 +17,17 @@ import type {
 import { formatAmount } from "../time/valueFormat.ts";
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** One sentence per row the reader made an assumption for ("line 3: price unit not stated…"). */
+export function importNoteLines(result: Pick<DealImportDTO, "deals">, t: Translate): string[] {
+  const lines: string[] = [];
+  for (const deal of result.deals ?? []) {
+    for (const note of deal.notes ?? []) {
+      lines.push(t(`deals.note.${note.code}`, { defaultValue: note.text, line: deal.line ?? "–", value: note.value }));
+    }
+  }
+  return lines;
+}
 
 /** Today's trade date in UTC (the server's default too). */
 export function todayIso(now: Date = new Date()): string {

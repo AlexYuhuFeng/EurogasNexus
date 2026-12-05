@@ -14,7 +14,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 const SCHEDULE_TIMES = Array.from({ length: 13 }, (_, index) => `${String(16 + Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`);
 
 /**
- * Book → Close the business day: the close against the ETRM's bookings (ADR Decision 44). Step 1
+ * Book → Close the business day: the close against the ETRM's bookings (D44). Step 1
  * reads the ETRM's bookings export (stored; the latest booking of each id counts), each booking
  * replacing its provisional trade; step 2 lists only the open differences (fields differ, not
  * booked, in the ETRM only), each with "Take the ETRM's booking" where there is one to take; step

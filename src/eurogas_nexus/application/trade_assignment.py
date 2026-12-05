@@ -1,5 +1,5 @@
 """Give a trade its trader and book, link the decision behind it, keep look-alikes apart, and
-say how the trades reach the desk (ADR Decision 44, slice 3: the Trades page).
+say how the trades reach the desk (D44, slice 3: the Trades page).
 
 A screen trade arrives with the trader and book its export or feed carries; a phone trade with
 what the trader typed. A person may assign another trader or book while the ETRM has not booked
