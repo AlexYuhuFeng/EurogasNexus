@@ -10,6 +10,7 @@ from eurogas_nexus.application.reports import directive, editor, findings
 from eurogas_nexus.application.reports.catalogue import validate_plan
 from eurogas_nexus.application.reports.facts import fact
 
+
 def test_the_prompt_is_built_from_the_rules():
     prompt = directive.system_prompt()
     for name, rule in directive.RULES:
