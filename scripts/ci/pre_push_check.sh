@@ -51,6 +51,7 @@ python -c "from apps.api.main import app; assert app.openapi()['paths']"
 # declared but not locked for that interpreter fails there and nowhere else (2026-11-26).
 python scripts/ci/check_lock_completeness.py
 python scripts/uat/check_i18n_parity.py >/dev/null
+python scripts/ci/check_dead_references.py --gate code --quiet
 # The fast test directories, in parallel worker processes (pytest-xdist, `-n auto`: one per CPU),
 # the same invocation the hosted validate shards use. The hosted validate job runs all of tests/;
 # the directories left out here (api, domain, ingestion, integration, db, uat) stay hosted-only,
