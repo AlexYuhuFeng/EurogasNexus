@@ -208,7 +208,7 @@ DELIBERATE: dict[str, str] = {
     "/api/audit/checkpoint": "signed audit chain checkpoint, exported by operators to the SIEM",
     "/api/audit/prune": "dual-controlled audit prune, an operator act",
     # D44: the close reads the ETRM's stored bookings; the upload-and-compare
-    # check is deprecated (API_CONTRACT_EVOLUTION_POLICY.md) and served until 2027-03-31.
+    # check is deprecated (the route's OpenAPI text) and served until 2027-03-31.
     "/api/desk/deals/eod-check": "deprecated 2026-12-04, removal 2027-03-31; client left it",
     "/api/market/valuation-snapshots/{snapshot_id}": (
         "CP-07 backend; read from an opportunity's evidence in the later Deals page"
