@@ -18,9 +18,9 @@ depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
 reversibility = "reversible"
 reversibility_note = (
-    "The downgrade drops every contract's recorded terms and the list of documents read; the "
-    "contracts and their own terms are untouched. Export the terms first if they are still "
-    "needed: the audit log keeps who recorded, confirmed and removed each one."
+    "The downgrade drops every contract's recorded terms and the list of documents read (the "
+    "contracts and their own terms are untouched), so on a live database it refuses while any "
+    "is held; going back then means restoring a verified backup taken before this revision."
 )
 
 _TS = sa.DateTime(timezone=True)
@@ -71,7 +71,39 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    migration = op.get_context()
+    if migration.as_sql:
+        # Offline (``alembic downgrade --sql``) there is no database to count rows in: the
+        # script says so, and the guard runs when the downgrade is applied to a live database.
+        migration.impl.static_output(
+            "-- 0105_contract_term_bank: the downgrade refuses on a live database while "
+            "recorded contract terms are held; this offline script cannot check that."
+        )
+    else:
+        refusal = _refusal(op.get_bind())
+        if refusal:
+            raise RuntimeError(refusal)
     op.drop_index("ix_contract_documents_contract", table_name="contract_documents")
     op.drop_table("contract_documents")
     op.drop_index("ix_contract_terms_contract", table_name="contract_terms")
     op.drop_table("contract_terms")
+
+
+_HELD_TABLES = ("contract_terms", "contract_documents")
+
+
+def _refusal(bind) -> str | None:
+    """Why the downgrade must not run on this database, or None."""
+
+    held = {
+        table: bind.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar() or 0
+        for table in _HELD_TABLES
+    }
+    if any(held.values()):
+        counts = ", ".join(f"{count} in {table}" for table, count in held.items() if count)
+        return (
+            "refusing to downgrade below 0105_contract_term_bank: the recorded contract terms "
+            f"({counts}) would be deleted; restore a verified backup taken before this revision "
+            "instead"
+        )
+    return None
