@@ -46,6 +46,7 @@ from eurogas_nexus.db.models.deal_capture import (
     DealImportFileRecord,
     DealImportProblemRecord,
     DealPositionKindRecord,
+    EtrmBookingRecord,
 )
 from eurogas_nexus.db.models.decision import (
     DecisionCaseDecisionRecord,
@@ -408,6 +409,7 @@ __all__ = [
     "DealImportFileRecord",
     "DealImportProblemRecord",
     "DealPositionKindRecord",
+    "EtrmBookingRecord",
     "LngTerminalOperatorTermsRecord",
     "LngTerminalTariffRecord",
     "TsoTariffEntryRecord",
