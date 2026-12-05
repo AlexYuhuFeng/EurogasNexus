@@ -32,7 +32,7 @@ down_revision = "0102_publisher_consents"
 branch_labels = None
 depends_on = None
 # Reversibility, printed by the gated upgrade (scripts/ops/upgrade_database.py).
-reversibility = "reversible"
+reversibility = "conditional"
 reversibility_note = (
     "The downgrade drops the received nominations and allocations, the benchmark values, the "
     "beach columns of capacity_bookings (the stage, who booked and confirmed) and when an "
