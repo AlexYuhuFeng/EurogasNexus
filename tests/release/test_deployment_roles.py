@@ -256,7 +256,8 @@ def preflight_arguments(
         encoding="utf-8",
     )
     private_key.write_text(
-        "-----BEGIN PRIVATE KEY-----\npreflight test fixture\n-----END PRIVATE KEY-----\n",
+        "-----BEGIN PRIVATE KEY-----\n"  # secret-scan: allow
+        "preflight test fixture\n-----END PRIVATE KEY-----\n",
         encoding="utf-8",
     )
     arguments = ["-File", str(root / "scripts" / "install" / "windows" / entrypoint)]

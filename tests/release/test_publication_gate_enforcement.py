@@ -311,7 +311,7 @@ def test_release_attests_build_provenance_with_a_pinned_action() -> None:
         for step in job.get("steps", [])
         if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
     ]
-    assert attest_steps, "release.yml must attest build provenance (actions/attest-build-provenance)"
+    assert attest_steps, "release.yml must attest provenance (actions/attest-build-provenance)"
     for step in attest_steps:
         assert PINNED_ACTION.match(step["uses"]), (
             f"{step['uses']}: pin actions/attest-build-provenance to a full commit sha"
@@ -325,5 +325,6 @@ def test_release_identity_comes_from_resolve_release_context() -> None:
         for step in job.get("steps", [])
         if "scripts/release/resolve_release_context.py" in run_text(step)
     ]
-    assert resolve_runs, "release.yml must resolve the release identity with resolve_release_context.py"
-    assert any(text.lstrip().startswith("python scripts/release/resolve_release_context.py") for text in resolve_runs)
+    assert resolve_runs, "release.yml must resolve the release identity with that script"
+    command = "python scripts/release/resolve_release_context.py"
+    assert any(text.lstrip().startswith(command) for text in resolve_runs)

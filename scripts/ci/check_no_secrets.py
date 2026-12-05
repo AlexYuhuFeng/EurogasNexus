@@ -4,8 +4,11 @@
 Scans every tracked file (default), or only the lines added by a range of commits
 (``--range BASE..HEAD``, what the pre-push hook passes for the commits being pushed). It looks
 for private-key headers, well-known provider key prefixes, and high-entropy values assigned to
-a name that ends in KEY, TOKEN, SECRET or PASSWORD. Test fixtures that hold made-up values are
-listed in ``ALLOWED_PATHS`` with a reason; a single line can carry ``secret-scan: allow``.
+a name that ends in KEY, TOKEN, SECRET or PASSWORD (for a PASSWORD or PASSWD name, any literal of
+eight characters or more: passwords are short and low in entropy), and credentials written into a
+URL (``scheme://user:password@host``) unless the host is loopback or the password a placeholder.
+A line holding a made-up fixture value carries ``secret-scan: allow``; the few files that cannot
+carry a marker are in ``ALLOWED_PATHS`` with a reason, and each entry must still be needed.
 
 Exit status: 0 when nothing is found, 1 with one line per finding otherwise.
 """
@@ -41,8 +44,31 @@ ASSIGNMENT = re.compile(
     \b([A-Z0-9_]*(?:API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|SECRET(?:_?KEY)?|TOKEN|PASSWORD|PASSWD))\b
     ["']?\s*(?::=|=|:)\s*
     (?:[A-Za-z_]+\()?          # an optional constructor, e.g. SecretStr(
-    (?:["']([^"'\s]{20,})["']|([A-Za-z0-9+/_=-]{20,})(?=\s|$|[;,\]}]))
+    (?:["']([^"'\s]{8,})["']|([A-Za-z0-9+/_=-]{8,})(?=\s|$|[;,\]}]))
     """
+)
+
+#: Minimum length of a value that counts, by kind of name.
+MIN_SECRET_LENGTH = 20
+MIN_PASSWORD_LENGTH = 8
+PASSWORD_NAME = re.compile(r"(?i)PASSWORD|PASSWD")
+
+#: ``scheme://user:password@host``: a credential written into a connection string.
+URL_CREDENTIALS = re.compile(
+    r"\b[a-z][a-z0-9+.-]*://([^\s:/@\"'`]+):([^\s@/\"'`]+)@([^\s/:\"'`?#]+)", re.IGNORECASE
+)
+#: Hosts that never reach another machine's database: loopback and Docker's host alias.
+LOOPBACK_HOSTS = frozenset(
+    {"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "host.docker.internal"}
+)
+#: Names reserved for documentation and tests (RFC 2606, RFC 6761): no real service answers.
+RESERVED_HOST = re.compile(
+    r"(?i)(?:^|\.)(?:example\.(?:com|net|org)|[a-z0-9-]+\.(?:invalid|test|example|localhost))$|"
+    r"^(?:example|invalid|test)$"
+)
+#: Passwords that are only the word for a password.
+PLACEHOLDER_PASSWORDS = frozenset(
+    {"p", "pw", "pwd", "pass", "passwd", "password", "secret", "changeme", "x", "xxx"}
 )
 
 #: Values that are obviously not a secret, even when long.
@@ -57,20 +83,11 @@ ENTROPY_THRESHOLD = 3.5
 #: readable fixture value, not a generated key.
 WORDS = re.compile(r"^[a-z]+(?:[-_.][a-z0-9]+)+$")
 
-#: Paths whose values are made-up test material. Path prefix -> reason.
+#: Files whose made-up values cannot carry an inline marker. Path -> reason. Each entry must
+#: still hold a finding (``stale_allowed_paths``), so a cleaned file leaves the list.
 ALLOWED_PATHS: dict[str, str] = {
-    "scripts/ci/check_no_secrets.py": "the scanner's own patterns",
-    "tests/security/test_no_secrets_scanner.py": "the scanner's test feeds it fake secrets",
-    "scripts/ci/fixtures/release.env": "a CI-only key derived from a fixed string; it protects "
-    "nothing (said in the file)",
-    "tests/release/test_customer_initialization.py": "a generated Fernet key used only by tests",
-    "tests/security/test_demo_profile.py": "the same test-only Fernet key",
-    "tests/unit/test_preflight.py": "the same test-only Fernet key",
-    "tests/unit/test_start_public_demo.py": "the same test-only Fernet key",
-    "tests/release/test_deployment_roles.py": "a PEM header around the words 'preflight test "
-    "fixture'",
-    "tests/unit/test_small_desk_diagnostics.py": "a truncated PEM the diagnostics bundle must "
-    "redact",
+    "scripts/ci/fixtures/release.env": "a CI-only key derived from a fixed string that protects "
+    "nothing (said in the file); an env file read by compose cannot carry a trailing comment",
 }
 
 INLINE_ALLOW = "secret-scan: allow"
@@ -96,18 +113,71 @@ def findings_in_line(line: str) -> Iterator[str]:
         match = pattern.search(line)
         if match and not PLACEHOLDER.search(match.group(0)):
             yield name
+    for match in URL_CREDENTIALS.finditer(line):
+        password, host = match.group(2), match.group(3).lower()
+        if host in LOOPBACK_HOSTS or RESERVED_HOST.search(host):
+            continue
+        if (
+            password.lower() in PLACEHOLDER_PASSWORDS
+            or re.fullmatch(r"[A-Z_]+", password)  # USER:PASSWORD, written as a template
+            or "{" in password  # an interpolated value, f"{password}"
+            or len(password) < MIN_PASSWORD_LENGTH
+            or WORDS.match(password)
+            or _reference_or_placeholder(password)
+        ):
+            continue
+        yield "credentials in a URL"
     for match in ASSIGNMENT.finditer(line):
-        value = match.group(2) or match.group(3)
-        if PLACEHOLDER.search(value) or WORDS.match(value) or entropy(value) < ENTROPY_THRESHOLD:
+        name, value = match.group(1), match.group(2) or match.group(3)
+        if _reference_or_placeholder(value):
             continue
-        # A reference to another variable, a path, a URL or a dotted name is not a value.
-        if value.startswith(("os.", "env.", "process.", "http", "/", "./")) or value.count(".") > 2:
+        if PASSWORD_NAME.search(name):
+            # An unquoted password counts only in shell or env-file form (NAME=value); with
+            # spaces or a colon it is code naming another variable (password: password).
+            if match.group(3) and not re.search(r"[A-Za-z0-9_]=" + re.escape(value), line):
+                continue
+            if (
+                len(value) < MIN_PASSWORD_LENGTH
+                or WORDS.match(value)
+                or value.lower() in PLACEHOLDER_PASSWORDS
+            ):
+                continue
+            yield f"password literal assigned to {name}"
             continue
-        yield f"high-entropy value assigned to {match.group(1)}"
+        if (
+            len(value) < MIN_SECRET_LENGTH
+            or WORDS.match(value)
+            or entropy(value) < ENTROPY_THRESHOLD
+        ):
+            continue
+        yield f"high-entropy value assigned to {name}"
+
+
+def _reference_or_placeholder(value: str) -> bool:
+    """A placeholder, or a reference to another variable, a path, a URL or a dotted name."""
+    return bool(
+        PLACEHOLDER.search(value)
+        or value.startswith(("$", "%", "os.", "env.", "process.", "http", "/", "./"))
+        or value.count(".") > 2
+    )
 
 
 def _allowed(path: str) -> bool:
-    return any(path == prefix or path.startswith(prefix) for prefix in ALLOWED_PATHS)
+    return path in ALLOWED_PATHS
+
+
+def stale_allowed_paths() -> list[str]:
+    """Allowlisted files that are gone or would pass without the allowlist."""
+    stale: list[str] = []
+    for path in ALLOWED_PATHS:
+        file = ROOT / path
+        if not file.is_file():
+            stale.append(f"{path}: no such file")
+            continue
+        lines = enumerate(file.read_text(encoding="utf-8").splitlines(), start=1)
+        if not scan_lines(path, lines):
+            stale.append(f"{path}: the scan reports nothing here; remove it from ALLOWED_PATHS")
+    return stale
 
 
 def _scannable(path: str) -> bool:
@@ -165,14 +235,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--range", help="scan only the lines added by BASE..HEAD")
     args = parser.parse_args(argv)
-    found = scan_range(args.range) if args.range else scan_tracked()
+    found = scan_range(args.range) if args.range else scan_tracked() + stale_allowed_paths()
     for line in found:
         print(line)
     if found:
         print(
             "Secrets must never be committed (AGENTS rule 12): keep keys in the environment or a "
-            "secret store. A made-up fixture value goes in ALLOWED_PATHS with a reason, or its "
-            f"line carries '{INLINE_ALLOW}'.",
+            "secret store. A made-up fixture value's line carries "
+            f"'{INLINE_ALLOW}'; only a file that cannot carry it goes in ALLOWED_PATHS.",
             file=sys.stderr,
         )
         return 1

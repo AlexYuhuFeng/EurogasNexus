@@ -52,6 +52,50 @@ def test_readable_and_placeholder_values_pass() -> None:
         assert list(scanner.findings_in_line(line)) == [], line
 
 
+#: Lines an independent review found the scan let through (2026-12-05). Each is assembled so this
+#: file's own text holds none of them whole.
+MISSED_BEFORE = {
+    "DATABASE_URL=postgresql://nexus:" + "S3cr3tPassw0rd2026" + "@db.internal:5432/nexus":
+        "credentials in a URL",
+    'EUROGAS_NEXUS_DB_PASSWORD: "' + "Kx7#pQ2!mZ9w" + '"':
+        "password literal assigned to EUROGAS_NEXUS_DB_PASSWORD",
+    'password="' + "hunter2hunter2" + '"': "password literal assigned to password",
+    "DB_PASSWORD=" + "correcthorsebattery": "password literal assigned to DB_PASSWORD",
+}
+
+
+def test_url_credentials_and_short_passwords_are_found() -> None:
+    for line, finding in MISSED_BEFORE.items():
+        assert list(scanner.findings_in_line(line)) == [finding], line
+
+
+def test_loopback_reserved_and_placeholder_urls_and_code_pass() -> None:
+    for line in (
+        "postgresql+pg8000://eurogas:" + "eurogas_dev" + "@localhost:5432/eurogas_nexus",
+        "postgresql://nexus:" + "S3cr3tPassw0rd2026" + "@127.0.0.1/nexus",
+        "postgresql://operator:" + "S3cr3tPassw0rd2026" + "@db.example.invalid/nexus",
+        "postgres://USER:PASSWORD@HOST:PORT/defaultdb?sslmode=require",
+        "postgresql+pg8000://user:password@host:5432/eurogas_nexus",
+        'f"postgresql://ops:{OTHER_PASSWORD}@db.internal/eurogas"',
+        "postgresql://u:p@db:5432/demo",
+        'json={"username": username, "password": password}',
+        "expected_username, expected_password = credentials",
+        '"auth.dev_password": "Password",',
+        "DB_PASSWORD=${EUROGAS_NEXUS_DB_PASSWORD}",
+    ):
+        assert list(scanner.findings_in_line(line)) == [], line
+
+
+def test_every_allowlisted_path_is_still_needed(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    assert scanner.stale_allowed_paths() == []
+    monkeypatch.setitem(scanner.ALLOWED_PATHS, "README.md", "a file with nothing to allow")
+    monkeypatch.setitem(scanner.ALLOWED_PATHS, "no/such/file.env", "gone")
+    assert scanner.stale_allowed_paths() == [
+        "README.md: the scan reports nothing here; remove it from ALLOWED_PATHS",
+        "no/such/file.env: no such file",
+    ]
+
+
 def test_scan_lines_names_the_file_and_line() -> None:
     assert scanner.scan_lines("a.env", [(3, f"KEY={FAKE_AWS}")]) == [
         "a.env:3: AWS access key"
