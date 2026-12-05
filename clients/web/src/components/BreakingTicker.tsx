@@ -20,6 +20,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import type { Phrase, Situation, SituationItem, SituationTarget } from "@/app/model/tickerItems";
 import { stripLineItems } from "@/app/model/tickerItems";
+import { formatInstant } from "@/app/time/timeFormat";
 import { Popover } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Dialog";
 import { WhyButton } from "@/components/WhyButton";
@@ -40,10 +41,9 @@ export function spanText(ms: number, t: Translate): string {
   return t("strip.span.days", { count: Math.round(span / DAY) });
 }
 
+/** The clock time of an instant with its zone ("14:00 CET"): a time without a zone is ambiguous. */
 function clockText(iso: string, language: string): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return "";
-  return at.toLocaleTimeString(language.toLowerCase().startsWith("zh") ? "zh-CN" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  return formatInstant(iso, { language, preference: "device", date: "never" })?.text ?? "";
 }
 
 /** A phrase in the person's language; an instant in it becomes "in 42 min (14:00)". */
@@ -55,6 +55,9 @@ export function phraseText(phrase: Phrase, t: Translate, language: string, nowMs
     values.until = spanText(Date.parse(iso) - nowMs, t);
     values.clock = clockText(iso, language);
   }
+  // A limit's kind and valuation basis arrive as the server's codes; they are said in words.
+  if (typeof phrase.values.limit_kind === "string") values.limit_kind = t(`strip.limit_kind.${phrase.values.limit_kind}`, { defaultValue: phrase.values.limit_kind.replace(/_/g, " ") });
+  if (typeof phrase.values.valued_at === "string" && phrase.values.valued_at) values.valued_at = t(`strip.valued_at.${phrase.values.valued_at}`, { defaultValue: phrase.values.valued_at });
   return t(phrase.key, values);
 }
 

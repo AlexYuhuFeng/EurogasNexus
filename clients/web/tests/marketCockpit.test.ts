@@ -18,7 +18,8 @@ function readWebSource(relativePath: string): string {
 
 test("market cockpit has linked tasks including unified LNG netback; the retired capacity task lands on Network", () => {
   // `netback` and `auctions` sit beside `cargoes` under Desk → Cargoes.
-  assert.deepEqual(MARKET_TASKS, ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
+  // Operations (stage 2) is a market task: the rolling timeline, key 2.
+  assert.deepEqual(MARKET_TASKS, ["board", "operations", "overview", "curves", "network", "cargoes", "netback", "auctions"]);
   // "Outages & capacity" became the Network page's panel beside the map.
   assert.equal(marketTaskFromSearch("?task=capacity"), "network");
 });

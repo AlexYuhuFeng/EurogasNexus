@@ -3,7 +3,7 @@
 The desk buys an upstream seller's production at a beach terminal and is the shipper there:
 it takes the gas at the terminal's entry point into a hub's system, holds the entry capacity,
 and sells or balances at the hub. Every contract can be different, so the terms are elements
-(``docs/product/BEACH_DELIVERY.md``), the way the regas contract is written:
+(the modules of ``domain/beach``), the way the regas contract is written:
 
 - **parties**: the seller, the desk's role (shipper) and who nominates the production;
 - **entry point**: the terminal's entry point, its system (GB or continental) and its hub;

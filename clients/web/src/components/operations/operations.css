@@ -1,0 +1,904 @@
+/*
+ * Operations (OperationsScreen.tsx): one rolling timeline of every physical flow. Tokens only
+ * (scripts/cssTokenLint.mjs). The grid follows the design's boards:
+ *
+ * - 2560 (`ultra`): eight gas days; the side column holds the deadlines and the sheet.
+ * - 1920 (`wide`): five gas days, the same two columns.
+ * - 1440 (`desk`): four gas days, a narrower side column.
+ * - 1024 (`tablet`) and 390 (`phone`): read-only glance (still to sell, deadlines; the sheet at
+ *   1024), one column on a phone.
+ *
+ * At desktop widths each panel takes its content's height and the page scrolls (review round 3,
+ * R1: panels cut to the window cut rows in half at every width). The flows panel shows every
+ * row; the side panels and capacity show whole rows and count the rest ("N more"). Numerals use
+ * the table size (14 px comfortable, 13 px compact) at the board row height.
+ */
+
+@layer ds-components {
+  .ops-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas:
+      "ro ro"
+      "notice notice"
+      "toolbar toolbar"
+      "main side";
+    align-items: start;
+    gap: var(--ds-space-2) var(--ds-space-3);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 0;
+    padding-bottom: var(--ds-space-3);
+  }
+
+  .ops-screen[data-layout="ultra"] {
+    grid-template-columns: minmax(0, 1fr) 480px;
+  }
+
+  .ops-screen[data-layout="desk"] {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+
+  /* 2560 with the cargo or line drawer open: the drawer sits beside the screen, not over it. */
+  .workspace-page:has(.ops-screen[data-layout="ultra"][data-drawer]) {
+    max-width: none;
+    margin-inline: 0 var(--ds-drawer-md);
+  }
+
+  .ops-screen[data-layout="ultra"] .nx-drawer {
+    box-shadow: none;
+  }
+
+  .ops-screen[data-layout="tablet"] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "ro ro"
+      "notice notice"
+      "toolbar toolbar"
+      "balance deadlines"
+      "sheet sheet";
+  }
+
+  .ops-screen[data-layout="phone"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "ro"
+      "notice"
+      "toolbar"
+      "balance"
+      "deadlines";
+  }
+
+  .ops-screen > .ops-read-only {
+    grid-area: ro;
+    justify-self: start;
+    margin: 0;
+    white-space: normal;
+  }
+
+  .ops-screen > .ops-stale-line {
+    grid-area: notice;
+    margin: 0;
+  }
+
+  .ops-screen > .ops-toolbar {
+    grid-area: toolbar;
+  }
+
+  .ops-screen > .ops-balance {
+    grid-area: balance;
+  }
+
+  .ops-screen > .ops-deadlines {
+    grid-area: deadlines;
+  }
+
+  .ops-screen > .ops-sheet {
+    grid-area: sheet;
+  }
+
+  /* The scrolling bodies contain what they hold: a visually hidden label (the sim mark's long
+     words) is absolutely placed and would otherwise extend the page below the screen. */
+  .ops-screen .nx-pb {
+    position: relative;
+  }
+
+  .ops-main,
+  .ops-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-3);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .ops-main {
+    grid-area: main;
+  }
+
+  .ops-side {
+    grid-area: side;
+  }
+
+  .ops-main > .ops-flows {
+    flex: none;
+  }
+
+  .ops-main > .ops-capacity {
+    flex: none;
+  }
+
+  .ops-side > .ops-deadlines {
+    flex: 0 0 auto;
+  }
+
+  .ops-side > .ops-sheet {
+    flex: none;
+  }
+
+  /* ------------------------------------------------------------------ toolbar */
+  .ops-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2) var(--ds-space-4);
+    min-width: 0;
+  }
+
+  .ops-pager {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-1);
+  }
+
+  .ops-pager-label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-2);
+    white-space: nowrap;
+  }
+
+  .ops-next {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--ds-space-1);
+    min-width: 0;
+  }
+
+  .ops-next-text {
+    font-weight: var(--ds-weight-semibold);
+  }
+
+  .ops-asof {
+    margin-left: auto;
+  }
+
+
+  /* ------------------------------------------------------------------ states */
+  .ops-dim {
+    opacity: 0.62;
+  }
+
+  .ops-sheet[data-stale="true"] .ops-sheet-scroll {
+    opacity: 0.62;
+  }
+
+  .ops-reading {
+    margin: 0 0 var(--ds-space-2);
+  }
+
+  .ops-empty {
+    max-width: 72ch;
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-empty p {
+    margin: 0 0 var(--ds-space-2);
+  }
+
+  .ops-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ds-space-2);
+  }
+
+  .ops-gap {
+    margin: var(--ds-space-2) 0 0;
+    padding: var(--ds-space-1) var(--ds-space-2);
+    border-left: 2px solid var(--ds-status-info);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  .ops-more,
+  .ops-more-line {
+    margin: var(--ds-space-1) 0 0;
+  }
+
+  .ops-group-head {
+    margin: var(--ds-space-2) 0 var(--ds-space-1);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-xs);
+  }
+
+  /* ------------------------------------------------------------------ tones */
+  .ops-tone-attn {
+    color: var(--ds-status-watch);
+  }
+
+  .ops-tone-ok {
+    color: var(--ds-status-ok);
+  }
+
+  .ops-tone-info,
+  .ops-tone-watch {
+    color: var(--ds-status-info);
+  }
+
+  .ops-tone-neutral {
+    color: var(--ds-text-3);
+  }
+
+  .ops-tone-breach {
+    color: var(--ds-status-breach);
+  }
+
+  /* ------------------------------------------------------------------ flows table */
+  .ops-num {
+    font-variant-numeric: var(--ds-numeric);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .ops-table,
+  .ops-cap-table,
+  .ops-detail-table,
+  .ops-glance {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--ds-text-table);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-table {
+    table-layout: fixed;
+  }
+
+  .ops-col-flow {
+    width: 30%;
+  }
+
+  .ops-col-cap {
+    width: 15ch;
+  }
+
+  .ops-table thead th {
+    white-space: normal;
+  }
+
+  .ops-col-da {
+    background: var(--ds-accent-soft);
+  }
+
+  .ops-table thead th,
+  .ops-cap-table thead th,
+  .ops-detail-table thead th,
+  .ops-glance thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: var(--ds-row-header);
+    padding: 0 var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border);
+    background: var(--ds-surface);
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-xs);
+    font-weight: var(--ds-weight-medium);
+    line-height: var(--ds-line-xs);
+    text-align: left;
+    vertical-align: bottom;
+  }
+
+  .ops-table thead th.ops-num,
+  .ops-cap-table thead th.ops-num,
+  .ops-detail-table thead th.ops-num,
+  .ops-glance thead th.ops-num {
+    text-align: right;
+  }
+
+  .ops-table thead th > span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .ops-table thead th[data-which="tomorrow"] {
+    color: var(--ds-text-1);
+  }
+
+  .ops-th-sub {
+    min-height: var(--ds-line-xs);
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-table td,
+  .ops-table tbody th,
+  .ops-cap-table td,
+  .ops-cap-table tbody th,
+  .ops-detail-table td,
+  .ops-detail-table tbody th,
+  .ops-glance td,
+  .ops-glance tbody th {
+    min-height: var(--ds-row-board);
+    padding: var(--ds-space-05) var(--ds-space-2);
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-weight: var(--ds-weight-regular);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .ops-table td.ops-num,
+  .ops-cap-table td.ops-num,
+  .ops-detail-table td.ops-num,
+  .ops-glance td.ops-num {
+    text-align: right;
+  }
+
+  .ops-hub-head th {
+    padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-1);
+    border-bottom: 1px solid var(--ds-border);
+    color: var(--ds-text-1);
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-semibold);
+    text-align: left;
+  }
+
+  .ops-row-button {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ops-row-button:hover .ops-row-label {
+    color: var(--ds-accent);
+    text-decoration: underline;
+  }
+
+  .ops-row-button:focus-visible {
+    outline: var(--ds-focus-outline);
+    outline-offset: var(--ds-focus-offset);
+  }
+
+  .ops-row-label {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .ops-row-sub {
+    color: var(--ds-text-3);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .ops-cell .ops-qty,
+  .ops-balance-row .ops-qty,
+  .ops-cost-row .ops-qty,
+  .ops-glance .ops-qty {
+    display: inline-flex;
+    gap: var(--ds-space-1);
+    align-items: baseline;
+    justify-content: flex-end;
+  }
+
+  .ops-word {
+    display: block;
+    font-size: var(--ds-text-xs);
+    line-height: var(--ds-line-xs);
+    white-space: nowrap;
+  }
+
+  .ops-cap {
+    font-size: var(--ds-text-sm);
+    white-space: normal;
+  }
+
+  .ops-balance-row th,
+  .ops-balance-row td {
+    border-top: 1px solid var(--ds-border);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-balance-row th,
+  .ops-cost-row th {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .ops-balance-row td[data-balance="to_sell"] strong,
+  .ops-balance-row td[data-balance="to_buy"] strong {
+    color: var(--ds-status-watch);
+  }
+
+  .ops-balance-row td[data-balance="provisional"] strong {
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-cost-row td,
+  .ops-cost-row th {
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ops-delegated td {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  /* ------------------------------------------------------------------ deadlines */
+  .ops-dl,
+  .ops-sheet-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ops-dl > li,
+  .ops-sheet-lines > li {
+    break-inside: avoid;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-2);
+    align-items: start;
+    min-height: var(--ds-row-board);
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-dl > li[data-passed="true"] {
+    color: var(--ds-text-3);
+  }
+
+  .ops-dl-what,
+  .ops-sheet-what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .ops-dl-what .nx-meta,
+  .ops-sheet-what .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-dl-at {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-variant-numeric: var(--ds-numeric);
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------ instruction sheet */
+  /* The sheet shows whole lines and counts the rest; its actions follow them. */
+  .ops-sheet-pb {
+    overflow: visible;
+  }
+
+  .ops-sheet-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ops-sheet-scroll {
+    position: relative;
+    flex: none;
+  }
+
+  .ops-sheet-scroll:focus-visible {
+    outline: var(--ds-focus-outline);
+    outline-offset: var(--ds-focus-offset);
+  }
+
+  .ops-sheet-scroll > * {
+    flex: none;
+  }
+
+  .ops-sheet-day {
+    flex: none;
+    margin-bottom: var(--ds-space-2);
+  }
+
+  .ops-sheet .nx-steps {
+    margin-bottom: var(--ds-space-2);
+  }
+
+  /* In the side column the three steps stand one under the other, each on one line:
+     "✓ Prepared  8 lines", at every width. */
+  .ops-screen .ops-sheet .nx-steps {
+    grid-auto-flow: row;
+  }
+
+  .ops-screen .ops-sheet .nx-step {
+    border-right: 0;
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  .ops-screen .ops-sheet .nx-step:last-child {
+    border-bottom: 0;
+  }
+
+  .ops-screen .ops-sheet .nx-step-button {
+    grid-template-columns: var(--ds-space-6) auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .ops-screen .ops-sheet .nx-step-number {
+    grid-row: auto;
+  }
+
+  /* 1440: the sheet's standing sentence is in its drawer; the column keeps the lines. */
+  .ops-screen[data-layout="desk"] .ops-sheet > .nx-pf {
+    display: none;
+  }
+
+  .ops-sheet .nx-step-button {
+    gap: var(--ds-space-05) var(--ds-space-2);
+    padding: var(--ds-space-1) var(--ds-space-2);
+  }
+
+  .ops-sheet .nx-step-title,
+  .ops-sheet .nx-step-detail {
+    overflow: visible;
+    white-space: normal;
+  }
+  .ops-sheet-lines > li {
+    grid-template-columns: minmax(0, 1fr) auto 11ch;
+  }
+
+  .ops-sheet-lines .ops-word {
+    font-size: var(--ds-text-sm);
+    text-align: right;
+  }
+
+  .ops-sheet-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--ds-space-2);
+    margin: 0;
+    padding-top: var(--ds-space-2);
+    border-top: 1px solid var(--ds-border-subtle);
+  }
+
+  .ops-sheet p.nx-meta,
+  .ops-sheet-doc p.nx-meta,
+  .ops-cargo p.nx-meta {
+    margin: var(--ds-space-1) 0 0;
+    white-space: normal;
+  }
+
+  .ops-sheet-pre {
+    margin: var(--ds-space-2) 0;
+    padding: var(--ds-space-2);
+    overflow-x: auto;
+    border: 1px solid var(--ds-border);
+    border-radius: var(--ds-radius-sm);
+    background: var(--ds-surface-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  .ops-sheet-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .ops-sheet-table caption {
+    text-align: start;
+    font-weight: var(--ds-weight-semibold);
+    padding-bottom: var(--ds-space-1);
+  }
+
+  .ops-sheet-table th,
+  .ops-sheet-table td {
+    padding: var(--ds-space-1) var(--ds-space-2) var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .ops-sheet-table td.ops-sheet-wide {
+    min-width: 24ch;
+  }
+
+  .ops-sheet-table th {
+    color: var(--ds-text-2);
+    font-weight: var(--ds-weight-medium);
+  }
+
+  .ops-sheet-table .ops-num {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A gas day, a quantity or a cut-off reads on one line ("Thu 3 Dec 2026", not one word a
+     line: review round 3, R1). */
+  .ops-nowrap {
+    white-space: nowrap;
+  }
+
+  /* ------------------------------------------------------------------ capacity, drawers */
+  .ops-cap-table tbody th .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-h3 {
+    margin: var(--ds-space-3) 0 var(--ds-space-1);
+    font-size: var(--ds-text-base);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-cargo > p {
+    margin: 0 0 var(--ds-space-1);
+    font-size: var(--ds-text-base);
+    line-height: var(--ds-line-base);
+  }
+
+  .ops-glance .ops-word {
+    color: var(--ds-text-3);
+  }
+
+  /* ------------------------------------------------------------------ stage 2 review round 2 */
+  /* The flows panel: every row, then each hub's balance and cash-out under them (round 3, R1:
+     a balance pinned over the rows cut the row behind it in half). */
+  .ops-flows {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ops-flows > .ops-flows-pb {
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .ops-balance-foot {
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-top: 1px solid var(--ds-border);
+  }
+
+  .ops-balance-table .ops-balance-row th,
+  .ops-balance-table .ops-balance-row td {
+    border-top: 0;
+  }
+
+  .ops-balance-table tbody th .ops-row-label,
+  .ops-balance-table tbody th .ops-row-sub {
+    display: block;
+  }
+
+  .ops-cost {
+    margin-top: var(--ds-space-05);
+    color: var(--ds-text-2);
+  }
+
+  .ops-provisional {
+    color: var(--ds-text-3);
+    font-weight: var(--ds-weight-regular);
+  }
+
+  .ops-owner-head th {
+    padding: var(--ds-space-2) var(--ds-space-2) var(--ds-space-1);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    font-weight: var(--ds-weight-medium);
+    text-align: left;
+    white-space: normal;
+  }
+
+  .ops-owner-row th,
+  .ops-owner-row td {
+    color: var(--ds-text-2);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-filtered-row th,
+  .ops-filtered-row td {
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    font-style: italic;
+  }
+
+  .ops-cell[data-mismatch="true"] .ops-qty {
+    text-decoration: underline dotted;
+  }
+
+  .ops-sheet-scroll {
+    padding-bottom: var(--ds-space-1);
+  }
+
+  .ops-sheet-head {
+    margin: 0 0 var(--ds-space-05);
+    white-space: normal;
+  }
+
+  .ops-sheet-option,
+  .ops-review-check {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-sheet-option {
+    margin-top: var(--ds-space-2);
+    font-size: var(--ds-text-sm);
+  }
+
+  .ops-off-sheet {
+    margin: 0;
+    padding-left: var(--ds-space-4);
+    color: var(--ds-text-2);
+    font-size: var(--ds-text-sm);
+    line-height: var(--ds-line-sm);
+  }
+
+  /* Line drawer (T9): the table scrolls inside the drawer, the day never wraps word by word. */
+  .ops-line-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-detail-scroll {
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .ops-line-detail .ops-detail-table {
+    table-layout: fixed;
+  }
+
+  .ops-detail-table .ops-detail-day {
+    width: 11ch;
+    white-space: nowrap;
+  }
+
+  .ops-line-detail .ops-col-day {
+    width: 11ch;
+  }
+
+  .ops-line-detail .ops-col-qty {
+    width: 12ch;
+  }
+
+  .ops-line-detail .ops-col-next {
+    width: 18ch;
+  }
+
+  .ops-detail-table .nx-meta {
+    white-space: normal;
+  }
+
+  .ops-balance-table .ops-word {
+    white-space: normal;
+  }
+
+  .ops-detail-table td {
+    overflow-wrap: anywhere;
+  }
+
+  .ops-detail-table td.ops-num {
+    overflow-wrap: normal;
+  }
+
+  .ops-detail-next {
+    white-space: normal;
+  }
+
+  .ops-detail-basis {
+    display: block;
+    white-space: normal;
+  }
+
+  .ops-mismatch {
+    padding: var(--ds-space-2);
+    border-left: 2px solid var(--ds-status-watch);
+    background: var(--ds-surface-2);
+  }
+
+  .ops-mismatch p {
+    margin: 0 0 var(--ds-space-1);
+    white-space: normal;
+  }
+
+  .ops-renom-form {
+    display: grid;
+    gap: var(--ds-space-2);
+  }
+
+  .ops-renom-form label {
+    display: grid;
+    gap: var(--ds-space-05);
+  }
+
+  /* The review before a record (T3). */
+  .ops-review {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-2);
+    min-width: 0;
+  }
+
+  .ops-review-lines,
+  .ops-review-outcomes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ops-review-lines > li,
+  .ops-review-outcomes > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-2);
+    align-items: start;
+    padding: var(--ds-space-1) 0;
+    border-bottom: 1px solid var(--ds-border-subtle);
+  }
+
+  .ops-review-outcomes > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .ops-review-lines > li[data-blocked] {
+    color: var(--ds-text-3);
+  }
+
+  .ops-review-qty {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ds-space-1);
+  }
+
+  .ops-review-qty input {
+    width: 12ch;
+    text-align: right;
+    font-variant-numeric: var(--ds-numeric);
+  }
+
+  .ops-review-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    margin: 0;
+  }
+}

@@ -93,13 +93,14 @@ test("every job function has a composition, and every composition is well formed
   }
 });
 
-test("§4.2 landings: trader on Today (D1), risk on Limits, operations on Delivery, admin on Connectors", () => {
+test("§4.2 landings: trader on the board, risk on Limits, operations on the Operations timeline, admin on Connectors", () => {
   const landing = (roles: string[], fn: string) => placeKey(composedLanding(resolveComposition(user(roles, [fn])).composition, user(roles, [fn]))!);
   // The trader lands on Opportunities' board (web client design).
   assert.equal(landing(["ANALYST"], "TRADER"), "opportunities.board");
   assert.equal(landing(["ANALYST"], "ORIGINATOR"), "opportunities.all");
   assert.equal(landing(["REVIEWER"], "RISK_MANAGER"), "book.limits");
-  assert.equal(landing(["VIEWER"], "OPERATIONS"), "operations.delivery");
+  // Scheduling lands on Operations' one rolling timeline (stage 2).
+  assert.equal(landing(["VIEWER"], "OPERATIONS"), "operations.gasday");
   assert.equal(landing(["VIEWER"], "FINANCE_SETTLEMENT"), "book.position");
   assert.equal(landing(["REVIEWER"], "LEGAL_COMPLIANCE"), "book.review");
   assert.equal(landing(["REVIEWER"], "MANAGEMENT"), "opportunities.board");

@@ -170,6 +170,11 @@ export function PendingChangesPanel({ t }: { t: Translate }) {
     pendingRead.refresh();
     decidedRead.refresh();
   };
+  // While the organisation has every second-person check switched off (dual control parked),
+  // nothing can wait here: the queue leaves the page instead of standing empty above the
+  // limits (page mock-up: Limits). It comes back as soon as one check is on or a change waits.
+  const parked = fourEyes.length > 0 && switchedOff.length === fourEyes.length && pendingCount === 0;
+  if (parked) return null;
 
   return (
     <Panel

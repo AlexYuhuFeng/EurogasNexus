@@ -356,9 +356,9 @@ These figures are the hand-worked examples in `tests/unit/test_regas_auction.py`
 - **A hub price entered by hand is typed as the market quotes it**: Henry Hub and JKM in
   USD/MMBtu, NBP in GBp/th, the continental hubs in EUR/MWh (or per MWh in the hub's currency
   when the trader states that unit). The product brings it to per MWh with the unit authority's
-  factors and keeps the figure as typed beside it. A unit it does not convert, one in another
-  currency than the hub's, and `GBP/th` (pence or pounds per therm cannot be told apart) are
-  refused. A price saved before units were stated stays per MWh, so a saved case gives the same
+  factors and keeps the figure as typed beside it. `GBp/th` (or `p/th`) is pence and `GBP/th`
+  pounds per therm, a hundredfold apart: 0.70 GBP/th and 70 GBp/th are both 23.8850 GBP/MWh. A
+  unit it does not convert, or one in another currency than the hub's, is refused. A price saved before units were stated stays per MWh, so a saved case gives the same
   answer.
 - **Simulated prices** (the demo desk) give an answer labelled "Illustration, not a bid level"
   with the `sim` mark beside the figure; it never reads Room, At target margin or Stop.

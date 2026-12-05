@@ -37,11 +37,16 @@ def netback(
         unit pairs are compatible; None otherwise.
     """
 
+    from eurogas_nexus.domain.market.units import currency_key, price_unit_key
+
     if sale_price is None or route_cost is None:
         return None
-    # 币种/单位任一不一致即不可计算：宁可返回 None 也不做跨口径相减。
-    if price_currency and cost_currency and price_currency != cost_currency:
+    # 币种/单位任一不一致即不可计算：宁可返回 None 也不做跨口径相减。Spellings of one unit
+    # (EUR/MWh, EUR/MWH) are compared through the unit authority.
+    if price_currency and cost_currency and currency_key(price_currency) != currency_key(
+        cost_currency
+    ):
         return None
-    if price_unit and cost_unit and price_unit != cost_unit:
+    if price_unit and cost_unit and price_unit_key(price_unit) != price_unit_key(cost_unit):
         return None
     return round(sale_price - route_cost, 6)

@@ -52,6 +52,7 @@ CORE = parse_app_version(APPLICATION_VERSION).core
 
 
 def test_canonical_version_parses_and_all_surfaces_agree() -> None:
+    """The one version-consistency gate (CI and release run it through pytest)."""
     assert canonical_app_version() == parse_app_version(APPLICATION_VERSION).core
     report = evaluate()
     assert report["ok"], report["failures"]

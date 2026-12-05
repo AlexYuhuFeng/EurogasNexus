@@ -673,12 +673,15 @@ def _ranking_basis(route: _EvaluatedRoute) -> tuple[str, str, str] | None:
     """What a candidate's ranking number is stated in: its netback in the sale price's
     currency and unit, else its route cost in the cost's; None when it has neither."""
 
+    from eurogas_nexus.domain.market.units import currency_key, price_unit_key
+
+    # Through the unit authority: EUR/MWh and EUR/MWH are one basis, GBp/th and GBP/th are not.
     if route.netback is not None:
         candidate = route.candidate
-        return ("netback", (candidate.price_currency or "").strip(),
-                (candidate.price_unit or "").strip())
+        return ("netback", currency_key(candidate.price_currency),
+                price_unit_key(candidate.price_unit))
     if route.route_cost is not None:
-        return ("cost", (route.currency or "").strip(), (route.unit or "").strip())
+        return ("cost", currency_key(route.currency), price_unit_key(route.unit))
     return None
 
 
@@ -709,11 +712,14 @@ def _split_incomparable(
         if basis is None or basis[0] not in mixed:
             kept.append(route)
             continue
+        others = sorted(" ".join(other).strip() for other in bases[basis[0]]
+                        if other != basis[1:])
+        own = f"{basis[1]} {basis[2]}".strip()
         excluded.append(
             ExcludedRoute(
                 route_id=route.candidate.route_id,
                 route_name=route.candidate.route_name,
-                blockers=[f"RANKING_BASIS_MIXED:{basis[0]} in {basis[1]} {basis[2]}".strip()],
+                blockers=[f"RANKING_BASIS_MIXED:{basis[0]} in {own} vs {', '.join(others)}"],
                 route_cost=route.route_cost,
                 netback=route.netback,
             )

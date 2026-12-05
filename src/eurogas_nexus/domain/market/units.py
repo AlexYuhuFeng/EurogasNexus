@@ -1,9 +1,10 @@
 """Energy and price unit conversion for European gas.
 
 Continental hubs (TTF, THE, PEG, ZTP, PSV, CEGH) quote EUR/MWh; NBP quotes pence
-per therm (GBp/th); LNG and Henry Hub references quote USD/MMBtu. A desk compares
-them all the time, so the conversion factors live in one place and FX is always an
-explicit input - this module never looks up or invents an exchange rate.
+per therm (GBp/th), and contracts and invoices also state pounds per therm (GBP/th, a
+hundredfold more: the case of ``GBp``/``GBP`` decides); LNG and Henry Hub references quote
+USD/MMBtu. A desk compares them all the time, so the conversion factors live in one place
+and FX is always an explicit input - this module never looks up or invents an exchange rate.
 
 Factors use the International Table BTU (1 BTU = 1055.05585262 J), which is the
 basis for the UK therm used at NBP and for the MMBtu:
@@ -12,7 +13,7 @@ basis for the UK therm used at NBP and for the MMBtu:
 - volume (m3, mcm) to energy needs a gross calorific value (kWh/m3) that differs by
   source and network, so it is a mandatory argument, never a default.
 
-本模块集中管理欧洲天然气常用能量与价格单位换算（€/MWh、便士/撒姆、美元/MMBtu）；
+本模块集中管理欧洲天然气常用能量与价格单位换算（€/MWh、便士/色姆、美元/MMBtu）；
 汇率与热值必须由调用方显式提供，模块不会自行假设。
 """
 
@@ -21,10 +22,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from decimal import Decimal
 
+from eurogas_nexus.domain.ontology.currency import CurrencyError, resolve_quote_unit
 from eurogas_nexus.domain.ontology.markets import Commodity, MarketStatus, markets
 from eurogas_nexus.domain.ontology.quantity import UNITS as _ONTOLOGY_UNITS
 from eurogas_nexus.domain.ontology.quantity import Dimension as _Dimension
+from eurogas_nexus.domain.ontology.quantity import UnitError
 from eurogas_nexus.domain.ontology.quantity import convert as _convert
+from eurogas_nexus.domain.ontology.quantity import unit as _ontology_unit
 
 BTU_JOULES = 1055.05585262
 MJ_PER_MWH = 3600.0
@@ -44,6 +48,7 @@ PRICE_UNITS: dict[str, tuple[str, float, str]] = {
     "GBP/MWh": ("GBP", 1.0, "MWh"),
     "USD/MWh": ("USD", 1.0, "MWh"),
     "GBp/th": ("GBP", 100.0, "therm"),
+    "GBP/th": ("GBP", 1.0, "therm"),
     "USD/MMBtu": ("USD", 1.0, "MMBtu"),
     "EUR/GJ": ("EUR", 1.0, "GJ"),
     "CAD/GJ": ("CAD", 1.0, "GJ"),
@@ -61,12 +66,24 @@ HUB_NATIVE_PRICE_UNIT: dict[str, str] = {
     for key in (m.code, *m.aliases)
 }
 
+#: Spellings that mean one quotation whatever their case. ``GBP/th`` and ``GBp/th`` are not
+#: here: they differ only in case (pounds and pence per therm), so the case decides, in
+#: :func:`canonical_price_unit`.
 _ALIASES = {
     "P/TH": "GBp/th",
     "PENCE/THERM": "GBp/th",
     "GBX/TH": "GBp/th",
+    "£/TH": "GBP/th",
     "$/MMBTU": "USD/MMBtu",
     "€/MWH": "EUR/MWh",
+}
+#: Money spellings beyond ISO codes and the ontology's quote units (``GBp``, ``GBX``).
+_MONEY_ALIASES: dict[str, tuple[str, int]] = {
+    "P": ("GBP", 100),
+    "PENCE": ("GBP", 100),
+    "£": ("GBP", 1),
+    "$": ("USD", 1),
+    "€": ("EUR", 1),
 }
 
 
@@ -87,17 +104,63 @@ class UnitConversionError(ValueError):
 def canonical_price_unit(unit: str) -> str:
     """Return the canonical spelling of a price unit.
 
+    The money part is read as the ontology reads it (``domain.ontology.currency``): ``GBp`` and
+    ``GBX`` are pence, ``GBP`` (any other case) is pounds, so ``GBp/th`` is pence per therm and
+    ``GBP/th`` or ``GBP/therm`` pounds per therm, a hundredfold apart. ``p/th``,
+    ``pence/therm`` are pence and ``£/th`` pounds. The energy part is matched in any case
+    (``EUR/MWH`` is ``EUR/MWh``).
+
     Raises:
         UnitConversionError: When the unit is not supported.
     """
 
-    upper = (unit or "").strip().upper()
-    if upper in _ALIASES:
-        return _ALIASES[upper]
-    for known in PRICE_UNITS:
-        if known.upper() == upper:
+    text = (unit or "").strip()
+    if text in PRICE_UNITS:
+        return text
+    if text.upper() in _ALIASES:
+        return _ALIASES[text.upper()]
+    money, slash, per = text.partition("/")
+    try:
+        if not slash:
+            raise UnitError("no '/'")
+        currency, divisor = _MONEY_ALIASES.get(money.strip().upper()) or resolve_quote_unit(
+            money
+        )
+        energy = _historical_energy_name(_ontology_unit(per.strip()).code)
+    except (CurrencyError, UnitError) as exc:
+        raise UnitConversionError(f"unsupported price unit: {unit!r}") from exc
+    for known, (known_currency, known_divisor, known_energy) in PRICE_UNITS.items():
+        if (known_currency, known_divisor, known_energy) == (currency, float(divisor), energy):
             return known
     raise UnitConversionError(f"unsupported price unit: {unit!r}")
+
+
+def price_unit_key(unit: str | None) -> str:
+    """The spelling two price units are compared by: canonical when the authority knows the
+    unit (``EUR/MWH`` and ``EUR/MWh`` are one unit; ``GBP/th`` and ``GBp/th`` are not), else the
+    unit as written, so a unit it does not know only equals itself."""
+
+    text = (unit or "").strip()
+    try:
+        return canonical_price_unit(text)
+    except UnitConversionError:
+        return text
+
+
+def currency_key(code: str | None) -> str:
+    """The ISO code two currencies are compared by (``eur`` is ``EUR``), else as written."""
+
+    from eurogas_nexus.domain.ontology.currency import currency
+
+    text = (code or "").strip()
+    try:
+        return currency(text).code
+    except CurrencyError:
+        return text
+
+
+def _historical_energy_name(code: str) -> str:
+    return "therm" if code == "th" else code
 
 
 def price_per_mwh_factor(unit: str) -> tuple[str, Decimal]:
@@ -105,7 +168,8 @@ def price_per_mwh_factor(unit: str) -> tuple[str, Decimal]:
 
     ``price x factor`` is the price in the currency's major unit per MWh, from the same factors
     :func:`convert_price` uses, as Decimal for exact arithmetic: 3.00 USD/MMBtu x 3.41214...
-    = 10.2364 USD/MWh; 70 GBp/th x 0.341214... = 23.8850 GBP/MWh. No FX is involved.
+    = 10.2364 USD/MWh; 70 GBp/th x 0.341214... = 23.8850 GBP/MWh; 0.70 GBP/th (pounds)
+    x 34.1214... = 23.8850 GBP/MWh. No FX is involved.
 
     Raises:
         UnitConversionError: When the unit is not supported.

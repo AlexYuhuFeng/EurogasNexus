@@ -181,7 +181,7 @@ export function CargoBoard({ t, language, canRecordHedges, onOpenNetback }: { t:
         const age = importAge(line, nowMs);
         return (
           <span className="cargo-board-id">
-            <Instant value={line.eta_utc} date="always" />
+            <Instant value={line.eta_utc} date="always" hub={line.hub} />
             {line.eta && <EtaBasis eta={line.eta} t={t} />}
             <span className="cargo-board-sub">
               {change !== null && Math.abs(change) >= 0.5 && (

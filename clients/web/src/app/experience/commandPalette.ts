@@ -2,7 +2,7 @@
  * Command palette and keyboard interaction model (Architecture V2 Wave 1).
  *
  * Architecture V2 section 3 of
- * `docs/engineering/Architecture-V2/04_PRODUCT_EXPERIENCE_ARCHITECTURE.md` lists the
+ * the product-experience rules (docs/product/UX_REFERENCE.md) lists the
  * command palette as a persistent cross-product element, and the W0-01 client
  * inventory records that no palette or global keyboard model exists today.
  *
@@ -85,6 +85,8 @@ export interface PaletteCommand {
     readonly contract?: string;
     /** A counterparty to open in Book · Limits. */
     readonly counterparty?: string;
+    /** A part of Operations to open: its instruction sheet or its capacity panel (review T5). */
+    readonly ops?: "sheet" | "capacity";
   };
   /** Found by a query only, never listed for an empty one (a glossary term, a cargo, a hub). */
   readonly findOnly?: boolean;
@@ -187,6 +189,28 @@ export function counterpartyCommands(names: readonly string[]): PaletteCommand[]
     findOnly: true,
     target: { mode: "book" as ModeId, modeTask: "limits", page: "contracts" as WorkspacePageId, view: "exposure", counterparty: name },
   }));
+}
+
+/**
+ * Operations' instruction sheet and capacity panel, and each entry point the timeline names, as
+ * palette results (review T5): "instruction sheet" opens the sheet itself, "capacity" or an entry
+ * point ("Easington") the capacity panel. Found by a query only.
+ */
+export function operationsCommands(points: readonly string[]): PaletteCommand[] {
+  const target = { mode: "operations" as ModeId, modeTask: "gasday", page: "market" as WorkspacePageId, view: "operations" };
+  const base = { group: "navigate" as const, kind: "task" as const, labelKey: "nav.area.operations", consequence: "read" as const, placement: actionPlacement("read"), findOnly: true };
+  return [
+    { ...base, id: "ops.sheet", subLabelKey: "ops.alias.sheet", aliasKeys: ["ops.alias.sheet", "ops.alias.nomination_sheet"], keywords: ["instruction sheet", "sheet", "nomination sheet"], target: { ...target, ops: "sheet" as const } },
+    { ...base, id: "ops.capacity", subLabelKey: "ops.capacity.title_none", aliasKeys: ["ops.alias.capacity"], keywords: ["capacity", "entry capacity", "exit capacity", "booked capacity"], target: { ...target, ops: "capacity" as const } },
+    ...[...new Set(points.filter(Boolean))].map((point) => ({
+      ...base,
+      id: `ops.point.${point}`,
+      label: point,
+      subLabelKey: "ops.alias.capacity",
+      keywords: [point, `${point} entry`, `${point} capacity`],
+      target: { ...target, ops: "capacity" as const },
+    })),
+  ];
 }
 
 /** Glossary terms as palette results (#34): "NBP" finds the NBP entry, aliases included. */
@@ -485,6 +509,16 @@ export function paletteUnavailableReasonKey(
     return "experience.palette.unavailable_evidence";
   }
   return "experience.palette.unavailable_capability";
+}
+
+/**
+ * A command the person's role can never run is left out of the palette rather than listed
+ * greyed out: a trader has no use for an administrator's page or an AI action the
+ * organisation has not granted. A command that is only waiting on context (nothing selected
+ * yet) stays, with its reason, because the person can make it available.
+ */
+export function paletteCommandHidden(command: PaletteCommand, availability: PaletteAvailability): boolean {
+  return paletteUnavailableReasonKey(command, availability) === "experience.palette.unavailable_capability";
 }
 
 export const DEFAULT_PALETTE_LIMIT = 8;

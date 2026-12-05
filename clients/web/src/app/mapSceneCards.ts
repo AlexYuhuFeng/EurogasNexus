@@ -1,5 +1,7 @@
 import type { MapAssetDTO } from "@/api/client";
 import { STALE_AFTER_HOURS, assetFigures, figureAgeHours } from "./mapScene.ts";
+import { deskDay } from "./time/timeFormat.ts";
+import { sourceSystemLabel } from "./model/enumLabels.ts";
 
 /**
  * The hover cards of the map scene (MAP-1): every figure with its source, its gas day and how
@@ -25,7 +27,7 @@ export function ageText(hours: number | null, t: Translate): string {
   return t("map.scene.age_days", { count: Math.round(hours / 24) });
 }
 
-/** The source and freshness that follow every figure: "ENTSOG, gas day 2026-11-12, received 3 h ago". */
+/** The source and freshness that follow every figure: "ENTSOG, gas day Thu 12 Nov, received 3 h ago". */
 export function provenanceText(
   source: string,
   gasDay: string | null,
@@ -35,7 +37,7 @@ export function provenanceText(
 ): string {
   const hours = figureAgeHours(receivedAtUtc, now);
   const parts = [source];
-  if (gasDay) parts.push(t("map.scene.gas_day", { day: gasDay }));
+  if (gasDay) parts.push(t("map.scene.gas_day", { day: deskDay(gasDay, true) }));
   if (receivedAtUtc) parts.push(t("map.scene.received", { age: ageText(hours, t) }));
   const text = parts.join(", ");
   return hours !== null && hours > STALE_AFTER_HOURS ? `${text} · ${t("map.scene.stale")}` : text;
@@ -96,14 +98,18 @@ export function assetCard(asset: MapAssetDTO, now: Date, t: Translate): CardText
   };
 }
 
-/** The card of a flow line: the figure, its day and source, and what the direction rests on. */
+/**
+ * The card of a flow line: the figure, its day and source, and what the direction rests on. The
+ * source is the one the flow was read from (`source_system`), never a name it did not come from;
+ * a simulated flow says it is simulated.
+ */
 export function flowCard(
   props: { name: string; direction: string; gwh_d: number; gas_day: string | null; operator?: string | null; source?: string | null },
   t: Translate,
 ): CardText {
   return {
     title: props.name,
-    lines: [t("map.scene.flow_line", { value: gwh(props.gwh_d), day: props.gas_day ?? "" })],
-    note: t("map.scene.flow_note", { source: props.source ?? "ENTSOG" }),
+    lines: [t("map.scene.flow_line", { value: gwh(props.gwh_d), day: props.gas_day ? deskDay(props.gas_day, true) : "" })],
+    note: props.source ? t("map.scene.flow_note", { source: sourceSystemLabel(props.source, t) }) : t("map.scene.flow_note_unnamed"),
   };
 }

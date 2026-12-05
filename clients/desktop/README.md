@@ -2,17 +2,6 @@
 
 Eurogas Nexus Windows client shell.
 
-## Blueprint
-
-Read `docs/clients/WINDOWS_CLIENT_DESIGN_SPEC.md` before adding code here.
-
-Also read:
-
-- `docs/clients/CLIENT_DELIVERY_MILESTONES.md`
-- `docs/clients/CLIENT_API_CONTRACT.md`
-- `docs/clients/UI_CONTENT_STANDARDS.md`
-- `docs/clients/WINDOWS_CLIENT_DESIGN_SPEC.md`
-
 ## Target
 
 Windows-packaged client that reuses the Web workspace and consumes backend

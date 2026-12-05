@@ -1,13 +1,15 @@
-export type MarketTask = "board" | "overview" | "curves" | "network" | "cargoes" | "netback" | "auctions";
+export type MarketTask = "board" | "operations" | "overview" | "curves" | "network" | "cargoes" | "netback" | "auctions";
 
 /**
  * `cargoes`: the LNG cargo board and each cargo's plan (QA-L-05). `board`: the small desk's one
  * screen beside the trading screen (SMALL_DESK_PLAN step 4): its five hubs' prices, spreads,
  * book and fundamentals. `netback`: FOB/DES cargo netback & pricing study, unified under Desk →
  * Cargoes beside `cargoes` and `auctions` (the one LNG workspace; AGENTS rule 9). `auctions`:
- * the regas auction desk (reference slot prices for a regas auction).
+ * the regas auction desk (reference slot prices for a regas auction). `operations`: Operations
+ * (key 2), the one rolling timeline of every physical flow (web client stage 2); `overview`, the
+ * earlier Today screen, stays reachable from Ctrl K.
  */
-export const MARKET_TASKS: MarketTask[] = ["board", "overview", "curves", "network", "cargoes", "netback", "auctions"];
+export const MARKET_TASKS: MarketTask[] = ["board", "operations", "overview", "curves", "network", "cargoes", "netback", "auctions"];
 
 /**
  * Task names that no longer have a page of their own and the task that now shows them. The
