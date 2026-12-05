@@ -28,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WRITE_METHODS = frozenset({"post", "put", "patch", "delete"})
 
 #: Words in a write route's path or operationId that suggest the product acts in the market.
+#: "trade", "trading" and "place" are not here: deal capture records a trade the desk already
+#: did, and would be flagged for nothing. Sending, transmitting and naming a venue are.
 EXECUTION_WORDS = frozenset(
     {
         "order",
@@ -45,17 +47,21 @@ EXECUTION_WORDS = frozenset(
         "settlements",
         "autotrade",
         "autotrading",
-        "trade",
-        "trades",
-        "trading",
         "submit",
         "submission",
-        "place",
-        "placement",
+        "send",
+        "sends",
+        "transmit",
+        "transmission",
+        "venue",
+        "venues",
     }
 )
 
-#: Reviewed exceptions: (method, path) -> why it is not an execution surface.
+#: Reviewed exceptions: (method, path) -> why it is not an execution surface. Rule 8 allows the
+#: product to pre-fill an order in the firm's own execution tool, where a trader confirms it;
+#: when that pre-fill route exists it is added here with its reason, and nothing that sends an
+#: order by itself ever is.
 ALLOWED_WRITE_ROUTES: dict[tuple[str, str], str] = {
     (
         "POST",
@@ -67,6 +73,11 @@ ALLOWED_WRITE_ROUTES: dict[tuple[str, str], str] = {
         "/api/functional-runs",
     ): "'submit' is a calculation run being queued in the product (operationId submit_run), "
     "not an order.",
+    (
+        "POST",
+        "/api/desk/deals/pack/send",
+    ): "Queues the daily management and risk packs for e-mail to the firm's own configured "
+    "recipient lists; it sends a report, never an instruction to a venue or counterparty.",
 }
 
 #: Python libraries that speak an order-entry protocol (FIX) or route orders to a venue.
