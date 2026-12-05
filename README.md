@@ -189,7 +189,7 @@ not releases. What changed is in the [Changelog](CHANGELOG.md); how releases are
   [Decisions](docs/DECISIONS.md)
 - [Data source terms](docs/legal/DATA_SOURCE_TERMS.md) ·
   [Dependency licences](docs/legal/DEPENDENCY_LICENSE_REVIEW.md)
-- [Changelog](CHANGELOG.md) · [Documentation policy](docs/engineering/DOCUMENTATION_POLICY.md)
+- [Changelog](CHANGELOG.md) · [Documentation](docs/README.md)
 
 ## Security and licence
 

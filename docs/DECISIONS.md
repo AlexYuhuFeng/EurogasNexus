@@ -36,7 +36,9 @@ Owner and architecture decisions code cannot express; "D<n>" is the number code 
 - Time series stay in PostgreSQL; TimescaleDB Community is an optional extension, off by default
   (D24 as amended by D39, 2026-11-26).
 - Market events go through a PostgreSQL transactional outbox, not a broker; news is two tables,
-  not a service (D28, D35). A broker needs one of D28's measured triggers.
+  not a service (D28, D35). A broker needs one of D28's measured triggers:
+  sustained outbox lag, ticks evaluated one by one, outside consumers needing replay, or 100
+  times today's event volume.
 - API processes with one poller each and Valkey as shared cache (D40); primary plus hot
   standby, continuous backup to object storage, retention by data class (D41, 2026-11-26).
 - Licensed data use is counted per request (D31); ERP references (D33), a versioned public
@@ -77,7 +79,9 @@ Owner and architecture decisions code cannot express; "D<n>" is the number code 
 - Screens follow the user's task, not backend capability; a new capability goes into an existing
   workspace and a new page needs a recorded reason (AGENTS rule 9).
 - Counterparty guarantees are shown beside exposure, not subtracted, until risk says otherwise.
-  Trader screens are English; Chinese serves the managers' emailed reports (2026-11-27).
+- The interface is complete in English and Chinese (`scripts/uat/check_i18n_parity.py`). For the
+  first small desk, traders work in English and Chinese serves the managers' emailed reports
+  (2026-11-27).
 - Hub, product and contract codes stay in Latin script; one Chinese term per concept.
 - Primitives are built in-house; React Aria was not adopted. Never copy a vendor's appearance.
 

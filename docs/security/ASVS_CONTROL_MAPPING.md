@@ -16,7 +16,7 @@ security review remediation ([SECURITY_HARDENING_2026-11.md](../release/notes/SE
 | Explicit single-organization trust boundary | IMPLEMENTED | [IDENTITY_AUDIT_GOVERNANCE.md](../operations/IDENTITY_AUDIT_GOVERNANCE.md), [DECISIONS.md](../DECISIONS.md) (Architecture); no multi-tenant SaaS abstractions |
 | No execution/order/nomination/settlement capability | IMPLEMENTED | [DECISIONS.md](../DECISIONS.md); product-boundary tests; no execution permission verbs exist |
 | Signed hand-offs gated by review floor & party check | IMPLEMENTED | `GET /api/decision-cases/{case_id}/handoff` requires `REVIEW` and author/approver membership ([BOOK_ISOLATION.md](BOOK_ISOLATION.md)) |
-| Threat model kept in repository | PARTIAL | Design/anti-pattern sections and [security review assessment](../assessments/professional-review-2026-11-26/security.md); external threat review remains required |
+| Threat model | PARTIAL | The 2026-11-26 security review's threat model is in git history only (removed from the tree 2026-12-05); external threat review remains required |
 
 ## V2 Authentication
 

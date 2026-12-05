@@ -52,7 +52,7 @@ Output of [`01_first_call.py`](../../examples/sdk/01_first_call.py), abridged:
 ```text
 server 1.0.0-beta, profile development, status ok
 gas day 2026-11-24, front month Dec-26, hubs ['NBP', 'TTF', 'THE', 'PEG']
-note: Demo data: simulated figures, not market data.
+note: Source: simulated figures.
 sources: ['runtime-postgresql:desk-today']; warnings: ['contract demo-mspa-atlantic-cn07: an FOB cargo is not on a European hub until it is sold or discharged', ...]
 ```
 
