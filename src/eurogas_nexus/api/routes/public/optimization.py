@@ -638,7 +638,7 @@ def _storage_extrinsic_run_envelope(session, row) -> dict:
 
 @router.post("/storage-extrinsic/runs", status_code=202)
 @states_manual_inputs(include=("facility", "periods", "curve_params"))
-def submit_storage_extrinsic_run(
+def queue_storage_extrinsic_run(
     body: StorageExtrinsicRunSubmission, request: Request, background: BackgroundTasks
 ) -> dict:
     """Queue a storage extrinsic valuation larger than the live route takes.
