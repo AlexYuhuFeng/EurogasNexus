@@ -83,10 +83,21 @@ def firm_mark_for_year(
     return firm_mark(session, allowance, carbon.december_label(year), when)
 
 
-def _licensed_forward(
-    session: Any, caller: Any, allowance: str, contract: str, as_of: date
+def licensed_forward(
+    session: Any,
+    caller: Any,
+    allowance: str,
+    contract: str,
+    as_of: date,
+    *,
+    allow_simulated: bool = False,
 ) -> dict[str, Any] | None:
-    """The newest stored settlement of the contract the caller is entitled to read."""
+    """The newest stored settlement of the contract the caller is entitled to read.
+
+    Simulated rows are skipped, as a real desk never reads them; with ``allow_simulated`` (the
+    demo desk) the newest real settlement still wins and a simulated one is the fallback, marked
+    ``simulated``. The valuation snapshot's carbon price reads through this same function.
+    """
 
     from sqlalchemy import func
 
@@ -109,20 +120,30 @@ def _licensed_forward(
         .limit(50)
         .all()
     )
+    fallback: dict[str, Any] | None = None
     for row in rows:
-        if is_simulated(row.source_system, row.metadata_json):
+        simulated = is_simulated(row.source_system, row.metadata_json)
+        if simulated and not allow_simulated:
+            continue
+        if simulated and fallback is not None:
             continue
         if not row_allowed(caller.principal, row.source_system):
             continue
         observed = row.observed_at_utc
-        return {
+        found = {
             "price": Decimal(str(row.price)),
             "unit": row.unit,
             "as_of": observed.date() if isinstance(observed, datetime) else observed,
             "source": f"{row.market_venue} settlement {row.product}",
             "source_system": row.source_system,
+            "reference": row.observation_id,
+            "observed_at_utc": observed,
+            "simulated": simulated,
         }
-    return None
+        if not simulated:
+            return found
+        fallback = found
+    return fallback
 
 
 def _valuation(
@@ -146,7 +167,7 @@ def _valuation(
             "source": mark.source,
             "contract_priced": contract,
         }
-    forward = _licensed_forward(session, caller, allowance, contract, as_of)
+    forward = licensed_forward(session, caller, allowance, contract, as_of)
     if forward is not None:
         return {
             "state": "indicative",
@@ -283,4 +304,10 @@ def carbon_positions(
     }
 
 
-__all__ = ["FirmMark", "carbon_positions", "firm_mark", "firm_mark_for_year"]
+__all__ = [
+    "FirmMark",
+    "carbon_positions",
+    "firm_mark",
+    "firm_mark_for_year",
+    "licensed_forward",
+]

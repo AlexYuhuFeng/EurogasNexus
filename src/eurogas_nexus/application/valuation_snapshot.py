@@ -555,6 +555,52 @@ class LiveSnapshotReader(RecordingReader):
             detail={**detail, "native_value": str(_dec(price)), "native_unit": unit_text},
         )
 
+    # ---- carbon
+    def _load_carbon_price(self, key, allowance, year) -> SnapshotInput:
+        """The December contract's licensed settlement, in the allowance's own unit.
+
+        Read through ``carbon_positions.licensed_forward`` (the same read the carbon desk's
+        positions use): the caller's entitlement, ICE Endex / EEX settlements, simulated rows
+        only on a demo desk. Indicative: licensed data, never an executable quote. Not
+        converted to per MWh. No settlement the caller may read is a recorded refusal.
+        """
+
+        from eurogas_nexus.application.carbon_positions import licensed_forward
+        from eurogas_nexus.domain import carbon
+
+        contract = carbon.december_label(year)
+        label = f"{allowance} {contract}"
+        if allowance not in carbon.ALLOWANCES:
+            return missing(key, InputKind.CARBON, label, reason="not an allowance")
+        found = licensed_forward(
+            self.session,
+            self.caller,
+            allowance,
+            contract,
+            self.as_of_utc.date(),
+            allow_simulated=self.demo_desk,
+        )
+        if found is None:
+            return missing(
+                key, InputKind.CARBON, label, reason="no licensed settlement you may read"
+            )
+        currency, unit = carbon.ALLOWANCES[allowance]
+        simulated = bool(found["simulated"])
+        day = found["as_of"].isoformat()
+        return SnapshotInput(
+            key=key,
+            kind=InputKind.CARBON,
+            input_class=InputClass.SIMULATED if simulated else InputClass.INDICATIVE,
+            value=_dec(found["price"]),
+            unit=unit,
+            currency=currency,
+            as_of_utc=_aware(found["observed_at_utc"]),
+            source_family=DEMO_FAMILY if simulated else found["source_system"],
+            source_ref=str(found["reference"]),
+            label=f"licensed forward, indicative ({found['source']}, {day})",
+            detail={"allowance": allowance, "contract": contract, "as_of": day},
+        )
+
     # ---- FX and rates
     def _load_fx(self, key, base, quote, period) -> SnapshotInput:
         answer = self.fx_source(self.session, base, quote, period, self.as_of_utc)
