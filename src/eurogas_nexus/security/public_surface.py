@@ -33,6 +33,7 @@ REVIEWED_PUBLIC_PATHS: frozenset[str] = frozenset(
         "/api/functional-runs/{run_id}/compare",
         "/api/functional-runs/{run_id}/replay",
         "/api/portfolio/daily-balance",
+        "/api/portfolio/carbon-positions",
         "/api/portfolio/desk-replay",
         "/api/portfolio/pnl-explain",
         "/api/portfolio/margin-stress",

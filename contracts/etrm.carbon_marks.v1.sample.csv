@@ -1,0 +1,6 @@
+allowance,contract,mark_date,price,price_unit,source
+EUA,spot,2026-12-18,71.20,EUR/t,Invented end-of-day curve
+EUA,Dec-26,2026-12-18,71.55,EUR/t,Invented end-of-day curve
+EUA,Dec-27,2026-12-18,74.10,EUR/t,Invented end-of-day curve
+UKA,spot,2026-12-18,48.10,GBP/t,Invented end-of-day curve
+UKA,Dec-26,2026-12-18,48.40,GBP/t,Invented end-of-day curve

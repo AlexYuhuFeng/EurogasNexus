@@ -1,5 +1,6 @@
 /** Portfolio, contracts, review, decision cases, analysis, opportunities, route cost, optimization and research. */
 
+import type { CarbonPositionsDTO } from "./carbon";
 import type {
   EvaluationDTO,
   InterpretationDTO,
@@ -253,6 +254,9 @@ export const createPortfolioApi = ({ get, post, put }: ApiTransport) => ({
       ),
       options,
     ),
+  /** The carbon desk's position per book, allowance and contract, read from the ETRM's copy. */
+  carbonPositions: (options?: ApiRequestOptions) =>
+    get<CarbonPositionsDTO>("/portfolio/carbon-positions", undefined, options),
   hedgeApprovals: (options?: ApiRequestOptions) =>
     get<{
       rows: HedgeApprovalRowDTO[];

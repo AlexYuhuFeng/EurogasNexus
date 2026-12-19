@@ -6,9 +6,9 @@ is sent again, and where the rows land. The contracts are defined in code
 (`src/eurogas_nexus/application/import_contracts.py`). This page describes them, and
 `GET /api/imports/contracts` lists them.
 
-Two of the contracts are written by another repository, the Eurogas ETRM: `etrm.bookings.v1`
-and `etrm.market_access.v1`. Each has a machine-readable file and an invented sample in
-`contracts/` (`contracts/etrm.bookings.v1.json`, `contracts/etrm.market_access.v1.json` and
+Four of the contracts are written by another repository, the Eurogas ETRM: `etrm.bookings.v1`,
+`etrm.market_access.v1`, `etrm.carbon_deals.v1` and `etrm.carbon_marks.v1`. Each has a
+machine-readable file and an invented sample in `contracts/` (`contracts/<id>.json` and
 `contracts/<id>.sample.csv`). They are generated from the code with
 `python scripts/ci/generate_contract_files.py`, and the Eurogas ETRM pins a copy and tests its
 producer against it; `tests/contract/test_shared_file_contracts.py` fails when either side
@@ -265,6 +265,59 @@ them yet. A key never leaves the list: an access that is over is sent with `stat
 A file with a column that could carry a sign-in secret (a password, token, key or certificate) is
 refused whole (`column_forbidden`), as for bank details.
 
+### `etrm.carbon_deals.v1` and `etrm.carbon_marks.v1`: the carbon desk's deals and marks
+
+The firm has an EUA and UKA desk with its own positions; Nexus serves the gas desk and reads the
+other desks' trades from the ETRM (owner, 2026-12-19). The deals land in `carbon_deals` (key:
+system and `trade_id`) and the end-of-day marks in `carbon_marks` (key: system, `allowance`,
+`contract`, `mark_date`; migration `0004_carbon_deals_and_marks`). Both are read copies: the ETRM
+is the record, nothing is written back, and its row wins on any difference. They show on
+Portfolio > Exposure (`GET /api/portfolio/carbon-positions`) and set the default carbon price of
+a cargo study's netback (the December mark of the arrival year, named "firm's mark" with its
+date, after a price the desk entered and before the licensed EUA forward and the desk standard
+of 70 EUR/t).
+
+Assumptions, each also in the contracts' notes (the owner has not answered these; industry
+practice applies, 2026-12-19):
+
+- **Instruments covered**: spot, December futures (the contract year is the year of the December
+  expiry; another month is refused `contract_not_december`), options on them, and auction
+  purchases (an auction purchase is spot delivered at its settlement date).
+- **Positions**: net tonnes per book, allowance and contract year, spot and futures one for one
+  (one allowance is one tonne). An option is shown by its notional with "delta not computed":
+  the product holds no volatility model. A cancelled deal is in no position.
+- **Prices**: EUR/t for EUA and GBP/t for UKA, never converted (`price_unit_mismatch`).
+- **Marks come from the ETRM's end-of-day run**, not from a licensed market feed. A position is
+  valued at the firm's latest mark (held); without one at the licensed forward the reader may
+  read (indicative, labelled); otherwise it is not valued and says why.
+- **UK ETS maritime covers domestic UK voyages only**, so an import arriving at a UK terminal
+  from abroad is not under it. This is the current rule as of 2026-12-19; check it against the
+  UK ETS Authority's published scope by 2027-03-19.
+- **Not yet**: the surrender obligation of the cargoes' EU ETS emissions set against the desk's
+  EUA position is the next step; nothing here nets them.
+
+| Column | Required | Content |
+|---|---|---|
+| `trade_id`, `book_id` | yes | The ETRM's deal number (at most 64 characters). The book must exist here (`book_unknown`) |
+| `allowance` | yes | `EUA` or `UKA` (`allowance_unknown`) |
+| `instrument` | yes | `spot`, `future`, `option` or `auction` (`instrument_unknown`) |
+| `side` | yes | `BUY` or `SELL` (`B`, `S`) (`side_invalid`) |
+| `quantity_t` | yes | Tonnes of CO2, positive; the sign is the side (`quantity_not_positive`, `number_invalid`) |
+| `price`, `price_unit` | yes | The price per tonne and its unit, `EUR/t` for EUA, `GBP/t` for UKA (`price_unit_mismatch`). `price` may be blank on an option (`value_required` otherwise) |
+| `trade_date`, `delivery_date` | yes | `YYYY-MM-DD` (`date_invalid`, `period_reversed`). Spot: delivery. Auction: settlement. Future: the December expiry. Option: its expiry |
+| `trade_time`, `booked_at` | no | ISO 8601 (UTC unless an offset is given) |
+| `strike`, `option_type`, `premium` | option only | Strike and premium per tonne in the price unit, `call` or `put` (`option_type_invalid`, `value_required`); given on another instrument they are refused (`option_fields_on_non_option`) |
+| `venue`, `counterparty` | no | The venue (ICE, EEX, AUCTION, BROKER...) and the counterparty's short name |
+| `status` | no | `CANCELLED`, `CANCELED`, `DELETED` or `VOID` marks the deal cancelled; the row is kept (`status_invalid` for an unknown word) |
+
+| Mark column | Required | Content |
+|---|---|---|
+| `allowance` | yes | `EUA` or `UKA` |
+| `contract` | yes | `spot`, or the December contract as `Dec-26` (`Dec-2026` and `DEC26` read the same) (`contract_invalid`) |
+| `mark_date` | yes | The business day, `YYYY-MM-DD`; not in the future, and not after the contract's own December (`date_in_future`, `contract_expired`) |
+| `price`, `price_unit` | yes | The firm's mark per tonne, positive, in the allowance's unit |
+| `source` | yes | Where the ETRM says the mark comes from, as it states it; shown with the mark |
+
 ### `bank.fx_rates.v1` and `bank.interest_rates.v1`: the firm's own bank (TAR-2)
 
 The firm's clearing or account bank's FX and interest rates, from the bank's own export or typed
@@ -435,6 +488,7 @@ configuration, so confirm every mapping with the system's administrator.
 | `etrm.nominations.v1` | the ETRM's scheduling module or the nominations agent's confirmations | Nomination and renomination quantities per gas day and point, with a status that moves from submitted to confirmed or matched, and confirmation times. TSO confirmations follow the Edig@s message flow, which the scheduler typically records |
 | `etrm.cargo_schedule.v1` | the ETRM's LNG or shipping module | A cargo or voyage id, vessel, load port, laycan or loading window, discharge terminal, ETA, and volume (m3) or energy |
 | `etrm.capacity_bookings.v1` | the ETRM's transport or capacity module, or a download from the booking platform (PRISMA, a terminal's portal) | A capacity contract or booking number, point or terminal, direction, product, period, booked quantity (often kWh/h), auction premium or contracted price, and the platform it was bought on |
+| `etrm.carbon_deals.v1`, `etrm.carbon_marks.v1` | the ETRM's trade report for the carbon desk's books, and its end-of-day curve or mark report | Deal number, book, EUA or UKA, instrument (spot, December future, option, auction), side, tonnes, price per tonne, trade and delivery or expiry dates, option strike, type and premium, venue, counterparty, status; and per allowance contract and day the firm's mark with the curve it came from |
 | `etrm.market_access.v1` | the ETRM's master data, or the export of the Eurogas ETRM project's access list | A shipper registration per TSO, a terminal or storage user agreement, hub and platform memberships, and onboarded counterparties, each with a status and dates |
 | `bank.fx_rates.v1`, `bank.interest_rates.v1` | the bank's own rate export or the treasury system | A currency pair or rate name, value date, rate and its type (mid, buy, sell), and the bank's reference |
 | `erp.counterparties.v1` | SAP S/4HANA or ECC, and other ERPs | A business partner or customer/vendor number, legal name, country, company code, payment terms and a posting or payment block flag. Bank details and tax numbers are also held there, and they are deliberately not taken |

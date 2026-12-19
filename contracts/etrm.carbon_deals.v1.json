@@ -1,0 +1,132 @@
+{
+  "contract_id": "etrm.carbon_deals.v1",
+  "name": "etrm.carbon_deals",
+  "version": 1,
+  "title": "Carbon (EUA, UKA) deals from the ETRM",
+  "key": "(system, trade_id)",
+  "format": "CSV, UTF-8 (a byte-order mark is accepted), header row, comma-separated",
+  "columns": [
+    {
+      "name": "trade_id",
+      "required": true,
+      "description": "The ETRM's deal number; with the system, the row's key"
+    },
+    {
+      "name": "book_id",
+      "required": true,
+      "description": "Book the deal is booked in; must be one of yours"
+    },
+    {
+      "name": "allowance",
+      "required": true,
+      "description": "EUA or UKA"
+    },
+    {
+      "name": "instrument",
+      "required": true,
+      "description": "spot, future, option or auction"
+    },
+    {
+      "name": "side",
+      "required": true,
+      "description": "BUY or SELL (B or S)"
+    },
+    {
+      "name": "quantity_t",
+      "required": true,
+      "description": "Tonnes of CO2 (one allowance is one tonne), positive; the side is the sign"
+    },
+    {
+      "name": "price",
+      "required": true,
+      "description": "Deal price per tonne; may be blank on an option (its premium is the price)"
+    },
+    {
+      "name": "price_unit",
+      "required": true,
+      "description": "EUR/t for EUA, GBP/t for UKA"
+    },
+    {
+      "name": "trade_date",
+      "required": true,
+      "description": "Trade date, YYYY-MM-DD"
+    },
+    {
+      "name": "delivery_date",
+      "required": true,
+      "description": "Spot: delivery date. Auction: settlement date. Future: expiry of the December contract (a December date; its year is the contract year). Option: expiry; its year is the contract year of the December contract"
+    },
+    {
+      "name": "trade_time",
+      "required": false,
+      "description": "When the deal was struck, ISO 8601 (UTC unless an offset is given)"
+    },
+    {
+      "name": "strike",
+      "required": false,
+      "description": "Option only: strike per tonne, in the price unit"
+    },
+    {
+      "name": "option_type",
+      "required": false,
+      "description": "Option only: call or put"
+    },
+    {
+      "name": "premium",
+      "required": false,
+      "description": "Option only: premium per tonne, in the price unit"
+    },
+    {
+      "name": "venue",
+      "required": false,
+      "description": "The venue the deal was done on (ICE, EEX, AUCTION, BROKER...)"
+    },
+    {
+      "name": "counterparty",
+      "required": false,
+      "description": "Counterparty short name as the ETRM carries it"
+    },
+    {
+      "name": "status",
+      "required": false,
+      "description": "CANCELLED, CANCELED, DELETED or VOID marks the deal cancelled (the row is kept, in no position)"
+    },
+    {
+      "name": "booked_at",
+      "required": false,
+      "description": "When the ETRM booked it, ISO 8601 (default: when first read)"
+    }
+  ],
+  "required_columns": [
+    "trade_id",
+    "book_id",
+    "allowance",
+    "instrument",
+    "side",
+    "quantity_t",
+    "price",
+    "price_unit",
+    "trade_date",
+    "delivery_date"
+  ],
+  "forbidden_columns": [
+    "account_number",
+    "bank_account",
+    "bic",
+    "ein",
+    "iban",
+    "national_id",
+    "passport",
+    "routing_number",
+    "sort_code",
+    "swift",
+    "tax_id",
+    "tax_number",
+    "vat_id",
+    "vat_number"
+  ],
+  "forbidden_column_rule": "a file with a forbidden column, or a column whose name suggests a password, token, key or certificate, is refused whole",
+  "sample_file": "etrm.carbon_deals.v1.sample.csv",
+  "description": "Covers EUA and UKA spot, December futures, options on them and auction purchases (an auction purchase is taken as spot delivered at its settlement date). Assumptions (2026-12-19): only December futures are carried; an option is shown by its notional and its delta is not computed (no volatility model); marks come from the ETRM's own end-of-day file (etrm.carbon_marks.v1). A re-sent deal replaces its earlier values; a cancelled deal is kept as cancelled. Nothing is written to the ETRM, and its record wins on any difference. Assumption for the step that follows (2026-12-19, to be checked against the UK ETS Authority's published scope by 2027-03-19): UK ETS maritime covers domestic UK voyages only, so an import arriving at a UK terminal from abroad is not under it. The canonical sample file is invented: every name, id and number in it is made up and stands for no real firm, counterparty or trade.",
+  "regenerate": "python scripts/ci/generate_contract_files.py"
+}

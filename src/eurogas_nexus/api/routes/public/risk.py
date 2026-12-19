@@ -766,6 +766,42 @@ def post_lng_cargo_bid(body: CargoBidBody, request: Request) -> dict:
 # --------------------------------------------------------------- day-ahead sell-down plan
 
 
+@router.get("/api/portfolio/carbon-positions")
+def get_carbon_positions(
+    request: Request,
+    book_id: str | None = Query(None, min_length=1, max_length=64),
+    as_of: date | None = Query(None),
+) -> dict:
+    """The carbon desk's position per book, allowance and contract, valued at the firm's mark.
+
+    碳（EUA、UKA）头寸：按账簿、配额与合约的净吨数，按公司自己的日终标记估值，其次是经授权的远期价。
+
+    Net tonnes from the ETRM's carbon deals (``etrm.carbon_deals.v1``, a read copy: the ETRM is
+    the record); spot and futures one for one, options by notional with delta not computed,
+    an auction as spot at its settlement date, cancelled deals in nothing. The value is the
+    firm's own latest mark (``etrm.carbon_marks.v1``, held), else the licensed forward the
+    caller may read (indicative), else missing with the reason. Prices stay in EUR/t (EUA)
+    and GBP/t (UKA); nothing is converted. Only the books you can see are read.
+    """
+
+    from eurogas_nexus.application.caller import caller_of
+    from eurogas_nexus.application.carbon_positions import carbon_positions
+
+    if not _db_is_configured():
+        return _not_configured(request)
+    sqlalchemy_error = _sqlalchemy_error_type()
+    try:
+        from eurogas_nexus.db.session import get_session_factory
+
+        with get_session_factory()() as session:
+            payload = carbon_positions(
+                session, caller=caller_of(request), as_of=as_of, book_id=book_id
+            )
+    except sqlalchemy_error as exc:
+        raise _db_unavailable(exc) from exc
+    return _env(payload, request, "runtime-postgresql", list(_scope_note()))
+
+
 @router.get("/api/portfolio/daily-balance")
 @warm_view(
     ViewSpec(

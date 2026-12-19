@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Write the machine-readable cross-repository file contracts from code.
 
-``etrm.bookings.v1`` and ``etrm.market_access.v1`` are files another repository (the Eurogas
-ETRM, the connective layer to the firm's ETRM) writes and Eurogas Nexus reads. The contract is
+``etrm.bookings.v1``, ``etrm.market_access.v1``, ``etrm.carbon_deals.v1`` and
+``etrm.carbon_marks.v1`` are files another repository (the Eurogas ETRM, the connective layer to
+the firm's ETRM) writes and Eurogas Nexus reads. The contract is
 defined in ``src/eurogas_nexus/application/import_contracts.py``; this script writes it to
 ``contracts/<contract_id>.json`` so the other repository can pin a copy and test against it.
 
@@ -27,7 +28,12 @@ for path in (ROOT / "src", ROOT):
 
 CONTRACT_DIR = ROOT / "contracts"
 #: The contracts another repository writes for Nexus to read, with what is said of the sample.
-SHARED_CONTRACTS = ("etrm.bookings.v1", "etrm.market_access.v1")
+SHARED_CONTRACTS = (
+    "etrm.bookings.v1",
+    "etrm.market_access.v1",
+    "etrm.carbon_deals.v1",
+    "etrm.carbon_marks.v1",
+)
 REGENERATE = "python scripts/ci/generate_contract_files.py"
 SAMPLE_NOTE = (
     "The canonical sample file is invented: every name, id and number in it is made up and "

@@ -14,6 +14,7 @@ import { ContractWorkbench, type ContractTaskView } from "@/components/ContractW
 import { MarketPositioningWorkspace } from "@/components/MarketPositioningWorkspace";
 import { PositionLadderPanel } from "@/components/PositionLadderPanel";
 import { TradingBooksPanel } from "@/components/TradingBooksPanel";
+import { CarbonPositionsPanel } from "@/components/CarbonPositionsPanel";
 import { RiskLimitsPanel } from "@/components/RiskLimitsPanel";
 import { PendingChangesPanel } from "@/components/PendingChangesPanel";
 import { TradesPanel } from "@/components/TradesPanel";
@@ -344,6 +345,7 @@ export function PortfolioWorkspace({ controller }: { controller: WorkspaceContro
         {task === "exposure" && <RiskLimitsPanel t={t} />}
         {task === "exposure" && <DealHedgeApprovalsPanel t={t} canMaintainRisk={canMaintainRisk} />}
         {task === "exposure" && <TradingBooksPanel t={t} />}
+        {task === "exposure" && <CarbonPositionsPanel t={t} />}
         {task === "exposure" && (
           <MarketPositioningWorkspace
             portfolioSummary={api.portfolioSummary}
