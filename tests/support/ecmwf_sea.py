@@ -38,6 +38,7 @@ from eurogas_nexus.ingestion.ecmwf_open_data import (
     EcmwfRun,
     EcmwfSource,
 )
+from eurogas_nexus.ingestion.ecmwf_sea_cell import SeaCellSearch
 
 GRIB_UNITS = {"10u": "m s**-1", "10v": "m s**-1", "swh": "m", "mwd": "Degree true", "mwp": "s"}
 TERMINALS = {"gate-terminal": (51.894, 3.8548), "zeebrugge": (51.33, 3.0646)}
@@ -62,7 +63,11 @@ def scalar_field(
     values: Values,
     *,
     receipt: datetime,
+    searches: Mapping[str, SeaCellSearch] | None = None,
 ) -> tuple[EcmwfField, EcmwfDecodedScalarField]:
+    """A typed field and its decode; ``searches`` (terminal key -> sea-cell search) stand for the
+    decoder having searched around a land wave cell: the point then carries the chosen cell."""
+
     spec = FIELD_SPECS[parameter]
     locations = tuple(EcmwfLocation(point_id_for(k), lat, lon) for k, (lat, lon) in points.items())
     request = EcmwfOpenDataRequest(
@@ -109,16 +114,21 @@ def scalar_field(
     )
     decoded = EcmwfDecodedScalarField(
         reference=reference, metadata=metadata, parameter=parameter, units=spec.grib_units,
-        points=tuple(
-            EcmwfScalarPoint(
-                reference=reference, point_id=point_id_for(key), requested_latitude=lat,
-                requested_longitude=lon, grid_latitude=round(lat * 4) / 4,
-                grid_longitude=round(lon * 4) / 4, distance_km=7.5, value=values(key, step),
-            )
-            for key, (lat, lon) in points.items()
-        ),
+        points=tuple(_point(reference, key, lat, lon, values(key, step), (searches or {}).get(key))
+                     for key, (lat, lon) in points.items()),
     )
     return field, decoded
+
+
+def _point(reference, key, lat, lon, value, search) -> EcmwfScalarPoint:
+    found = search is not None and search.found
+    return EcmwfScalarPoint(
+        reference=reference, point_id=point_id_for(key), requested_latitude=lat,
+        requested_longitude=lon,
+        grid_latitude=search.cell_latitude if found else round(lat * 4) / 4,
+        grid_longitude=search.cell_longitude if found else round(lon * 4) / 4,
+        distance_km=search.distance_km if found else 7.5, value=value, sea_search=search,
+    )
 
 
 def store_run(

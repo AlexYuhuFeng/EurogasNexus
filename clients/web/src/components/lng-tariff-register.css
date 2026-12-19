@@ -42,4 +42,60 @@
   color: var(--ds-text-2);
   font-size: var(--ds-text-sm);
 }
+
+/* Marine rules, entered by hand and reviewed, on the same register. */
+
+.lng-marine-terminal {
+  display: grid;
+  gap: var(--ds-space-1);
+  margin-top: var(--ds-space-2);
+  border-top: 1px solid var(--ds-border);
+  padding-top: var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+}
+
+.lng-marine-terminal h4 {
+  display: flex;
+  gap: var(--ds-space-2);
+  align-items: center;
+  margin: 0;
+}
+
+.lng-marine-rules-list {
+  display: grid;
+  gap: var(--ds-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lng-marine-rules-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  align-items: center;
+}
+
+.lng-marine-form {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin-top: var(--ds-space-2);
+  font-size: var(--ds-text-sm);
+}
+
+.lng-marine-field {
+  display: grid;
+  gap: var(--ds-space-1);
+}
+
+.lng-marine-position {
+  display: grid;
+  gap: var(--ds-space-2);
+  border: 1px solid var(--ds-border);
+  padding: var(--ds-space-2);
+}
+
+.lng-marine-problem {
+  color: var(--ds-text-2);
+}
 }

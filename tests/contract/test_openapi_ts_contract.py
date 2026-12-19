@@ -10,7 +10,7 @@ def test_web_api_client_routes_and_quant_dtos_match_live_openapi() -> None:
 
     report = check_drift()
     assert report.checked_calls >= 100, f"Expected >= 100 Web API calls, got {report.checked_calls}"
-    assert report.checked_dtos == 5  # each compared field-for-field, nested objects included
+    assert report.checked_dtos == 6  # each compared field-for-field, nested objects included
     assert report.missing_routes == (), (
         "Web API client calls routes not declared in FastAPI OpenAPI:\n"
         + "\n".join(report.missing_routes)

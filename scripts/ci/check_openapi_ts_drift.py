@@ -44,6 +44,12 @@ QUANT_DTO_CONTRACTS: tuple[tuple[str, str, str, str], ...] = (
     ("/api/portfolio/pnl-explain", "post", "request", "PnlExplainRequestDTO"),
     ("/api/portfolio/margin-stress", "post", "request", "MarginStressRequestDTO"),
     ("/api/fundamentals/itp-reconcile", "post", "request", "ItpReconcileRequestDTO"),
+    (
+        "/api/lng/terminal-marine-rules/{terminal_id}",
+        "put",
+        "request",
+        "LngMilpMarineRulesBodyDTO",
+    ),
 )
 
 

@@ -31,7 +31,7 @@ export const createLngApi = ({ get, post, put }: ApiTransport) => ({
     get<LngTerminalTariffRegisterDTO>("/lng/terminal-tariffs", undefined, options),
   reviewLngTerminalTariff: (tariffId: string) =>
     post<LngTerminalTariffDTO>(`/lng/terminal-tariffs/${encodeURIComponent(tariffId)}/review`, {}),
-  recordLngTariffOperatorTerms: (operator: string, body: { permitted: boolean; reference: string }) =>
+  recordLngTariffOperatorTerms: (operator: string, body: { permitted: boolean; reference: string; dated_on?: string | null }) =>
     put<LngTariffOperatorDTO>(`/lng/terminal-tariffs/operators/${encodeURIComponent(operator)}`, body),
   freightRoutes: (options?: ApiRequestOptions) =>
     get<FreightRouteDTO[]>("/lng/freight-routes", undefined, options),

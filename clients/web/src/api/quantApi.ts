@@ -108,6 +108,8 @@ export interface LngMilpForecastDayDTO {
   wave_max_m: number | null;
   /** `land_cell`: the wave model has no value at the point (land): judged on wind alone. */
   wave_state: "assessed" | "land_cell" | "not_stored" | null;
+  /** Why no wave value was read (no sea cell within the search radius). */
+  wave_missing_reason: string | null;
   /** The stated limits the day was held to; empty: the forecast is information only. */
   judged_against: string[];
   reason: string | null;
@@ -115,6 +117,7 @@ export interface LngMilpForecastDayDTO {
   steps_h: [number, number] | null;
   steps_used: number;
   grid_cell: { latitude: number | null; longitude: number | null; distance_km: number | null } | null;
+  approach: LngMilpApproachDTO | null;
 }
 
 /** One gas day of the horizon. */
@@ -147,6 +150,12 @@ export interface LngMilpMarineRulesDTO {
   document_issued_on: string | null;
   effective_from: string | null;
   note: string;
+  /** Where the berth or approach lies, from a public publication entered by hand (reviewed first). */
+  berth_latitude: number | null;
+  berth_longitude: number | null;
+  position_source_title: string | null;
+  position_source_url: string | null;
+  position_source_date: string | null;
   review_due_on: string;
   review_overdue: boolean;
   review_status: "CANDIDATE" | "REVIEWED";
@@ -156,6 +165,9 @@ export interface LngMilpMarineRulesDTO {
   reviewed_at_utc: string | null;
   entry: string;
   operator: string | null;
+  /** In the register listing: what the MILP reads for the terminal now, and whose position is read. */
+  in_force?: boolean;
+  position_in_use?: boolean;
 }
 
 /** The body of an entry, as `PUT /api/lng/terminal-marine-rules/{terminal_id}` takes it. */
@@ -173,11 +185,39 @@ export interface LngMilpMarineRulesBodyDTO {
   effective_from?: string | null;
   note?: string;
   review_due_on: string;
+  berth_latitude?: number | null;
+  berth_longitude?: number | null;
+  position_source_title?: string | null;
+  position_source_url?: string | null;
+  position_source_date?: string | null;
+}
+
+/** A terminal an entry can be made for (a picker; the id is never typed). */
+export interface LngMarineRulesTerminalDTO {
+  terminal_id: string;
+  name: string;
+  operator: string | null;
 }
 
 export interface LngMilpMarineRulesRegisterDTO {
   rules: LngMilpMarineRulesDTO[];
+  terminals: LngMarineRulesTerminalDTO[];
   note: string;
+}
+
+/** How a terminal's forecast cell was chosen: the position, the nearest ocean cell and why. */
+export interface LngMilpApproachDTO {
+  position: { latitude: number; longitude: number; source: string; origin: "marine_rules" | "entsog" | null };
+  /** `nearest`: the nearest cell has a value; `found`: a sea cell was searched out; else none. */
+  state: "nearest" | "found" | "none_within_radius";
+  cell: { latitude: number; longitude: number };
+  distance_km: number | null;
+  bearing_deg: number | null;
+  ring: number;
+  max_rings: number;
+  max_distance_km: number;
+  /** "nearest sea cell to <position source>" */
+  basis: string;
 }
 
 export interface LngMilpArrivalDaysDetailDTO {
@@ -189,7 +229,16 @@ export interface LngMilpArrivalDaysDetailDTO {
   notices_not_closing: LngMilpUmmRefDTO[];
   window_note: string | null;
   forecast_information_only: boolean;
-  position: { latitude: number; longitude: number; source: string; node_id: string } | null;
+  position: {
+    latitude: number;
+    longitude: number;
+    source: string;
+    origin: "marine_rules" | "entsog";
+    node_id?: string;
+    rule_id?: string;
+  } | null;
+  /** How the forecast cell was chosen (from the newest stored day with a forecast). */
+  approach: LngMilpApproachDTO | null;
   /** Present when a forecast is stored: the CC-BY-4.0 attribution travels with every value. */
   attribution?: string;
   modification_notice?: string;

@@ -13,6 +13,12 @@ check it against the publisher's page (rule 19).
 entered it); only reviewed entries are ``held``, a candidate is ``indicative``. Versions are
 never overwritten: the newest in force is read. Entering and reviewing are audited.
 
+**Berth position.** An entry may also name where the terminal's berth or approach lies (latitude,
+longitude) with its own source (a public operator or port publication: title, URL as a reference,
+date). The ECMWF forecast is read there when the entry is reviewed (``berth_position``); a
+candidate position is never used, and without one the ENTSOG map position stands. There are no
+surveyed approach points: the position is the best the public sources give, entered by hand.
+
 The values are the firm's record of a document; the code holds no terminal's values.
 """
 
@@ -86,6 +92,50 @@ def _text(name: str, value: Any, maximum: int, *, required: bool = True) -> str:
     return text
 
 
+def _position(body: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The optional berth position: both coordinates, with the publication it came from."""
+
+    lat, lon = body.get("berth_latitude"), body.get("berth_longitude")
+    title = str(body.get("position_source_title") or "").strip()
+    url = str(body.get("position_source_url") or "").strip()
+    stated = body.get("position_source_date")
+    if lat is None and lon is None:
+        if title or url or stated not in (None, ""):
+            raise TariffRegisterError(
+                "marine_value_invalid", "a position source needs the position it describes.", 422
+            )
+        return {
+            "berth_latitude": None, "berth_longitude": None, "position_source_title": None,
+            "position_source_url": None, "position_source_date": None,
+        }
+    for name, value, limit in (("berth_latitude", lat, 90.0), ("berth_longitude", lon, 180.0)):
+        if value is None:
+            raise TariffRegisterError(
+                "marine_value_invalid", "a berth position needs both latitude and longitude.", 422
+            )
+        numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if not numeric or not -limit <= value <= limit:
+            raise TariffRegisterError(
+                "marine_value_invalid", f"{name} must be a number within +/-{limit:g} degrees.", 422
+            )
+    source_date = _date("position_source_date", stated, required=True)
+    if source_date is not None and source_date > now.date():
+        raise TariffRegisterError(
+            "marine_value_invalid", "position_source_date cannot lie in the future.", 422
+        )
+    if not url.startswith(("https://", "http://")):
+        raise TariffRegisterError(
+            "marine_value_invalid", "position_source_url must be a URL.", 422
+        )
+    return {
+        "berth_latitude": float(lat),
+        "berth_longitude": float(lon),
+        "position_source_title": _text("position_source_title", title, 256),
+        "position_source_url": _text("position_source_url", url, 500),
+        "position_source_date": source_date,
+    }
+
+
 def record_rules(
     session, terminal_id: str, body: dict[str, Any], *, actor: str, now_utc: datetime | None = None
 ) -> dict[str, Any]:
@@ -115,6 +165,7 @@ def record_rules(
             f"review_due_on must be after today and within {MAX_REVIEW_INTERVAL_DAYS} days.",
             422,
         )
+    position = _position(body, now)
     row = LngTerminalMarineRulesRecord(
         rule_id=uuid.uuid4().hex,
         terminal_id=terminal,
@@ -129,6 +180,7 @@ def record_rules(
         recorded_by=actor[:128],
         recorded_at_utc=now,
         **values,
+        **position,
     )
     session.add(row)
     session.flush()
@@ -138,7 +190,8 @@ def record_rules(
         action="lng_marine_rules.record",
         resource=f"lng_terminal_marine_rules:{row.rule_id}",
         outcome="recorded",
-        detail=f"terminal={terminal}; window={window}; document={row.document_title[:120]}",
+        detail=f"terminal={terminal}; window={window}; document={row.document_title[:120]}"
+        + ("; berth position given" if row.berth_latitude is not None else ""),
         now=now,
     )
     return rules_payload(row, today=now.date())
@@ -199,6 +252,11 @@ def rules_payload(row, *, today: date | None = None) -> dict[str, Any]:
         "document_issued_on": _iso_date(row.document_issued_on),
         "effective_from": _iso_date(row.effective_from),
         "note": row.note,
+        "berth_latitude": row.berth_latitude,
+        "berth_longitude": row.berth_longitude,
+        "position_source_title": row.position_source_title,
+        "position_source_url": row.position_source_url,
+        "position_source_date": _iso_date(row.position_source_date),
         "review_due_on": row.review_due_on.isoformat(),
         "review_overdue": row.review_due_on < today,
         "review_status": row.review_status,
@@ -223,8 +281,37 @@ def register_view(session, *, now_utc: datetime | None = None) -> dict[str, Any]
         )
         .all()
     )
+    from eurogas_nexus.application.lng_cargo_economics import terminal_choices
+
+    terminals: dict[str, dict[str, Any]] = {}
+    for choice in terminal_choices(session):
+        terminals.setdefault(
+            terminal_key(choice["terminal_id"]),
+            {"terminal_id": terminal_key(choice["terminal_id"]), "name": choice["name"],
+             "operator": operator_for_terminal(choice["terminal_id"])},
+        )
+    moment = now_utc or datetime.now(UTC)
+    in_force = {
+        terminal: getattr(rules_in_force(session, terminal, as_of=moment), "rule_id", None)
+        for terminal in {row.terminal_id for row in rows}
+    }
+    position_of = {
+        terminal: (berth_position(session, terminal, as_of=moment) or {}).get("rule_id")
+        for terminal in in_force
+    }
     return {
-        "rules": [rules_payload(row, today=today) for row in rows],
+        "rules": [
+            {
+                **rules_payload(row, today=today),
+                #: What the MILP reads for the terminal now (reviewed first, else the newest
+                #: candidate, read as indicative), and whether this entry's position is read.
+                "in_force": in_force[row.terminal_id] == row.rule_id,
+                "position_in_use": position_of[row.terminal_id] == row.rule_id,
+            }
+            for row in rows
+        ],
+        #: The terminals an entry can be made for (a picker, never a typed id).
+        "terminals": sorted(terminals.values(), key=lambda t: t["name"]),
         "note": "Entered by hand from the terminal's published document and reviewed by a second "
         "person; the product never fetches these documents. Check each against the publisher's "
         "page by its review-due date.",
@@ -257,6 +344,43 @@ def rules_in_force(session, terminal_id: str, *, as_of: datetime) -> Any | None:
         )
         reviewed = [r for r in rows if r.review_status == REVIEWED]
         return (reviewed or rows)[0]
+    return None
+
+
+def berth_position(session, terminal_id: str, *, as_of: datetime) -> dict[str, Any] | None:
+    """Where a **reviewed** entry in force puts the terminal's berth, with its source; ``None``
+    when no reviewed entry names one (a candidate position is never used: four eyes).
+
+    The newest reviewed entry that names a position and is in force at ``as_of`` decides.
+    """
+
+    from eurogas_nexus.db.models import LngTerminalMarineRulesRecord as Rules
+
+    moment = as_of if as_of.tzinfo else as_of.replace(tzinfo=UTC)
+    for key in dict.fromkeys((terminal_id, terminal_key(terminal_id))):
+        rows = [
+            row
+            for row in session.query(Rules)
+            .filter(Rules.terminal_id == key, Rules.review_status == REVIEWED)
+            .all()
+            if row.berth_latitude is not None
+            and row.berth_longitude is not None
+            and _aware(row.recorded_at_utc) <= moment
+            and (row.effective_from is None or row.effective_from <= moment.date())
+        ]
+        if rows:
+            row = max(
+                rows, key=lambda r: (r.effective_from or date.min, _aware(r.recorded_at_utc))
+            )
+            return {
+                "latitude": float(row.berth_latitude),
+                "longitude": float(row.berth_longitude),
+                "source": f"{row.position_source_title} ({row.position_source_url}), "
+                f"{row.position_source_date.isoformat() if row.position_source_date else 'undated'}"
+                ", reviewed marine rules, entered by hand",
+                "origin": "marine_rules",
+                "rule_id": row.rule_id,
+            }
     return None
 
 

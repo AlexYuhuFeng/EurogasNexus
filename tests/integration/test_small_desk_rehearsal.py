@@ -46,7 +46,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "{revision}"
-down_revision = "0001_v1_0_baseline"
+down_revision = "0003_marine_rules_berth_position"
 branch_labels = None
 depends_on = None
 reversibility = "{kind}"

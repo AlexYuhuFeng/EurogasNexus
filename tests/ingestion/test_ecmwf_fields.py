@@ -295,7 +295,10 @@ class FakeCodes:
     def codes_grib_find_nearest(
         self, handle: object, lat: float, lon: float, *, npoints: int = 1
     ) -> list[dict[str, object]]:
-        return [{"lat": lat, "lon": lon, "distance": 5.0, "value": self.values.pop(0)}]
+        # One value per listed location; lookups past them (the sea-cell search around a missing
+        # wave cell) find only missing cells.
+        value = self.values.pop(0) if self.values else None
+        return [{"lat": lat, "lon": lon, "distance": 5.0, "value": value}]
 
     def codes_release(self, handle: object) -> None:
         return None
@@ -402,3 +405,53 @@ def test_decoder_proves_param_and_units_of_the_requested_field() -> None:
 def test_temperature_decode_refuses_non_2t_fields() -> None:
     with pytest.raises(EcmwfGribValidationError):
         EcmwfGribDecoder(binding=FakeCodes("swh", [1.0, 1.0])).decode(make_field("swh"))
+
+
+class GridCodes(FakeCodes):
+    """A synthetic 0.25 degree grid: the nearest cell by snapping; cells east of 13.0 E are land."""
+
+    def __init__(self, parameter: str, *, land=lambda lat, lon: lon > 13.0, **metadata: object):
+        super().__init__(parameter, [], **metadata)
+        self.land = land
+        self.find_calls: list[dict[str, float]] = []
+
+    def codes_grib_find_nearest(
+        self, handle: object, lat: float, lon: float, *, npoints: int = 1
+    ) -> list[dict[str, object]]:
+        self.find_calls.append({"latitude": lat, "longitude": lon})
+        cell_lat, cell_lon = round(lat * 4) / 4, round(lon * 4) / 4
+        value = None if self.land(cell_lat, cell_lon) else 2.0 + cell_lat / 100
+        return [{"lat": cell_lat, "lon": cell_lon, "distance": 1.0, "value": value}]
+
+
+def test_a_land_wave_cell_takes_the_nearest_sea_cell_and_says_how() -> None:
+    binding = GridCodes("swh")
+    decoded = EcmwfGribDecoder(binding=binding).decode_scalar(make_field("swh"))
+    sea, berlin = decoded.points
+    assert sea.sea_search.state == "nearest" and sea.value == pytest.approx(2.56)
+    assert berlin.sea_search.state == "found" and berlin.sea_search.ring == 2
+    assert (berlin.grid_latitude, berlin.grid_longitude) == (52.5, 13.0)
+    assert berlin.value == pytest.approx(2.525)  # the sea cell's own value, never the land cell's
+    assert berlin.distance_km == pytest.approx(berlin.sea_search.distance_km)
+    assert berlin.distance_km == pytest.approx(27.5, abs=1.0)
+    assert 250 < berlin.sea_search.bearing_deg < 290  # the sea lies to the west
+
+
+def test_no_sea_within_the_radius_leaves_the_value_missing_with_the_search_recorded() -> None:
+    binding = GridCodes("swh", land=lambda lat, lon: lat < 54.0)  # Berlin's whole neighbourhood
+    decoded = EcmwfGribDecoder(binding=binding).decode_scalar(make_field("swh"))
+    sea, berlin = decoded.points
+    assert sea.value is not None
+    assert berlin.value is None and berlin.sea_search.state == "none_within_radius"
+    assert "within 3 cells" in berlin.sea_search.reason()
+
+
+def test_wind_is_never_searched_and_wave_with_a_value_costs_one_lookup_per_point() -> None:
+    wind = GridCodes("10u", land=lambda lat, lon: True)  # a wind cell is never "land"... but if
+    # the provider ever returned nothing the decoder must not wander to another cell
+    decoded = EcmwfGribDecoder(binding=wind).decode_scalar(make_field("10u"))
+    assert all(p.sea_search is None for p in decoded.points)
+    assert len(wind.find_calls) == 2
+    calm = GridCodes("swh", land=lambda lat, lon: False)
+    EcmwfGribDecoder(binding=calm).decode_scalar(make_field("swh"))
+    assert len(calm.find_calls) == 2

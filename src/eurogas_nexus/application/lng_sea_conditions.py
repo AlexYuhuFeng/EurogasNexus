@@ -8,10 +8,16 @@ A forecast closes a day only against a limit **the terminal itself states** (its
 rules, ``lng_terminal_marine_rules``): without a stated limit the numbers are information and
 close nothing; there is no default limit. What is read, and how far it can be trusted:
 
-* **Position.** The terminal's ENTSOG LNG entry point in the reference network (the position
-  ENTSOG's map gives it: a display approximation, never surveyed). The forecast cell is the
-  nearest cell of the 0.25 degree grid (about 28 km), recorded per value. If the wave model has
-  no value there (land) the day says so (``land_cell``); no sea point is chosen silently.
+* **Position.** The terminal's berth position from its reviewed marine rules (entered by hand
+  from a public operator or port publication) when one is held, else the position ENTSOG's map
+  gives its LNG entry point in the reference network (a display approximation, never surveyed);
+  which one was used is recorded. No surveyed offshore approach point exists: the cell read is
+  the nearest valid ocean cell of the 0.25 degree grid (about 28 km). If the nearest cell has no
+  wave value (land) capture searches the rings of cells around it, up to 3 cells and 90 km
+  (``ingestion.ecmwf_sea_cell``), and takes the nearest cell with a value; the wind is read at
+  the same cell. Each day names the cell, its distance and bearing and the basis "nearest sea
+  cell to <position source>". Beyond the radius the wave is missing (``land_cell``) with the
+  reason; a cell is never chosen silently.
 * **Forecast.** Per gas day, the newest stored run with a wind value in that day. A day is over
   a limit when *any* step in it exceeds it. A day no stored run reaches is ``not_forecast``: it
   stays open and is labelled so, never "calm".
@@ -52,7 +58,25 @@ def terminal_key(terminal_id: str) -> str:
     return terminal_id.split(":")[0]
 
 
-def terminal_position(session: Any, terminal_id: str) -> dict[str, Any] | None:
+def terminal_position(
+    session: Any, terminal_id: str, *, as_of: datetime | None = None
+) -> dict[str, Any] | None:
+    """Where the forecast is read for a terminal: a **reviewed** marine-rules berth position
+    (entered by hand from a public publication, with its source) before the ENTSOG map position.
+
+    ``origin`` says which was used (``marine_rules`` or ``entsog``). ``None`` when neither
+    exists: nothing is guessed from the name.
+    """
+
+    from eurogas_nexus.application.lng_terminal_marine_rules import berth_position
+
+    moment = as_of or datetime.now(UTC)
+    return berth_position(session, terminal_id, as_of=moment) or entsog_position(
+        session, terminal_id
+    )
+
+
+def entsog_position(session: Any, terminal_id: str) -> dict[str, Any] | None:
     """Where the terminal is, from its ENTSOG LNG entry point in the reference network.
 
     ``None`` when no entry point is recorded for the terminal or none has a position: nothing
@@ -74,12 +98,13 @@ def terminal_position(session: Any, terminal_id: str) -> dict[str, Any] | None:
             "latitude": float(node.lat),
             "longitude": float(node.lon),
             "source": f"ENTSOG reference network, {node.name} ({node.id}), {quality}",
+            "origin": "entsog",
             "node_id": str(node.id),
         }
     return None
 
 
-def capture_points(session: Any) -> list[dict[str, Any]]:
+def capture_points(session: Any, *, as_of: datetime | None = None) -> list[dict[str, Any]]:
     """Every choosable terminal that has a position, once per approach point: what the capture
     requests."""
 
@@ -90,7 +115,7 @@ def capture_points(session: Any) -> list[dict[str, Any]]:
         key = terminal_key(choice["terminal_id"])
         if key in seen:
             continue
-        position = terminal_position(session, key)
+        position = terminal_position(session, key, as_of=as_of)
         if position is not None:
             seen[key] = {"terminal_key": key, "name": choice["name"], **position}
     return list(seen.values())
@@ -115,6 +140,9 @@ def _stored_steps(session: Any, key: str, as_of: datetime) -> dict[datetime, dic
             Row.forecast_issued_at <= as_of,
             Row.forecast_issued_at >= as_of - timedelta(days=RUN_LOOKBACK_DAYS),
         )
+        # Where two rows share a run, step and field (the cell moved between captures), the
+        # one stored last is read.
+        .order_by(Row.ingested_at_utc, Row.forecast_observation_id)
     )
     runs: dict[datetime, dict[datetime, dict]] = defaultdict(lambda: defaultdict(dict))
     for row in rows:
@@ -177,6 +205,11 @@ def _day(
             for entry in steps.values()
         )
         wave = max(waves) if waves else None
+        marks = [
+            ((entry["10u"][2].provenance or {}).get("wave_cells") or {}).get("swh")
+            for entry in steps.values()
+        ]
+        wave_missing_reason = next((m.get("reason") for m in marks if m), None)
         reasons: list[str] = []
         judged: list[str] = []
         wind_limit, wave_limit = limits.get("wind_kn"), limits.get("wave_hs_m")
@@ -195,7 +228,9 @@ def _day(
         else:
             wave_state = "not_stored"
         any_step = next(iter(steps.values()))
-        cell = any_step["10u"][2].provenance.get("grid_cell", {})
+        provenance = any_step["10u"][2].provenance or {}
+        cell = provenance.get("grid_cell", {})
+        approach = provenance.get("approach")
         run_hours = sorted(
             round((valid - issued).total_seconds() / 3600) for valid in steps
         )
@@ -206,6 +241,7 @@ def _day(
             "wind_max_kn": round(wind, 1),
             "wave_max_m": None if wave is None else round(wave, 2),
             "wave_state": wave_state,
+            "wave_missing_reason": wave_missing_reason if wave is None else None,
             "reason": "; ".join(reasons) if reasons else None,
             #: Which stated limits the day was held to; none: the forecast is information only.
             "judged_against": judged,
@@ -217,6 +253,9 @@ def _day(
                 "longitude": cell.get("longitude"),
                 "distance_km": cell.get("distance_km"),
             },
+            #: How the cell was chosen (position and its source, cell, distance, bearing,
+            #: basis); ``None`` for a run stored before the sea-cell search existed.
+            "approach": approach,
         }
     return {
         **base,
@@ -225,12 +264,14 @@ def _day(
         "wind_max_kn": None,
         "wave_max_m": None,
         "wave_state": None,
+        "wave_missing_reason": None,
         "reason": "No stored forecast reaches this day: open, not assessed.",
         "judged_against": [],
         "run_issued_at_utc": None,
         "steps_h": None,
         "steps_used": 0,
         "grid_cell": None,
+        "approach": None,
     }
 
 
@@ -265,6 +306,7 @@ __all__ = [
     "KNOTS_PER_MS",
     "MODIFICATION_NOTICE",
     "capture_points",
+    "entsog_position",
     "forecast_days",
     "terminal_key",
     "terminal_position",

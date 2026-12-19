@@ -41,6 +41,13 @@ class MarineRulesBody(BaseModel):
     effective_from: date | None = None
     note: str = Field(default="", max_length=400)
     review_due_on: date
+    #: Where the berth or approach lies, from a public operator or port publication (both or
+    #: neither); the publication is named. Used for the forecast once an entry is reviewed.
+    berth_latitude: float | None = Field(default=None, ge=-90, le=90)
+    berth_longitude: float | None = Field(default=None, ge=-180, le=180)
+    position_source_title: str | None = Field(default=None, max_length=256)
+    position_source_url: str | None = Field(default=None, max_length=500)
+    position_source_date: date | None = None
 
 
 @router.get("/api/lng/terminal-marine-rules")
