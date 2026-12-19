@@ -85,3 +85,5 @@ class LngTerminalOperatorTermsRecord(Base):
     reference: Mapped[str | None] = mapped_column(String(256), nullable=True)
     recorded_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     recorded_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The date on the permission the firm holds (migration 0003); ``reference`` names it.
+    permission_dated_on: Mapped[date | None] = mapped_column(Date, nullable=True)

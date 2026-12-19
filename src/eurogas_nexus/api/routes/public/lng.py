@@ -288,8 +288,9 @@ def review_terminal_tariff(tariff_id: str, request: Request) -> dict:
 def record_terminal_operator_terms(operator: str, body: dict, request: Request) -> dict:
     """Record (or withdraw) the firm's permission to reuse an operator's documents (ADMIN).
 
-    Body ``{"permitted": bool, "reference": str}``: the reference names what the firm holds
-    (a letter, a contract clause). The product never records a permission by itself.
+    Body ``{"permitted": bool, "reference": str, "dated_on": "YYYY-MM-DD"?}``: the reference
+    names what the firm holds (a letter, a contract clause) and ``dated_on`` is the date on it.
+    Each deployment records its own; the product never records a permission by itself.
     """
 
     from eurogas_nexus.application import lng_terminal_tariff_register as register
@@ -303,7 +304,8 @@ def record_terminal_operator_terms(operator: str, body: dict, request: Request) 
     with _register_session() as session:
         try:
             payload = register.record_operator_permission(
-                session, operator, permitted=permitted, reference=reference, actor=actor
+                session, operator, permitted=permitted, reference=reference, actor=actor,
+                dated_on=body.get("dated_on"),
             )
         except register.TariffRegisterError as exc:
             session.rollback()

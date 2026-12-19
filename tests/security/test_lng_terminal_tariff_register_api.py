@@ -245,6 +245,42 @@ def test_only_an_administrator_records_an_operators_permission(store):
     )
 
 
+def test_each_deployment_records_its_own_permission_with_the_date_on_it(store):
+    """Nothing is granted by the code: a deployment records who holds what, dated, by an admin;
+    the operator that was not recorded (invented: the third) stays as it was."""
+
+    engine, bearers = store
+    client = TestClient(create_app(Settings(api_profile="release")))
+    url = "/api/lng/terminal-tariffs/operators/fluxys_lng"
+    held = client.get("/api/lng/terminal-tariffs", headers=_h(bearers["t-analyst"])).json()["data"]
+    assert {o["operator"]: o["permission_state"] for o in held["operators"]} == {
+        "fluxys_lng": "needs_firm_terms", "elengy": "needs_firm_terms", "det": "needs_firm_terms",
+    }
+    body = {"permitted": True, "reference": "Invented letter ref. X-1", "dated_on": "2026-12-01"}
+    for bad in ("01/12/2026", "2999-01-01", 5):
+        refused = client.put(url, json={**body, "dated_on": bad}, headers=_h(bearers["t-admin"]))
+        assert refused.status_code == 422, bad
+    ok = client.put(url, json=body, headers=_h(bearers["t-admin"]))
+    assert ok.status_code == 200, ok.text
+    data = ok.json()["data"]
+    assert data["permission_state"] == "permitted" and data["permission_dated_on"] == "2026-12-01"
+    assert data["reference"] == "Invented letter ref. X-1" and data["recorded_by"]
+    listing = client.get("/api/lng/terminal-tariffs", headers=_h(bearers["t-analyst"]))
+    listed = listing.json()["data"]
+    states = {o["operator"]: o for o in listed["operators"]}
+    assert states["fluxys_lng"]["permission_dated_on"] == "2026-12-01"
+    assert states["elengy"]["permission_state"] == states["det"]["permission_state"] == (
+        "needs_firm_terms"
+    )
+    with Session(engine) as db:
+        audit = db.query(AuditEventRecord).filter_by(action="lng_tariff.operator_terms").one()
+        assert "dated_on=2026-12-01" in audit.detail and "X-1" in audit.detail
+    withdrawn = client.put(
+        url, json={"permitted": False, "reference": "withdrawn"}, headers=_h(bearers["t-admin"])
+    )
+    assert withdrawn.json()["data"]["permission_dated_on"] is None
+
+
 def test_the_refresh_reads_nothing_for_an_operator_without_permission(monkeypatch):
     spec = importlib.util.spec_from_file_location(
         "tests.refresh_lng_terminal_tariffs", ROOT / "scripts/ops/refresh_lng_terminal_tariffs.py"

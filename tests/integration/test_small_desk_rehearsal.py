@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from eurogas_nexus.release.constants import DB_SCHEMA_REVISION
+
 ROOT = Path(__file__).resolve().parents[2]
 BASE_IMAGE = os.environ.get("NEXUS_REHEARSAL_IMAGE", "")
 WEB_DIST = Path(os.environ.get("NEXUS_REHEARSAL_WEB_DIST", ROOT / "clients/web/dist"))
@@ -46,7 +48,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "{revision}"
-down_revision = "0001_v1_0_baseline"
+down_revision = "{parent}"
 branch_labels = None
 depends_on = None
 reversibility = "{kind}"
@@ -80,7 +82,9 @@ def build_variant(tag: str, revision: str, kind: str, *, ready: bool = True) -> 
         else 'op.drop_table("sd_rehearsal_marker")'
     )
     (context / "migration.py").write_text(
-        MIGRATION.format(kind=kind, revision=revision, note=note, downgrade=down)
+        MIGRATION.format(
+            kind=kind, revision=revision, note=note, downgrade=down, parent=DB_SCHEMA_REVISION
+        )
     )
     bump = (
         f"RUN sed -i 's/^DB_SCHEMA_REVISION = .*/DB_SCHEMA_REVISION = \"{revision}\"/' {SITE}\n"

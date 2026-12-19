@@ -15,7 +15,10 @@ Two rules the 2 m path does not need:
   yet". Capture stores 10u first for that reason.
 * The grid cell the value came from (its latitude, longitude and distance from the requested
   point) is recorded on every row: the wave grid is the coarser one, and a point is only as good
-  as its cell.
+  as its cell. Where the nearest wave cell is land, capture chooses the nearest ocean cell within
+  a bounded radius (``ingestion.ecmwf_sea_cell``) and the same cell is read for the wind; every
+  row then carries ``approach``: the position and where it came from, the chosen cell, its
+  distance and bearing from the position, and the basis "nearest sea cell to <position source>".
 
 Licence: ECMWF Open Data is CC-BY-4.0 (``docs/legal/DATA_SOURCE_TERMS.md``); every row carries the
 attribution (``ECMWF_ATTRIBUTION``) in its provenance, and a value derived from it states so.
@@ -132,7 +135,13 @@ def ensure_sea_approach_identities(
     """
 
     entity_id = entity_id_for(terminal_key)
-    if session.get(CanonicalEntityRecord, entity_id) is None:
+    existing = session.get(CanonicalEntityRecord, entity_id)
+    position = {"latitude": latitude, "longitude": longitude, "source": position_source}
+    if existing is not None and (existing.metadata_json or {}).get("position") != position:
+        # The position moved (a reviewed berth position now takes precedence over the map
+        # position): only the position key changes, the firm's own metadata stays.
+        existing.metadata_json = {**(existing.metadata_json or {}), "position": position}
+    if existing is None:
         session.add(
             CanonicalEntityRecord(
                 canonical_entity_id=entity_id,
@@ -140,13 +149,7 @@ def ensure_sea_approach_identities(
                 canonical_code=terminal_key,
                 display_name=f"{display_name} (approach)"[:128],
                 description="Forecast point near the LNG terminal's berth approach.",
-                metadata_json={
-                    "position": {
-                        "latitude": latitude,
-                        "longitude": longitude,
-                        "source": position_source,
-                    }
-                },
+                metadata_json={"position": position},
             )
         )
         session.flush()
@@ -210,12 +213,17 @@ def append_ecmwf_scalar_forecast(
     transport: EcmwfField,
     decoded: EcmwfDecodedScalarField,
     ingested_at_utc: datetime,
+    approach: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> EcmwfScalarInsertSummary:
     """Append one decoded scalar field as one existing-series observation per bound point.
 
     As in the 2 m path every decoded point needs exactly one explicit binding, resolved through
     exactly one active ECMWF Open Data point mapping valid at the forecast instant, and nothing
     is inferred. The caller owns the outer transaction; a savepoint makes the batch atomic.
+
+    ``approach`` maps a point id to the record of how its cell was chosen (position, chosen cell,
+    distance, bearing, basis); it is stored on every row and, where the point's value is missing,
+    on the marker.
     """
 
     spec = _validate(transport, decoded)
@@ -267,6 +275,7 @@ def append_ecmwf_scalar_forecast(
                 valid_at=valid_at,
                 receipt=receipt,
                 ingested=ingested,
+                approach=(approach or {}).get(point.point_id),
             )
         )
 
@@ -293,7 +302,10 @@ def append_ecmwf_scalar_forecast(
                 session.add_all(pending)
                 session.flush()
             for point, series in missing_cells:
-                _record_missing_cell(session, decoded, transport, point, series, valid_at)
+                _record_missing_cell(
+                    session, decoded, transport, point, series, valid_at,
+                    (approach or {}).get(point.point_id),
+                )
     except IntegrityError as exc:
         raise EcmwfForecastConflict("database refused a conflicting scalar observation") from exc
     return EcmwfScalarInsertSummary(
@@ -313,8 +325,10 @@ def _record_missing_cell(
     point: Any,
     series: SeriesDefinitionRecord,
     valid_at: datetime,
+    approach: Mapping[str, Any] | None = None,
 ) -> None:
-    """Say on the terminal's 10u row for this run and step that its wave cell is land."""
+    """Say on the terminal's 10u row for this run and step that no wave cell can be read: the
+    nearest cell is land and no ocean cell lies within the search radius."""
 
     if decoded.parameter not in WAVE_FIELDS:
         raise EcmwfForecastValidationError(
@@ -332,12 +346,19 @@ def _record_missing_cell(
         return  # no wind row to carry it: the reader then says "not stored", never "land"
     provenance = dict(anchor.provenance or {})
     cells = dict(provenance.get("wave_cells") or {})
+    search = getattr(point, "sea_search", None)
     cells[decoded.parameter] = {
         "state": "land",
-        "reason": "the provider marks the nearest grid cell missing (land cell)",
+        "reason": (
+            "the provider marks the nearest grid cell missing (land cell); " + search.reason()
+            if search is not None
+            else "the provider marks the nearest grid cell missing (land cell)"
+        ),
         "latitude": point.grid_latitude,
         "longitude": point.grid_longitude,
         "distance_km": point.distance_km,
+        "search": None if search is None else search.to_json(),
+        "approach": None if approach is None else dict(approach),
     }
     provenance["wave_cells"] = cells
     anchor.provenance = provenance
@@ -420,6 +441,7 @@ def _row(
     valid_at: datetime,
     receipt: datetime,
     ingested: datetime,
+    approach: Mapping[str, Any] | None = None,
 ) -> ForecastObservationRecord:
     run = transport.run
     request = run.request
@@ -459,11 +481,15 @@ def _row(
             "grib_units": decoded.units,
             "stream": spec.stream,
             "point_id": point.point_id,
-            "requested": [point.requested_latitude, point.requested_longitude],
+            "requested": (
+                [point.requested_latitude, point.requested_longitude]
+                if approach is None
+                else [approach["position"]["latitude"], approach["position"]["longitude"]]
+            ),
             "grid_cell": {
                 "latitude": point.grid_latitude,
                 "longitude": point.grid_longitude,
-                "distance_km": point.distance_km,
+                "distance_km": point.distance_km if approach is None else approach["distance_km"],
                 "grid_type": decoded.metadata.grid_type,
                 "ni": decoded.metadata.grid_ni,
                 "nj": decoded.metadata.grid_nj,
@@ -488,6 +514,7 @@ def _row(
             "attribution": ECMWF_ATTRIBUTION,
             "licence": "CC-BY-4.0",
             "identity_mapping_id": mapping.mapping_id,
+            **({} if approach is None else {"approach": dict(approach)}),
         },
     )
 

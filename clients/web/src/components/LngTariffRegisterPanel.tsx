@@ -9,6 +9,8 @@
  * - Published figures: each figure read from an operator document is a candidate until a second
  *   person marks it reviewed (four eyes, enforced by the server). Candidates price a cargo only
  *   as indicative.
+ * - Marine rules: what a terminal's access code states about berthing, entered by hand and
+ *   reviewed the same way (`LngMarineRulesSection`).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -20,7 +22,8 @@ import {
   type LngTerminalTariffDTO,
   type LngTerminalTariffRegisterDTO,
 } from "@/api/client";
-import { Button, DataGrid, PanelHeader, StatusBadge, type DataGridColumn } from "@/components/ui";
+import { Button, DataGrid, PanelHeader, PeriodPicker, StatusBadge, type DataGridColumn } from "@/components/ui";
+import { LngMarineRulesSection } from "@/components/LngMarineRulesSection";
 import { useApiStore } from "@/stores/api";
 import "./lng-tariff-register.css";
 
@@ -60,6 +63,7 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<{ operator: string; permitted: boolean } | null>(null);
   const [reference, setReference] = useState("");
+  const [datedOn, setDatedOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -104,6 +108,7 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
       await api.recordLngTariffOperatorTerms(editing.operator, {
         permitted: editing.permitted,
         reference: reference.trim(),
+        dated_on: editing.permitted && datedOn ? datedOn : null,
       });
       setEditing(null);
       await load();
@@ -212,7 +217,7 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
               {operator.permission_state === "permitted"
                 ? t("lng_tariff.permitted_by", {
                     reference: operator.reference ?? "",
-                    when: (operator.recorded_at_utc ?? "").slice(0, 10),
+                    when: operator.permission_dated_on ?? (operator.recorded_at_utc ?? "").slice(0, 10),
                   })
                 : operator.finding}
             </span>
@@ -227,6 +232,7 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
                 onClick={() => {
                   setEditing({ operator: operator.operator, permitted: operator.permission_state !== "permitted" });
                   setReference("");
+                  setDatedOn("");
                   setMessage(null);
                 }}
               >
@@ -256,6 +262,18 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
             required={editing.permitted}
             onChange={(event) => setReference(event.target.value)}
           />
+          {editing.permitted && (
+            <>
+              <label htmlFor="lng-tariff-dated-on">{t("lng_tariff.dated_on")}</label>
+              <PeriodPicker
+                id="lng-tariff-dated-on"
+                label={t("lng_tariff.dated_on")}
+                value={datedOn}
+                clearable
+                onChange={setDatedOn}
+              />
+            </>
+          )}
           <div className="lng-tariff-actions">
             <Button type="submit" disabled={busy || (editing.permitted && !reference.trim())}>
               {t("lng_tariff.save")}
@@ -284,6 +302,7 @@ export function LngTariffRegisterPanel({ t }: { t: Translate }) {
           {message}
         </p>
       )}
+      <LngMarineRulesSection t={t} />
     </section>
   );
 }

@@ -8,7 +8,6 @@ the baseline's DDL equals ``create_all``'s, table by table and index by index.
 
 from __future__ import annotations
 
-import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +24,20 @@ from eurogas_nexus.db.migration_rules import BASELINE_REVISION
 VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 
 
+def _parts(body: str) -> list[str]:
+    """The comma-separated lines of a table's DDL, split outside parentheses: SQLite's
+    ``ALTER TABLE ADD COLUMN`` (revisions after the baseline) appends on the same line."""
+
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(body):
+        depth += (char == "(") - (char == ")")
+        if char == "," and depth == 0:
+            parts.append(body[start:index].strip())
+            start = index + 1
+    parts.append(body[start:].strip())
+    return sorted(parts)
+
+
 def _objects(path: Path) -> dict[tuple[str, str], object]:
     """Every table (its column and constraint lines, in any order) and index of a database."""
 
@@ -36,7 +49,7 @@ def _objects(path: Path) -> dict[tuple[str, str], object]:
     for kind, name, sql in rows:
         if kind == "table":
             body = sql[sql.index("(") + 1 : sql.rindex(")")]
-            objects[(kind, name)] = sorted(part.strip() for part in re.split(r",\s*\n", body))
+            objects[(kind, name)] = _parts(body)
         else:
             objects[(kind, name)] = " ".join((sql or "").split())
     return objects

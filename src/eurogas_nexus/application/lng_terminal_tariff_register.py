@@ -137,6 +137,9 @@ def operator_state(session, operator: str) -> dict[str, Any]:
         "checked_on": terms.checked_on,
         "permission_state": row.permission_state if row else NEEDS_FIRM_TERMS,
         "reference": row.reference if row else None,
+        "permission_dated_on": (
+            row.permission_dated_on.isoformat() if row and row.permission_dated_on else None
+        ),
         "recorded_by": row.recorded_by if row else None,
         "recorded_at_utc": row.recorded_at_utc.isoformat() if row and row.recorded_at_utc else None,
     }
@@ -153,9 +156,15 @@ def record_operator_permission(
     permitted: bool,
     reference: str,
     actor: str,
+    dated_on: date | str | None = None,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """Record (or withdraw) the firm's permission to reuse an operator's documents."""
+    """Record (or withdraw) the firm's permission to reuse an operator's documents.
+
+    ``reference`` names the permission (letter, contract clause, e-mail) and ``dated_on`` is the
+    date on it. Each deployment records its own: the product never assumes a permission, and a
+    permission one firm holds is not another's.
+    """
 
     from eurogas_nexus.db.models import LngTerminalOperatorTermsRecord
 
@@ -168,12 +177,26 @@ def record_operator_permission(
             422,
         )
     now = _now(now_utc)
+    if dated_on in ("", None):
+        dated_on = None
+    elif not isinstance(dated_on, date):
+        try:
+            dated_on = date.fromisoformat(str(dated_on))
+        except ValueError as exc:
+            raise TariffRegisterError(
+                "permission_date_invalid", "dated_on must be a date (YYYY-MM-DD).", 422
+            ) from exc
+    if dated_on is not None and dated_on > now.date():
+        raise TariffRegisterError(
+            "permission_date_invalid", "The permission cannot be dated in the future.", 422
+        )
     row = session.get(LngTerminalOperatorTermsRecord, operator)
     if row is None:
         row = LngTerminalOperatorTermsRecord(operator=operator, permission_state=NEEDS_FIRM_TERMS)
         session.add(row)
     row.permission_state = PERMITTED if permitted else NEEDS_FIRM_TERMS
     row.reference = reference.strip()[:256] or None
+    row.permission_dated_on = dated_on if permitted else None
     row.recorded_by = actor[:128]
     row.recorded_at_utc = now
     session.flush()
@@ -183,7 +206,7 @@ def record_operator_permission(
         action="lng_tariff.operator_terms",
         resource=f"lng_terminal_operator:{operator}",
         outcome=row.permission_state,
-        detail=f"reference={row.reference}",
+        detail=f"reference={row.reference}; dated_on={dated_on.isoformat() if dated_on else None}",
         now=now,
     )
     return operator_state(session, operator)

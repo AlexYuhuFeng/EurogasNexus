@@ -5,7 +5,8 @@ Kept by hand: the product never fetches these documents (the operators' terms fo
 their site content without written permission, ``lng_terminal_tariff_register.OPERATOR_TERMS``).
 A person enters what the document states, names the document, and a second person reviews it
 (four eyes, as the tariff register). Every version stays; the newest reviewed one is read. A
-review-due date reminds the firm to check it against the publisher's page. Migration 0002.
+review-due date reminds the firm to check it against the publisher's page. Migration 0002;
+0003 adds the optional berth position and its source.
 """
 
 from datetime import date, datetime
@@ -58,3 +59,13 @@ class LngTerminalMarineRulesRecord(Base):
     recorded_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reviewed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     reviewed_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Where the terminal's berth or approach lies, entered by hand from a public operator or
+    #: port publication (migration 0003). A reviewed entry's position is where the ECMWF
+    #: forecast is read; without one the ENTSOG map position is used. Both or neither.
+    berth_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    berth_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: The publication the position was read from: its title, URL (a reference, never
+    #: fetched) and the date of the publication (or of reading it).
+    position_source_title: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    position_source_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    position_source_date: Mapped[date | None] = mapped_column(Date, nullable=True)
