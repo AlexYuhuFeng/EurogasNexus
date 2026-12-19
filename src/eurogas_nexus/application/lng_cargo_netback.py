@@ -25,9 +25,10 @@ Carbon (desk assumptions, each stated in the result):
   Fuel burnt is the laden boil-off plus the ballast fuel, at 0.05306 tCO2 per MMBtu (US EPA
   default factor for natural gas); the load port is taken as outside the EU.
 * EUA: the price entered, else the firm's own mark of the December contract of the arrival year
-  (``etrm.carbon_marks.v1``, labelled "firm's mark" with its date), else the snapshot's EUA
-  forward, else a desk standard of 70 EUR/t. An EUA forward is ICE Endex / EEX data and needs a
-  licence: labelled so.
+  (``etrm.carbon_marks.v1``, labelled "firm's mark" with its date), else the snapshot's licensed
+  EUA forward (``reader.carbon_price``: EUR/t, indicative, read through the caller's entitlement),
+  else a desk standard of 70 EUR/t. An EUA forward is ICE Endex / EEX data and needs a licence:
+  labelled so.
 
 Research only: nothing here is an offer, a bid or a nomination.
 
@@ -126,8 +127,8 @@ def eua(reader, request: dict[str, Any], period, session=None) -> Valued:
     if mark is not None:
         return mark
     try:
-        item = reader.price("EUA", period)
-    except Exception:  # noqa: BLE001 - a hub the snapshot does not know reads as not held
+        item = reader.carbon_price("EUA", period.start.year)
+    except Exception:  # noqa: BLE001 - a reader with no carbon price reads as not held
         item = None
     if item is not None and getattr(item, "held", False):
         return Valued(Decimal(str(item.value)), item.input_class, item.label or "EUA forward")

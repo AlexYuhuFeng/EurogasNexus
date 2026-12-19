@@ -41,6 +41,7 @@ class InputKind(StrEnum):
     OUTAGE = "outage"
     ASSUMPTION = "assumption"
     BOOK = "book"
+    CARBON = "carbon"
 
 
 #: FX conversion method labels. ``spot`` is the adapter used until forward FX by interest
@@ -149,6 +150,15 @@ def fx_key(base: str, quote: str, value_date: str) -> str:
     """``fx:<base><quote>:<value date>``."""
 
     return f"fx:{base.upper()}{quote.upper()}:{value_date}"
+
+
+def carbon_price_key(allowance: str, year: int) -> str:
+    """``carbon:<allowance>:<Dec-yy>``: the December contract of ``year``, in the allowance's
+    own unit (EUR/t for EUA, GBP/t for UKA), never converted to per MWh."""
+
+    from eurogas_nexus.domain.carbon import december_label
+
+    return f"carbon:{allowance.upper()}:{december_label(year)}"
 
 
 def rate_key(currency: str) -> str:
@@ -285,6 +295,13 @@ class SnapshotReader(Protocol):
         and ``detail["window_end"]`` its gas days ``[start, end)``.
         """
 
+    def carbon_price(self, allowance: str, year: int) -> SnapshotInput:
+        """The licensed price of the December contract of ``year`` (EUA in EUR/t, UKA in GBP/t).
+
+        Indicative (licensed settlement data, read through the caller's entitlement); a
+        different input from :meth:`price`, which is always per MWh.
+        """
+
     def fx(self, base: str, quote: str, period: DeliveryPeriod) -> SnapshotInput:
         """Units of ``quote`` per one ``base`` for cash flows of ``period``."""
 
@@ -384,6 +401,10 @@ class RecordingReader:
         key = strip_price_key(hub, day, side)
         return self._get(key, lambda: self._load_strip_price(key, hub.upper(), day, side))
 
+    def carbon_price(self, allowance: str, year: int) -> SnapshotInput:
+        key = carbon_price_key(allowance, year)
+        return self._get(key, lambda: self._load_carbon_price(key, allowance.upper(), year))
+
     def fx(self, base: str, quote: str, period: DeliveryPeriod) -> SnapshotInput:
         key = fx_key(base, quote, period.label)
         return self._get(key, lambda: self._load_fx(key, base.upper(), quote.upper(), period))
@@ -445,6 +466,9 @@ class RecordingReader:
 
     def _load_strip_price(self, key, hub, day, side) -> SnapshotInput:
         return missing(key, InputKind.PRICE, f"{hub} strip for {day.isoformat()} {side}")
+
+    def _load_carbon_price(self, key, allowance, year) -> SnapshotInput:
+        return missing(key, InputKind.CARBON, f"{allowance} December {year}")
 
     def _load_fx(self, key, base, quote, period) -> SnapshotInput:
         return missing(key, InputKind.FX, f"{base}/{quote}")

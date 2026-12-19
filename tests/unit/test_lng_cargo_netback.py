@@ -225,6 +225,26 @@ class _StubReader:
             label=ref,
         )
 
+    def carbon_price(self, allowance: str, year: int):
+        """A held carbon price in the allowance's own unit (EUR/t), as the live reader gives."""
+
+        from eurogas_nexus.domain.valuation.snapshot import (
+            InputKind,
+            SnapshotInput,
+            carbon_price_key,
+        )
+        from eurogas_nexus.domain.valuation.snapshot import missing as snap_missing
+
+        key = carbon_price_key(allowance, year)
+        hit = self._prices.get(allowance.upper())
+        if hit is None:
+            return snap_missing(key, InputKind.CARBON, f"{allowance} {year}")
+        val, klass, _unit, ref = hit
+        return SnapshotInput(
+            key=key, kind=InputKind.CARBON, input_class=klass, value=val, unit="EUR/t",
+            currency="EUR", source_ref=ref, label=ref,
+        )  # fmt: skip
+
     def fx(self, base: str, quote: str, period):
         from eurogas_nexus.domain.valuation.snapshot import InputKind, SnapshotInput
         from eurogas_nexus.domain.valuation.snapshot import missing as snap_missing
