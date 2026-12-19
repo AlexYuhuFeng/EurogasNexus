@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from numbers import Integral, Real
@@ -28,6 +28,11 @@ from eurogas_nexus.ingestion.ecmwf_open_data import (
     EcmwfFieldReference,
     EcmwfFieldSpec,
     EcmwfOpenDataRequest,
+)
+from eurogas_nexus.ingestion.ecmwf_sea_cell import (
+    WAVE_SHORT_NAMES,
+    SeaCellSearch,
+    search_sea_cell,
 )
 
 DECODER_LIBRARY = "ecCodes"
@@ -158,6 +163,11 @@ class EcmwfScalarPoint:
 
     ``value`` is ``None`` when the provider marks the cell missing (for the wave
     fields: land).  A missing value is never zero.
+
+    For the wave fields ``sea_search`` says how the cell was chosen: the nearest cell when it
+    has a value, else the nearest cell with one within the bounded search radius
+    (``ecmwf_sea_cell``); the point's grid cell and distance are then the chosen cell's.  When
+    no cell within the radius has a value, ``value`` is ``None`` and ``sea_search`` says why.
     """
 
     reference: EcmwfFieldReference
@@ -168,6 +178,7 @@ class EcmwfScalarPoint:
     grid_longitude: float
     distance_km: float
     value: float | None
+    sea_search: SeaCellSearch | None = None
 
     @property
     def grib_sha256(self) -> str:
@@ -352,6 +363,35 @@ class EcmwfGribDecoder:
         except Exception:
             return None
 
+    @staticmethod
+    def _cell_lookup(
+        binding: object, handle: object, missing_float: float | None, spec: EcmwfFieldSpec
+    ) -> Callable[[float, float], tuple[float, float, float | None]]:
+        """The grid's own nearest-cell answer at a coordinate: ``(cell lat, cell lon, value)``."""
+
+        def lookup(latitude: float, longitude: float) -> tuple[float, float, float | None]:
+            try:
+                found = binding.codes_grib_find_nearest(  # type: ignore[attr-defined]
+                    handle, float(latitude), float(longitude), npoints=1
+                )
+            except Exception as exc:
+                raise EcmwfGribPointError("nearest-cell lookup failed in the sea search") from exc
+            if not isinstance(found, (list, tuple)) or len(found) != 1 or not isinstance(
+                found[0], Mapping
+            ):
+                raise EcmwfGribPointError("nearest-cell lookup did not return exactly one point")
+            cell = found[0]
+            for key in ("lat", "lon", "value"):
+                if key not in cell:
+                    raise EcmwfGribPointError(f"nearest-cell result has no {key}")
+            return (
+                _as_float(cell["lat"], "nearest lat"),
+                _as_float(cell["lon"], "nearest lon"),
+                _scalar_value(cell["value"], missing_float, spec),
+            )
+
+        return lookup
+
     def decode(self, field: EcmwfField) -> EcmwfDecodedField:
         """Decode a ``2t`` field (missing nearest value is an error)."""
 
@@ -510,6 +550,22 @@ class EcmwfGribDecoder:
                         )
                     if distance_km < 0.0:
                         raise EcmwfGribPointError("nearest distance is negative")
+                    value = _scalar_value(raw_value, missing_float, spec)
+                    search: SeaCellSearch | None = None
+                    if spec.short_name in WAVE_SHORT_NAMES:
+                        search = search_sea_cell(
+                            location.latitude,
+                            location.longitude,
+                            self._cell_lookup(binding, handle, missing_float, spec),
+                            dlat=180.0 / (grid_nj - 1),
+                            dlon=360.0 / grid_ni,
+                            nearest=(grid_latitude, grid_longitude, value),
+                        )
+                        if search.found:
+                            grid_latitude = float(search.cell_latitude)  # type: ignore[arg-type]
+                            grid_longitude = float(search.cell_longitude)  # type: ignore[arg-type]
+                            distance_km = float(search.distance_km)  # type: ignore[arg-type]
+                            value = search.value
                     scalar_points.append(
                         EcmwfScalarPoint(
                             reference=field.reference,
@@ -519,7 +575,8 @@ class EcmwfGribDecoder:
                             grid_latitude=grid_latitude,
                             grid_longitude=grid_longitude,
                             distance_km=distance_km,
-                            value=_scalar_value(raw_value, missing_float, spec),
+                            value=value,
+                            sea_search=search,
                         )
                     )
                     continue

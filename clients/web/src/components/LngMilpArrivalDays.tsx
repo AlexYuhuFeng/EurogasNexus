@@ -118,7 +118,30 @@ export function LngMilpArrivalDays({
                 <li>{t("quant.lng_milp.rules_none")}</li>
               )}
               {detail.position && (
-                <li>{t("quant.lng_milp.weather_position", { source: detail.position.source })}</li>
+                <li>
+                  {t(
+                    detail.position.origin === "marine_rules"
+                      ? "quant.lng_milp.weather_position_marine"
+                      : "quant.lng_milp.weather_position",
+                    { source: detail.position.source },
+                  )}
+                </li>
+              )}
+              {detail.approach && (
+                <li data-milp-approach={detail.approach.state}>
+                  {t(
+                    detail.approach.state === "found"
+                      ? "quant.lng_milp.weather_approach"
+                      : "quant.lng_milp.weather_approach_nearest",
+                    {
+                      lat: detail.approach.cell.latitude,
+                      lon: detail.approach.cell.longitude,
+                      km: detail.approach.distance_km ?? "—",
+                      bearing: detail.approach.bearing_deg ?? "—",
+                      basis: detail.approach.basis,
+                    },
+                  )}
+                </li>
               )}
               <li>{held.source}</li>
               {detail.modification_notice && <li>{detail.modification_notice}</li>}

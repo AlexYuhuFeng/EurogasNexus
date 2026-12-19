@@ -113,7 +113,7 @@ def arrival_days_field(
         _day(offset, label, forecast_by_day.get(offset), found["closures"].get(offset, []), window)
         for offset, (label, _, _) in enumerate(windows)
     ]
-    position = terminal_position(session, terminal_id)
+    position = terminal_position(session, terminal_id, as_of=as_of)
     detail: dict[str, Any] = {
         "horizon_days": horizon_days,
         "rules": rules_payload(rules, today=as_of.date()) if rules else None,
@@ -124,6 +124,10 @@ def arrival_days_field(
         "window_note": window,
         "forecast_information_only": bool(forecast) and not stated,
         "position": position,
+        #: How the forecast cell was chosen, as the newest stored day with a forecast says.
+        "approach": next(
+            (d["approach"] for d in (forecast["days"] if forecast else []) if d["approach"]), None
+        ),
     }
     if forecast is not None:
         detail["attribution"] = ECMWF_ATTRIBUTION

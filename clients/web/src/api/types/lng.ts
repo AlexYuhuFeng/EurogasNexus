@@ -447,7 +447,7 @@ export interface LngTariffOperatorDTO {
   finding: string;
   checked_on: string;
   permission_state: "needs_firm_terms" | "permitted";
-  reference: string | null;
+  reference: string | null; permission_dated_on: string | null;
   recorded_by: string | null;
   recorded_at_utc: string | null;
 }

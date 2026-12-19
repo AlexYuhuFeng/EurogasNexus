@@ -109,3 +109,26 @@ def test_a_viewer_cannot_write_and_a_bad_entry_is_refused(client):
     assert http.put(f"{BASE}/t", json=_body(review_due_on="2020-01-01"), headers=headers["op1"]
                     ).status_code == 422
     assert http.put(f"{BASE}/t", json=_body(extra="x"), headers=headers["op1"]).status_code == 422
+
+
+def test_a_position_with_its_source_is_entered_and_listed_and_a_bad_one_is_refused(client):
+    http, headers, _ = client
+    position = {
+        "berth_latitude": 51.5, "berth_longitude": 3.5,
+        "position_source_title": "Invented port notice (synthetic)",
+        "position_source_url": "https://example.invalid/notice.pdf",
+        "position_source_date": "2026-11-03",
+    }
+    entered = http.put(f"{BASE}/invented-terminal", json=_body(**position), headers=headers["op1"])
+    assert entered.status_code == 200, entered.text
+    data = entered.json()["data"]
+    assert (data["berth_latitude"], data["position_source_date"]) == (51.5, "2026-11-03")
+    listed = http.get(BASE, headers=headers["viewer"]).json()["data"]
+    assert listed["rules"][0]["position_source_title"].startswith("Invented")
+    assert isinstance(listed["terminals"], list)  # the picker: terminals an entry can be made for
+    source_missing = {**position, "position_source_title": None}
+    assert http.put(f"{BASE}/t", json=_body(**source_missing), headers=headers["op1"]
+                    ).status_code == 422
+    assert http.put(f"{BASE}/t", json=_body(berth_latitude=95, **{
+        k: v for k, v in position.items() if k != "berth_latitude"}), headers=headers["op1"]
+    ).status_code == 422

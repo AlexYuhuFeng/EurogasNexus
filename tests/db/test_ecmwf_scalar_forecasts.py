@@ -215,3 +215,40 @@ def test_2t_and_unknown_series_are_refused(session) -> None:
             session, bindings=[binding_for("gate-terminal", "10u")], transport=field,
             decoded=decoded, ingested_at_utc=RECEIPT,
         )
+
+
+def test_a_moved_position_updates_the_entitys_position_and_keeps_the_firms_other_metadata(
+    tmp_path,
+) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from eurogas_nexus.db.base import Base
+    from eurogas_nexus.db.models.research import CanonicalEntityRecord
+    from eurogas_nexus.db.repositories.ecmwf_scalar_forecasts import (
+        ensure_sea_approach_identities,
+        entity_id_for,
+    )
+
+    engine = create_engine(f"sqlite+pysqlite:///{(tmp_path / 'pos.sqlite').as_posix()}")
+    Base.metadata.create_all(engine)
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    with Session(engine) as db:
+        def ensure(lat: float, source: str) -> None:
+            ensure_sea_approach_identities(
+                db, terminal_key="invented", display_name="Invented", latitude=lat,
+                longitude=3.0, position_source=source, now=now,
+            )
+
+        ensure(51.0, "map position")
+        entity = db.get(CanonicalEntityRecord, entity_id_for("invented"))
+        entity.metadata_json = {**entity.metadata_json, "firm_note": "kept"}
+        ensure(51.0, "map position")  # unchanged: nothing is rewritten
+        ensure(51.6, "reviewed berth position")
+        entity = db.get(CanonicalEntityRecord, entity_id_for("invented"))
+        assert entity.metadata_json["position"] == {
+            "latitude": 51.6, "longitude": 3.0, "source": "reviewed berth position",
+        }
+        assert entity.metadata_json["firm_note"] == "kept"
