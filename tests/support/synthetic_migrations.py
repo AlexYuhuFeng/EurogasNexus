@@ -1,7 +1,7 @@
 """A copy of ``alembic/`` with three test revisions after the v1.0 baseline.
 
-The gated-upgrade tests need pending revisions of each kind; the real tree has two revisions
-(the baseline and 0002), so they run against this copy: a reversible ALTER of
+The gated-upgrade tests need pending revisions of each kind; the real tree has four revisions
+(the baseline and 0002 to 0004), so they run against this copy: a reversible ALTER of
 ``job_records``, a no-op and an irreversible revision, in that order.
 """
 
@@ -15,7 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = "0001_v1_0_baseline"
 #: The real chain's head: the synthetic revisions follow it.
-REAL_HEAD = "0002_lng_terminal_marine_rules"
+REAL_HEAD = "0004_carbon_deals_and_marks"
 _SYNTHETIC = {
     "0002_t_reversible": (
         REAL_HEAD,

@@ -28,6 +28,7 @@ from eurogas_nexus.db.models.beach import (
 from eurogas_nexus.db.models.benchmark_methodology import BenchmarkMethodologyRecord
 from eurogas_nexus.db.models.books import TradingBookRecord
 from eurogas_nexus.db.models.capacity_bookings import CapacityBookingRecord
+from eurogas_nexus.db.models.carbon import CarbonDealRecord, CarbonMarkRecord
 from eurogas_nexus.db.models.certification import ProviderCertificationRecord
 from eurogas_nexus.db.models.change_requests import ChangeRequestRecord, PrivilegedChangeRecord
 from eurogas_nexus.db.models.commercial_assumptions import (
@@ -422,6 +423,8 @@ __all__ = [
     "DealPositionKindRecord",
     "EtrmBookingRecord",
     "LngTerminalOperatorTermsRecord",
+    "CarbonDealRecord",
+    "CarbonMarkRecord",
     "LngTerminalMarineRulesRecord",
     "LngTerminalTariffRecord",
     "TsoTariffEntryRecord",

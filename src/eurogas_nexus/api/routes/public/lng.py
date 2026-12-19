@@ -402,7 +402,8 @@ class CargoEconomicsBody(BaseModel):
     history_days: int = Field(default=0, ge=0, le=730)
     # Terminals in several currencies are ranked in this currency at the arrival month's FX.
     reporting_currency: str = Field(default="EUR", pattern="^(EUR|GBP|USD)$")
-    # EUA price for the carbon items (EUR/t); default the snapshot's, else the desk standard.
+    # EUA price for the carbon items (EUR/t); default the firm's own December mark of the arrival
+    # year, else the snapshot's EUA forward, else the desk standard.
     eua_eur_t: float | None = Field(default=None, ge=0, le=500)
     # The firm's assumption set to read (its approved version); default the organisation's.
     assumption_set_id: str | None = Field(default=None, max_length=64)

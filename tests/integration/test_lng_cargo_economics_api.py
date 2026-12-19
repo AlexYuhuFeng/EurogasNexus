@@ -699,3 +699,71 @@ def test_tso_entry_tariff_sql_filtering_and_series_cache(store):
     whv_row = data["cargoes"][0]["terminals"][0]
     assert whv_row["versions"]["entry"][0]["charge_id"] == "entsog-whv-point"
 
+
+
+def test_the_firms_own_december_mark_is_the_default_carbon_price_and_is_named(store):
+    """The ETRM's mark for the arrival year's December EUA is preferred to the licensed forward
+    and the desk standard; an entered price still wins; without a mark nothing changes."""
+
+    from decimal import Decimal
+
+    from eurogas_nexus.db.models import CarbonMarkRecord
+
+    engine, bearers, arrival = store
+    client = TestClient(create_app(Settings(api_profile="release")))
+    route = {
+        "load_port": "Sabine Pass", "discharge_port": "Rotterdam",
+        "discharge_terminal_id": "gate", "routing": "direct", "distance_nm": 4900,
+        "source": "synthetic test distance",
+    }  # fmt: skip
+    _route(client, bearers, "sabine-rotterdam", route)
+    body = {
+        "arrival_month": arrival,
+        "cargoes": [{"cargo_id": "us", "term": "FOB", "route_id": "sabine-rotterdam"}],
+    }
+
+    def carbon(extra: dict | None = None):
+        response = client.post(
+            "/api/lng/cargo-economics", json={**body, **(extra or {})},
+            headers=_h(bearers["c-viewer"]),
+        )
+        assert response.status_code == 200, response.text
+        cargo = response.json()["data"]["cargoes"][0]
+        gate = cargo["terminals"][0]
+        item = next(i for i in gate["cost_stack"]["value"] if i["key"] == "carbon_voyage")
+        return item, cargo
+
+    standard, _ = carbon()
+    assert "70 EUR/t" in standard["source"] and standard["input_class"] == "assumption"
+    year = int(arrival[:4])
+    today = datetime.now(UTC).date()
+    with Session(engine) as db:
+        db.add(
+            CarbonMarkRecord(
+                mark_key=f"ETRM:EUA:Dec-{year % 100:02d}:{today.isoformat()}", system="ETRM",
+                allowance="EUA", contract=f"Dec-{year % 100:02d}", mark_date=today,
+                price=Decimal("84.00"), price_unit="EUR/t", source="Invented curve",
+                content_digest="x", file_name="t.csv", first_read_at_utc=datetime.now(UTC),
+                changed_at_utc=datetime.now(UTC),
+            )
+        )
+        db.add(  # another year's mark is not this cargo's
+            CarbonMarkRecord(
+                mark_key=f"ETRM:EUA:Dec-{(year + 5) % 100:02d}:{today.isoformat()}",
+                system="ETRM", allowance="EUA", contract=f"Dec-{(year + 5) % 100:02d}",
+                mark_date=today, price=Decimal("999"), price_unit="EUR/t", source="x",
+                content_digest="y", file_name="t.csv", first_read_at_utc=datetime.now(UTC),
+                changed_at_utc=datetime.now(UTC),
+            )
+        )
+        db.commit()
+    marked, cargo = carbon()
+    assert f"firm's mark, {today.isoformat()}" in marked["source"]
+    assert "84" in marked["source"] and "Invented curve" in marked["source"]
+    assert marked["input_class"] == "assumption"  # the voyage item is a desk assumption
+    assert marked["per_mwh"] == pytest.approx(standard["per_mwh"] * 84 / 70, abs=2e-4)
+    assert cargo["eua"]["input_class"] == "firm_mark"
+    assert cargo["eua"]["source"].startswith("firm's mark, ")
+    entered, cargo = carbon({"eua_eur_t": 50})
+    assert "entered: EUA" in entered["source"] and cargo["eua"]["eur_t"] == 50.0
+    assert entered["per_mwh"] == pytest.approx(standard["per_mwh"] * 50 / 70, abs=2e-4)

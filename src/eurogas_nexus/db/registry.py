@@ -193,6 +193,8 @@ REQUIRED_TABLES: tuple[RequiredTable, ...] = (
     RequiredTable(name="contract_terms", introduced_in="0001_v1_0_baseline"),
     RequiredTable(name="contract_documents", introduced_in="0001_v1_0_baseline"),
     RequiredTable(name="etrm_bookings", introduced_in="0001_v1_0_baseline"),
+    RequiredTable(name="carbon_deals", introduced_in="0004_carbon_deals_and_marks"),
+    RequiredTable(name="carbon_marks", introduced_in="0004_carbon_deals_and_marks"),
 )
 
 

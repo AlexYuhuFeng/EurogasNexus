@@ -1,8 +1,9 @@
 """The file contracts Eurogas Nexus shares with the Eurogas ETRM are machine-checked.
 
-``etrm.bookings.v1`` and ``etrm.market_access.v1`` are written by another repository and read
-here. ``contracts/<id>.json`` is the contract as code defines it, ``contracts/<id>.sample.csv``
-one canonical (invented) file. The Eurogas ETRM repository pins a copy of both and tests its
+``etrm.bookings.v1``, ``etrm.market_access.v1``, ``etrm.carbon_deals.v1`` and
+``etrm.carbon_marks.v1`` are written by another repository and read here.
+``contracts/<id>.json`` is the contract as code defines it, ``contracts/<id>.sample.csv`` one
+canonical (invented) file. The Eurogas ETRM repository pins a copy of both and tests its
 producer against them, so a change on either side fails a test instead of drifting silently.
 """
 
@@ -25,7 +26,12 @@ from eurogas_nexus.application.import_contracts import (
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT_DIR = ROOT / "contracts"
-SHARED = ("etrm.bookings.v1", "etrm.market_access.v1")
+SHARED = (
+    "etrm.bookings.v1",
+    "etrm.market_access.v1",
+    "etrm.carbon_deals.v1",
+    "etrm.carbon_marks.v1",
+)
 
 _spec = importlib.util.spec_from_file_location(
     "generate_contract_files", ROOT / "scripts" / "ci" / "generate_contract_files.py"
@@ -47,6 +53,18 @@ ETRM_PINNED_SHA256 = {
     ),
     "etrm.market_access.v1.sample.csv": (
         "d124477847c012bd6f00da70348aeeef178901d37bb6cc637387be5c14000441"
+    ),
+    "etrm.carbon_deals.v1.json": (
+        "1d3dd81b3366a599fdc372dcba9e448bec4ab16d776b4ef08850ac4890bd9b46"
+    ),
+    "etrm.carbon_deals.v1.sample.csv": (
+        "f56ab10eddf05d6f208bbd9abba111660372e2a845d012e29b247d8aab4da746"
+    ),
+    "etrm.carbon_marks.v1.json": (
+        "b85b3f372501ccff220cb8efa511dd3a3b513e05acdf2f024960880d16a6a868"
+    ),
+    "etrm.carbon_marks.v1.sample.csv": (
+        "1c9efc3d9208202667c49d91439f62c8c1f341080830825387926a4c2d3c9213"
     ),
 }
 # The columns eurogas_etrm.access.COLUMNS writes, in order (the ETRM's export_csv header).

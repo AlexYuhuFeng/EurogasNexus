@@ -1,0 +1,7 @@
+trade_id,book_id,allowance,instrument,side,quantity_t,price,price_unit,trade_date,delivery_date,trade_time,strike,option_type,premium,venue,counterparty,status,booked_at
+SAMPLE-C-1001,carbon-sample-a,EUA,future,BUY,50000,71.40,EUR/t,2026-11-24,2026-12-14,2026-11-24T09:12:00Z,,,,ICE,Invented Counterparty A,,2026-11-24T09:15:00Z
+SAMPLE-C-1002,carbon-sample-a,EUA,spot,SELL,10000,70.85,EUR/t,2026-11-25,2026-11-27,2026-11-25T10:30:00Z,,,,EEX,Invented Counterparty B,,2026-11-25T10:31:00Z
+SAMPLE-C-1003,carbon-sample-a,EUA,auction,BUY,25000,72.10,EUR/t,2026-11-26,2026-11-30,,,,,AUCTION,,,
+SAMPLE-C-1004,carbon-sample-b,UKA,future,BUY,20000,48.60,GBP/t,2026-11-24,2026-12-16,2026-11-24T11:05:00Z,,,,ICE,Invented Counterparty A,,
+SAMPLE-C-1005,carbon-sample-a,EUA,option,BUY,100000,,EUR/t,2026-11-27,2026-12-10,,80.00,call,2.35,ICE,Invented Counterparty C,,
+SAMPLE-C-1006,carbon-sample-a,EUA,future,SELL,5000,71.00,EUR/t,2026-11-23,2026-12-14,,,,,ICE,Invented Counterparty B,cancelled,

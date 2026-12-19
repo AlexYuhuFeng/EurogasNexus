@@ -1,0 +1,68 @@
+{
+  "contract_id": "etrm.carbon_marks.v1",
+  "name": "etrm.carbon_marks",
+  "version": 1,
+  "title": "The firm's end-of-day carbon marks from the ETRM",
+  "key": "(system, allowance, contract, mark_date)",
+  "format": "CSV, UTF-8 (a byte-order mark is accepted), header row, comma-separated",
+  "columns": [
+    {
+      "name": "allowance",
+      "required": true,
+      "description": "EUA or UKA"
+    },
+    {
+      "name": "contract",
+      "required": true,
+      "description": "spot, or the December contract as Dec-26 (Dec-2026 is read the same)"
+    },
+    {
+      "name": "mark_date",
+      "required": true,
+      "description": "The business day the mark is for, YYYY-MM-DD"
+    },
+    {
+      "name": "price",
+      "required": true,
+      "description": "The firm's mark per tonne, positive"
+    },
+    {
+      "name": "price_unit",
+      "required": true,
+      "description": "EUR/t for EUA, GBP/t for UKA"
+    },
+    {
+      "name": "source",
+      "required": true,
+      "description": "Where the ETRM says the mark comes from (its curve, a settlement, a trader), as it states it; shown with the mark"
+    }
+  ],
+  "required_columns": [
+    "allowance",
+    "contract",
+    "mark_date",
+    "price",
+    "price_unit",
+    "source"
+  ],
+  "forbidden_columns": [
+    "account_number",
+    "bank_account",
+    "bic",
+    "ein",
+    "iban",
+    "national_id",
+    "passport",
+    "routing_number",
+    "sort_code",
+    "swift",
+    "tax_id",
+    "tax_number",
+    "vat_id",
+    "vat_number"
+  ],
+  "forbidden_column_rule": "a file with a forbidden column, or a column whose name suggests a password, token, key or certificate, is refused whole",
+  "sample_file": "etrm.carbon_marks.v1.sample.csv",
+  "description": "The firm's own end-of-day marks as the ETRM holds them (assumption, 2026-12-19: marks come from the ETRM's end-of-day run, not from a licensed market feed). A mark is shown as the firm's mark with its source and date, never as a market price. A re-sent mark replaces its earlier value. Assumption for the step that follows (2026-12-19, to be checked against the UK ETS Authority's published scope by 2027-03-19): UK ETS maritime covers domestic UK voyages only, so an import arriving at a UK terminal from abroad is not under it. The canonical sample file is invented: every name, id and number in it is made up and stands for no real firm, counterparty or trade.",
+  "regenerate": "python scripts/ci/generate_contract_files.py"
+}

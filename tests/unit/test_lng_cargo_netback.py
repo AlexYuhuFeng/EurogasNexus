@@ -653,3 +653,59 @@ def test_des_benchmark_normalization_extracts_leading_hub_code():
     assert offer.des_price.held
     assert offer.des_price.value == pytest.approx(D("43.00"), abs=D("1e-6"))
     assert how["benchmark"] == "TTF"
+
+
+def test_the_carbon_price_chain_prefers_the_firms_mark_and_otherwise_stays_as_it_was():
+    from datetime import UTC, datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    import eurogas_nexus.db.models  # noqa: F401
+    from eurogas_nexus.db.base import Base
+    from eurogas_nexus.db.models import CarbonMarkRecord
+    from eurogas_nexus.domain.valuation.periods import DeliveryPeriod
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    forward = _StubReader(
+        prices={"EUA": (D("66.00"), InputClass.INDICATIVE, "EUR/MWh", "EUA Dec forward")},
+        fx_usd={},
+    )
+    bare = _StubReader(prices={}, fx_usd={})
+    jan_2027 = DeliveryPeriod.month(2027, 1)
+    now = datetime.now(UTC)
+
+    def mark(contract: str, price: str, day: str) -> CarbonMarkRecord:
+        return CarbonMarkRecord(
+            mark_key=f"E:EUA:{contract}:{day}", system="E", allowance="EUA", contract=contract,
+            mark_date=datetime.fromisoformat(day).date(), price=D(price), price_unit="EUR/t",
+            source="Invented curve", content_digest="d", file_name="f.csv",
+            first_read_at_utc=now, changed_at_utc=now,
+        )  # fmt: skip
+
+    with Session(engine) as session:
+        # No mark held: the chain is what it was (the snapshot's forward, else the standard).
+        assert desk.eua(forward, {}, jan_2027, session).source == "EUA Dec forward"
+        standard = desk.eua(bare, {}, jan_2027, session)
+        assert standard.value == desk.EUA_STANDARD_EUR_T and "desk standard" in standard.source
+        assert desk.eua(bare, {}, jan_2027).value == desk.EUA_STANDARD_EUR_T  # no session at all
+
+        session.add_all(
+            [
+                mark("Dec-27", "84.5", "2026-12-01"), mark("Dec-27", "85.25", "2026-12-18"),
+                mark("Dec-26", "10", "2026-12-18"), mark("Dec-28", "11", "2026-12-18"),
+            ]
+        )  # fmt: skip
+        session.flush()
+        held = desk.eua(forward, {}, jan_2027, session)
+        assert held.value == D("85.25") and held.input_class == InputClass.FIRM_MARK
+        assert held.source == "firm's mark, 2026-12-18 (EUA Dec-27; Invented curve)"
+        # The delivery year decides which December: a cargo arriving in 2028 reads Dec-28.
+        assert desk.eua(bare, {}, DeliveryPeriod.month(2028, 3), session).value == D("11")
+        # A price the desk entered still wins, and says it was entered.
+        entered = desk.eua(forward, {"eua_eur_t": 50}, jan_2027, session)
+        assert (entered.value, entered.source) == (D(50), "entered: EUA")
+        # No mark for the year: back to the snapshot's forward, then the standard.
+        assert desk.eua(forward, {}, DeliveryPeriod.month(2029, 1), session).value == D("66.00")
+        assert desk.eua(bare, {}, DeliveryPeriod.month(2029, 1), session).value == D(70)

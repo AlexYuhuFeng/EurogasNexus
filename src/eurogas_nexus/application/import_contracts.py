@@ -12,33 +12,31 @@ rows land. The contracts include:
 - ``etrm.nominations.v1``: nomination statuses the scheduler or the TSO confirmed; into
   ``gas_day_nomination_events`` (append-only).
 - ``etrm.cargo_schedule.v1``: the firm's LNG cargoes and their ETAs; into ``lng_cargoes``.
-- ``erp.counterparties.v1`` and ``erp.invoices.v1``: the ERP's counterparties and invoice
-  references; into ``erp_references``.
-- ``etrm.credit_lines.v1`` and ``etrm.trader_mandates.v1``: the credit lines and trader
-  mandates risk keeps in the ETRM; into ``credit_lines`` and ``trader_mandates``. This import
-  is the only way either changes here: nobody edits one in the product.
+- ``erp.counterparties.v1``, ``erp.invoices.v1``: the ERP's counterparties and invoice references.
+- ``etrm.credit_lines.v1`` and ``etrm.trader_mandates.v1``: the credit lines and trader mandates
+  risk keeps in the ETRM; into ``credit_lines`` and ``trader_mandates``. Only this import changes
+  either: nobody edits one in the product.
+- ``etrm.carbon_deals.v1`` and ``etrm.carbon_marks.v1`` (``carbon_contracts``): the carbon
+  desk's EUA and UKA deals and the firm's end-of-day marks; into ``carbon_deals``/``carbon_marks``.
 
 Every row is checked on its own, and a refused row is reported with its line, a reason code
 and a message (``RowRefusal``), so a file with one bad row tells the sender exactly what to fix.
 By default one refused row refuses the file and nothing is stored (``reject_file``); with
-``skip_rows`` the good rows are stored and the bad ones reported. A file with a missing
-required column, or a column a contract forbids (a bank account, a tax identifier), is refused
-as a whole.
+``skip_rows`` the good rows are stored and the bad ones reported. A file with a missing required
+column, or a column a contract forbids (a bank account, a tax identifier), is refused as a whole.
 
-Re-import is idempotent: rows are keyed by the source's own id (trade id, line id, cargo id,
-ERP number) or, for an append-only nomination status, by a digest of its content; a row equal
-to what is stored is counted ``unchanged`` and not written again, so sending the same file
-twice changes nothing and publishes nothing.
+Re-import is idempotent: rows are keyed by the source's own id (trade id, line id, cargo id, ERP
+number) or, for an append-only nomination status, by a digest of its content; a row equal to what
+is stored is counted ``unchanged`` and not written again: the same file twice changes nothing.
 
-Nothing is executed: importing a deal records a trade the ETRM already booked; importing a
-nomination status records what the scheduler or the TSO confirmed; neither books, nominates,
-pays or sends anything (AGENTS.md rule 8). The parsers of the existing importers are reused
-(``ingestion/etrm_trades``, ``ingestion/lng_positions``), so a row means the same here as in
-the scripts that came before.
+Nothing is executed: importing a deal records a trade the ETRM already booked and a nomination
+status what the scheduler or the TSO confirmed; neither books, nominates, pays or sends anything
+(AGENTS.md rule 8). Parsers of the earlier importers (``ingestion/etrm_trades``,
+``ingestion/lng_positions``) are reused: a row means what it meant in the scripts before.
 
-Writing is the operator's: ``scripts/ops/import_contract_file.py`` (dry run unless
-``--commit``). ``POST /api/imports/{contract}/validate`` checks a file and stores nothing.
-The documented contract is ``docs/integration/ETRM_ERP_IMPORT_CONTRACTS.md``.
+Writing is the operator's: ``scripts/ops/import_contract_file.py`` (dry run unless ``--commit``).
+``POST /api/imports/{contract}/validate`` checks a file and stores nothing. The documented
+contract is ``docs/integration/ETRM_ERP_IMPORT_CONTRACTS.md``.
 
 DATA-1：ETRM 与 ERP 导入文件的版本化契约；逐行校验并给出原因，重复导入幂等，不执行任何交易或提名。
 """
@@ -2063,3 +2061,5 @@ __all__ = [
     "contracts_catalogue",
     "run_import",
 ]
+
+from eurogas_nexus.application import carbon_contracts as _carbon  # noqa: E402,F401  (registers)

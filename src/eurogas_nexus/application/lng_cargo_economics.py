@@ -891,7 +891,7 @@ def _option(
         fx_usd_per_unit=fx_value,
         des_fx=des_fx,
         meta=meta,
-        hub_price=hub_price_valued,
+        hub_price=hub_price_valued, session=session,
     )
     option = TerminalOption(
         terminal_id=terminal.terminal_id,

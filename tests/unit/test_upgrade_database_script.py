@@ -45,13 +45,15 @@ def test_release_start_refuses_an_old_schema_and_says_what_to_run(
     # Every pending revision with whether it can be undone, in run order.
     assert "  0001_v1_0_baseline" in out
     assert "  0002_lng_terminal_marine_rules" in out
+    assert "  0003_marine_rules_berth_position" in out
+    assert "  0004_carbon_deals_and_marks" in out
     assert "can be undone: yes, unless data recorded since would be lost" in out
 
 
 def test_plan_changes_nothing_and_exits_zero(empty_sqlite, capsys) -> None:
     assert upgrade_database.main(["plan"]) == 0
-    # Every revision of the chain is pending on an empty store: the baseline and 0002.
-    assert "pending revisions : 2," in capsys.readouterr().out
+    # Every revision of the chain is pending on an empty store: the baseline, 0002, 0003 and 0004.
+    assert "pending revisions : 4," in capsys.readouterr().out
 
 
 def test_upgrade_needs_confirmation_in_a_script(empty_sqlite, monkeypatch, capsys) -> None:
@@ -88,6 +90,8 @@ def test_plan_json_lists_each_revision_with_its_declaration(empty_sqlite, capsys
     assert by_revision == {
         "0001_v1_0_baseline": "conditional",
         "0002_lng_terminal_marine_rules": "conditional",
+        "0003_marine_rules_berth_position": "conditional",
+        "0004_carbon_deals_and_marks": "conditional",
     }
 
 

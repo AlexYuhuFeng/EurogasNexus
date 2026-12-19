@@ -24,8 +24,10 @@ Carbon (desk assumptions, each stated in the result):
   phase-in is 100 %. A UK terminal is outside the EU ETS (UK ETS covers domestic voyages only).
   Fuel burnt is the laden boil-off plus the ballast fuel, at 0.05306 tCO2 per MMBtu (US EPA
   default factor for natural gas); the load port is taken as outside the EU.
-* EUA: the price entered, else the snapshot's EUA forward, else a desk standard of 70 EUR/t. An
-  EUA forward is ICE Endex / EEX data and needs a licence: labelled so.
+* EUA: the price entered, else the firm's own mark of the December contract of the arrival year
+  (``etrm.carbon_marks.v1``, labelled "firm's mark" with its date), else the snapshot's EUA
+  forward, else a desk standard of 70 EUR/t. An EUA forward is ICE Endex / EEX data and needs a
+  licence: labelled so.
 
 Research only: nothing here is an offer, a bid or a nomination.
 
@@ -97,12 +99,32 @@ def published_payload(published) -> dict[str, Any] | None:
     }
 
 
-def eua(reader, request: dict[str, Any], period) -> Valued:
-    """EUA in EUR/t for the month: entered, the snapshot's, else the desk standard."""
+def _firm_eua_mark(reader, session, period) -> Valued | None:
+    """The firm's mark of the December EUA of the arrival year, where the ETRM sent one."""
+
+    if session is None:
+        return None
+    from datetime import UTC, datetime
+
+    from eurogas_nexus.application.carbon_positions import firm_mark_for_year
+
+    moment = getattr(reader, "as_of_utc", None) or datetime.now(UTC)
+    held = firm_mark_for_year(session, period.start.year, as_of=moment.date())
+    if held is None:
+        return None
+    return Valued(held.price, InputClass.FIRM_MARK, held.label)
+
+
+def eua(reader, request: dict[str, Any], period, session=None) -> Valued:
+    """EUA in EUR/t for the month: entered, the firm's own mark, the snapshot's, else the desk
+    standard."""
 
     entered = request.get("eua_eur_t")
     if entered is not None:
         return Valued(Decimal(str(entered)), InputClass.ASSUMPTION, "entered: EUA")
+    mark = _firm_eua_mark(reader, session, period)
+    if mark is not None:
+        return mark
     try:
         item = reader.price("EUA", period)
     except Exception:  # noqa: BLE001 - a hub the snapshot does not know reads as not held
@@ -132,6 +154,7 @@ def other_costs(
     des_fx: Valued | None,
     meta: dict[str, Any],
     hub_price: Valued | None = None,
+    session=None,
 ) -> tuple[OtherCost, ...]:
     """The further costs at one terminal, each a total in the hub currency."""
 
@@ -145,7 +168,7 @@ def other_costs(
     def carbon() -> tuple[Valued, Decimal | None]:
         nonlocal carbon_price, eur_per_unit
         if carbon_price is None:
-            carbon_price = eua(reader, request, period)
+            carbon_price = eua(reader, request, period, session)
             meta["eua"] = {
                 "eur_t": float(carbon_price.value),
                 "input_class": str(carbon_price.input_class),
